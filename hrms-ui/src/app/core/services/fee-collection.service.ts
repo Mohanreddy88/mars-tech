@@ -39,7 +39,7 @@ export interface CollectionStudent {
   months: DueMonth[];
   advance: number;
   advanceHistory: { createdAt: string; amount: number; description: string }[];
-  receipts: { id: number; receiptNo: string; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
+  receipts: { id: number; receiptNo: string; familyReceiptNo?: string | null; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
   today: string;
   methods: string[];
 }
@@ -53,6 +53,20 @@ export interface CollectBody {
   useAdvance: boolean;
   paidOn: string | null;
   note: string | null;
+  /** Family payment: brothers and sisters paid together with studentId. */
+  studentIds?: number[];
+  /** Family payment: the child whose advance keeps money left over. */
+  advanceStudentId?: number | null;
+}
+
+/** A child and their brothers and sisters (children sharing a parent), for a family payment. */
+export interface FamilyMember {
+  id: number;
+  fullName: string;
+  admissionNo: string | null;
+  className: string | null;
+  due: number;
+  advance: number;
 }
 
 export interface FeeReceiptView {
@@ -74,13 +88,16 @@ export interface FeeReceiptView {
   parentName: string | null;
   advanceBalance: number;
   months: { month: string; fees: string; paid: number; balanceLeft: number }[];
+  /** Family payment: the family receipt number and each child's receipt in it. */
+  familyReceiptNo?: string | null;
+  children?: { id: number; receiptNo: string; studentId: number; studentName: string; amountReceived: number; advanceUsed: number; advanceAdded: number; status: string }[];
 }
 
 export interface CollectionDay {
   date: string;
   count: number;
   total: number;
-  receipts: { id: number; receiptNo: string; studentId: number; studentName: string; className: string | null;
+  receipts: { id: number; receiptNo: string; familyReceiptNo?: string | null; studentId: number; studentName: string; className: string | null;
               amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string; recordedByName: string }[];
 }
 
@@ -102,6 +119,13 @@ export class FeeCollectionService {
   }
   day(date?: string): Observable<CollectionDay> {
     return this.http.get<CollectionDay>(`${this.api}/day`, { params: date ? new HttpParams().set('date', date) : undefined });
+  }
+  family(id: number): Observable<FamilyMember[]> { return this.http.get<FamilyMember[]>(`${this.api}/students/${id}/family`); }
+  familyReceipt(familyNo: string): Observable<FeeReceiptView> {
+    return this.http.get<FeeReceiptView>(`${this.api}/family/${encodeURIComponent(familyNo)}`);
+  }
+  familyPdf(familyNo: string, format: ReceiptFormat): Observable<Blob> {
+    return this.http.get(`${this.api}/family/${encodeURIComponent(familyNo)}/pdf`, { params: new HttpParams().set('format', format), responseType: 'blob' });
   }
   receiptPdf(id: number, format: ReceiptFormat): Observable<Blob> {
     return this.http.get(`${this.api}/receipts/${id}/pdf`, { params: new HttpParams().set('format', format), responseType: 'blob' });

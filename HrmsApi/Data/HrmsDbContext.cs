@@ -841,6 +841,8 @@ public class HrmsDbContext : DbContext
         {
             e.ToTable("FeeReceipts");
             e.Property(x => x.ReceiptNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.HasIndex(x => x.FamilyReceiptNo);
             e.Property(x => x.PaidOn).HasColumnType("date");
             e.Property(x => x.AmountReceived).HasPrecision(12, 2);
             e.Property(x => x.AdvanceUsed).HasPrecision(12, 2);

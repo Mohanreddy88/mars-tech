@@ -6,7 +6,7 @@ import { Subject, Subscription, debounceTime, distinctUntilChanged, switchMap, o
 import { ToastService } from '../../../../core/services/toast.service';
 import { SchoolService } from '../../../../core/services/school.service';
 import {
-  CollectionDay, CollectionStudent, CollectionStudentRow, DueMonth, FeeCollectionService, FeeReceiptView, ReceiptFormat
+  CollectionDay, CollectionStudent, CollectionStudentRow, DueMonth, FamilyMember, FeeCollectionService, FeeReceiptView, ReceiptFormat
 } from '../../../../core/services/fee-collection.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
@@ -52,6 +52,48 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   note = '';
   collecting = false;
 
+  // family payment: brothers and sisters paid together with the student
+  family: FamilyMember[] = [];
+  together = new Map<number, CollectionStudent>();
+  loadingSibling: number | null = null;
+  /** Who keeps money left over as advance (family payment). */
+  advanceKeeper: number | null = null;
+
+  get familyMode(): boolean { return this.together.size > 0; }
+
+  /** The children at the counter: the student, then the brothers and sisters paid with them. */
+  get children(): CollectionStudent[] { return this.current ? [this.current, ...this.together.values()] : []; }
+
+  get allMonths(): DueMonth[] { return this.children.flatMap(c => c.months); }
+
+  get totalAdvance(): number { return this.children.reduce((s, c) => s + Math.max(0, c.advance), 0); }
+
+  toggleSibling(m: FamilyMember): void {
+    if (this.together.has(m.id)) {
+      const months = this.together.get(m.id)!.months;
+      months.forEach(x => this.selected.delete(x.id));
+      this.together.delete(m.id);
+      if (this.advanceKeeper === m.id) this.advanceKeeper = this.current?.student.id ?? null;
+      this.refreshAmounts();
+      return;
+    }
+    this.loadingSibling = m.id;
+    this.api.student(m.id).subscribe({
+      next: s => {
+        this.loadingSibling = null;
+        this.together.set(m.id, s);
+        s.months.filter(x => !x.isFuture).forEach(x => this.selected.add(x.id));
+        this.refreshAmounts();
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.loadingSibling = null;
+        this.toast.error('Fee Collection', err?.error?.message ?? 'Could not open the child.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
   // after collecting / viewing a receipt
   receipt: FeeReceiptView | null = null;
   cancelling: { id: number; receiptNo: string; reason: string; busy: boolean } | null = null;
@@ -96,8 +138,16 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         // Tick everything due up to this month; months ahead stay unticked (advance payment)
         this.selected = new Set(s.months.filter(m => !m.isFuture).map(m => m.id));
         this.rows = [{ method: 'Cash', amount: null, reference: '' }];
+        this.together = new Map();
+        this.family = [];
+        this.advanceKeeper = s.student.id;
         this.refreshAmounts();
         this.cdr.markForCheck();
+        // Brothers and sisters, for paying together
+        this.api.family(id).subscribe({
+          next: f => { if (this.current?.student.id === id) { this.family = f.filter(x => x.id !== id); this.cdr.markForCheck(); } },
+          error: () => {}
+        });
       },
       error: err => {
         this.loadingStudent = false;
@@ -119,18 +169,22 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   }
 
   selectMonths(which: 'due' | 'all' | 'none'): void {
-    const months = this.current?.months ?? [];
+    const months = this.allMonths;
     this.selected = new Set(which === 'none' ? [] : months.filter(m => which === 'all' || !m.isFuture).map(m => m.id));
     this.refreshAmounts();
   }
 
-  /** Sum of the ticked months still due. */
-  get selectedDue(): number {
-    return (this.current?.months ?? []).filter(m => this.selected.has(m.id)).reduce((s, m) => s + m.balance, 0);
+  private dueOf(months: DueMonth[]): number {
+    return months.filter(m => this.selected.has(m.id)).reduce((s, m) => s + m.balance, 0);
   }
 
+  /** Sum of the ticked months still due (all the children at the counter). */
+  get selectedDue(): number { return this.dueOf(this.allMonths); }
+
+  /** Each child's own advance pays only that child's months. */
   get advanceUsed(): number {
-    return this.useAdvance ? Math.min(Math.max(0, this.current?.advance ?? 0), this.selectedDue) : 0;
+    if (!this.useAdvance) return 0;
+    return this.round(this.children.reduce((s, c) => s + Math.min(Math.max(0, c.advance), this.dueOf(c.months)), 0));
   }
 
   /** What the parent has to hand over for the ticked months. */
@@ -172,12 +226,13 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         .map(r => ({ method: r.method, amount: Number(r.amount), reference: r.method === 'Cash' ? null : (r.reference.trim() || null) })),
       useAdvance: this.useAdvance,
       paidOn: this.paidOn || null,
-      note: this.note.trim() || null
+      note: this.note.trim() || null,
+      ...(this.familyMode ? { studentIds: this.children.map(c => c.student.id), advanceStudentId: this.advanceKeeper } : {})
     }).subscribe({
       next: r => {
         this.collecting = false;
-        this.receipt = r;
-        this.toast.success('Collected', `${r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
+        this.receipt = { ...r, studentId: s.student.id };
+        this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
         this.loadDay();
         this.refreshResults();
         this.cdr.markForCheck();
@@ -199,10 +254,13 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   // ── receipts ──
 
-  print(id: number, format: ReceiptFormat): void { this.school.openBlob(this.api.receiptPdf(id, format)); }
+  /** A family payment prints as one family receipt. */
+  print(id: number, format: ReceiptFormat, familyNo?: string | null): void {
+    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format) : this.api.receiptPdf(id, format));
+  }
 
-  viewReceipt(id: number): void {
-    this.api.receipt(id).subscribe({
+  viewReceipt(id: number, familyNo?: string | null): void {
+    (familyNo ? this.api.familyReceipt(familyNo) : this.api.receipt(id)).subscribe({
       next: r => { this.receipt = r; this.showDay = false; this.cdr.markForCheck(); },
       error: err => this.toast.error('Receipt', err?.error?.message ?? 'Could not open the receipt.')
     });

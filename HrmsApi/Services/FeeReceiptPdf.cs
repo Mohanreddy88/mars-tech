@@ -12,7 +12,9 @@ public sealed record ReceiptMonth(string Month, string Fees, decimal Paid, decim
 /// <summary>Everything printed on a Fee Collection receipt.</summary>
 public sealed record ReceiptData(
     FeeReceipt Receipt, string StudentName, string? AdmissionNo, string? ClassName, string? ParentName,
-    IReadOnlyList<ReceiptMonth> Months, decimal AdvanceBalance);
+    IReadOnlyList<ReceiptMonth> Months, decimal AdvanceBalance,
+    /// <summary>A family payment: several children on one receipt (each month row names the child).</summary>
+    bool Family = false);
 
 /// <summary>
 /// Fee Collection receipt PDFs, in the sizes Indian school counters print:
@@ -91,7 +93,7 @@ public static class FeeReceiptPdf
                 });
                 row.ConstantItem(120).AlignRight().AlignMiddle().Column(c =>
                 {
-                    c.Item().AlignRight().Text(r.Status == FeeReceipt.Cancelled ? "FEE RECEIPT (CANCELLED)" : "FEE RECEIPT").FontSize(11).Bold();
+                    c.Item().AlignRight().Text(Title(r, d)).FontSize(11).Bold();
                     c.Item().AlignRight().Text(copyLabel).FontSize(7.5f).FontColor(Colors.Grey.Darken1);
                 });
             });
@@ -101,7 +103,7 @@ public static class FeeReceiptPdf
             {
                 row.RelativeItem().Column(c =>
                 {
-                    Pair(c, "Student", d.StudentName + (d.ClassName != null ? $"  ({d.ClassName})" : ""));
+                    Pair(c, d.Family ? "Students" : "Student", d.StudentName + (d.ClassName != null ? $"  ({d.ClassName})" : ""));
                     if (!string.IsNullOrWhiteSpace(d.AdmissionNo)) Pair(c, "Admission no.", d.AdmissionNo!);
                     if (!string.IsNullOrWhiteSpace(d.ParentName)) Pair(c, "Parent", d.ParentName!);
                 });
@@ -161,10 +163,10 @@ public static class FeeReceiptPdf
             if (!string.IsNullOrWhiteSpace(company.Address)) col.Item().AlignCenter().Text(company.Address).FontSize(7);
             if (!string.IsNullOrWhiteSpace(company.Phone)) col.Item().AlignCenter().Text(company.Phone).FontSize(7);
             col.Item().PaddingVertical(4).LineHorizontal(0.5f);
-            col.Item().AlignCenter().Text(r.Status == FeeReceipt.Cancelled ? "FEE RECEIPT (CANCELLED)" : "FEE RECEIPT").Bold();
+            col.Item().AlignCenter().Text(Title(r, d)).Bold();
             col.Item().Text($"No: {r.ReceiptNo}");
             col.Item().Text($"Date: {r.PaidOn.ToString("d MMM yyyy", Inv)}");
-            col.Item().Text($"Student: {d.StudentName}");
+            col.Item().Text($"{(d.Family ? "Students" : "Student")}: {d.StudentName}");
             if (d.ClassName != null) col.Item().Text($"Class: {d.ClassName}");
             if (!string.IsNullOrWhiteSpace(d.AdmissionNo)) col.Item().Text($"Adm. no: {d.AdmissionNo}");
             col.Item().PaddingVertical(4).LineHorizontal(0.5f);
@@ -185,6 +187,9 @@ public static class FeeReceiptPdf
             col.Item().AlignCenter().PaddingTop(4).Text("Thank you").FontSize(8);
         });
     }
+
+    private static string Title(FeeReceipt r, ReceiptData d) =>
+        (d.Family ? "FAMILY FEE RECEIPT" : "FEE RECEIPT") + (r.Status == FeeReceipt.Cancelled ? " (CANCELLED)" : "");
 
     /// <summary>Stored text such as "UPI ₹9,500.00" with the ₹ sign written as "Rs. " (PDF fonts may lack it).</summary>
     private static string PdfText(string s) => s.Replace("₹", "Rs. ");

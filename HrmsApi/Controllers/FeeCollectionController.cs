@@ -96,7 +96,7 @@ public class FeeCollectionController : ControllerBase
             .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync();
         var receipts = await _db.FeeReceipts.AsNoTracking().Where(r => r.StudentId == id)
             .OrderByDescending(r => r.PaidOn).ThenByDescending(r => r.Id).Take(10)
-            .Select(r => new { r.Id, r.ReceiptNo, r.PaidOn, r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status })
+            .Select(r => new { r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.PaidOn, r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status })
             .ToListAsync();
 
         return Ok(new
@@ -130,6 +130,20 @@ public class FeeCollectionController : ControllerBase
 
         var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office";
         var money = (req.Payments ?? new()).Select(p => new CollectedMoney(p.Method ?? "", p.Amount, p.Reference)).ToList();
+
+        // Family payment: brothers and sisters paid together, one family receipt
+        if (req.StudentIds is { Count: > 1 })
+        {
+            var ids = new List<int> { req.StudentId };
+            ids.AddRange(req.StudentIds.Where(i => i != req.StudentId));
+            var (receipts, familyNo, familyError) = await FeeCollectionService.CollectFamilyAsync(_db, ids, req.InvoiceIds ?? new(), money,
+                req.UseAdvance, req.AdvanceStudentId, paidOn, by, req.Note, country);
+            if (familyError != null) return BadRequest(new { message = familyError });
+            await Audit("Created", receipts[0].Id, $"Family fee receipt {familyNo}: {country.Money(receipts.Sum(r => r.AmountReceived))} " +
+                                                  $"for {receipts.Count} children (receipts {string.Join(", ", receipts.Select(r => r.ReceiptNo))})");
+            return Ok(await FamilyDtoAsync(familyNo!));
+        }
+
         var (receipt, error) = await FeeCollectionService.CollectAsync(_db, req.StudentId, req.InvoiceIds ?? new(), money,
             req.UseAdvance, paidOn, by, req.Note, country);
         if (error != null) return BadRequest(new { message = error });
@@ -143,6 +157,44 @@ public class FeeCollectionController : ControllerBase
 
     [HttpGet("receipts/{id:int}")]
     public async Task<IActionResult> Receipt(int id) => Ok(await ReceiptDtoAsync(id));
+
+    /// <summary>
+    /// GET /api/school/fee-collection/students/{id}/family — the child and their active brothers and
+    /// sisters (children sharing a mother, father or guardian), each with fees due and advance.
+    /// </summary>
+    [HttpGet("students/{id:int}/family")]
+    public async Task<IActionResult> Family(int id)
+    {
+        var (today, _) = await TodayAsync();
+        var thisMonth = today.Year * 12 + today.Month;
+        if (!await _db.Students.AnyAsync(s => s.Id == id)) throw new KeyNotFoundException("Student not found.");
+        var parentIds = await _db.StudentParents.Where(sp => sp.StudentId == id).Select(sp => sp.ParentId).ToListAsync();
+        var rows = await _db.Students.AsNoTracking()
+            .Where(s => s.Id == id || (s.IsActive && s.Parents.Any(p => parentIds.Contains(p.ParentId))))
+            .Select(s => new
+            {
+                s.Id, s.FullName, s.AdmissionNo,
+                className = s.Class != null ? s.Class.Name : null,
+                dueNow = _db.FeeInvoices.Where(i => i.StudentId == s.Id && i.Status != FeeInvoice.Void && (i.Year * 12 + i.Month) <= thisMonth)
+                    .Sum(i => (decimal?)(i.Total - i.AmountPaid)) ?? 0,
+                advance = _db.StudentCredits.Where(c => c.StudentId == s.Id).Sum(c => (decimal?)c.Amount) ?? 0
+            }).ToListAsync();
+        return Ok(rows.OrderBy(r => r.Id == id ? 0 : 1).ThenBy(r => r.FullName)
+            .Select(r => new { r.Id, r.FullName, r.AdmissionNo, r.className, due = Math.Max(0, r.dueNow), r.advance }));
+    }
+
+    /// <summary>GET /api/school/fee-collection/family/{familyNo} — a family payment: every child's receipt and the totals.</summary>
+    [HttpGet("family/{familyNo}")]
+    public async Task<IActionResult> FamilyReceipt(string familyNo) => Ok(await FamilyDtoAsync(familyNo));
+
+    /// <summary>GET /api/school/fee-collection/family/{familyNo}/pdf?format=a4|a5|thermal — one receipt for the whole family.</summary>
+    [HttpGet("family/{familyNo}/pdf")]
+    public async Task<IActionResult> FamilyPdf(string familyNo, [FromQuery] string? format = "a4")
+    {
+        var f = FeeReceiptPdf.Formats.Contains(format) ? format! : "a4";
+        var data = await FamilyDataAsync(familyNo);
+        return File(FeeReceiptPdf.Generate(await _settings.GetAsync(), data, f), "application/pdf", $"{familyNo}.pdf");
+    }
 
     /// <summary>GET /api/school/fee-collection/receipts/{id}/pdf?format=a4|a5|thermal</summary>
     [HttpGet("receipts/{id:int}/pdf")]
@@ -164,7 +216,8 @@ public class FeeCollectionController : ControllerBase
         var error = await FeeCollectionService.CancelAsync(_db, id, req.Reason, by);
         if (error != null) return BadRequest(new { message = error });
         var r = await _db.FeeReceipts.AsNoTracking().FirstAsync(x => x.Id == id);
-        await Audit("Updated", id, $"Cancelled fee receipt {r.ReceiptNo}: {req.Reason.Trim()}");
+        await Audit("Updated", id, $"Cancelled fee receipt {r.FamilyReceiptNo ?? r.ReceiptNo}{(r.FamilyReceiptNo != null ? " (whole family payment)" : "")}: {req.Reason.Trim()}");
+        if (r.FamilyReceiptNo != null) return Ok(await FamilyDtoAsync(r.FamilyReceiptNo));
         return Ok(await ReceiptDtoAsync(id));
     }
 
@@ -178,7 +231,7 @@ public class FeeCollectionController : ControllerBase
             .OrderByDescending(r => r.Id)
             .Select(r => new
             {
-                r.Id, r.ReceiptNo, r.StudentId, studentName = r.Student.FullName,
+                r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.StudentId, studentName = r.Student.FullName,
                 className = r.Student.Class != null ? r.Student.Class.Name : null,
                 r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status, r.RecordedByName, r.CreatedAt
             }).ToListAsync();
@@ -206,12 +259,58 @@ public class FeeCollectionController : ControllerBase
         var r = d.Receipt;
         return new
         {
-            r.Id, r.ReceiptNo, r.StudentId, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
+            r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.StudentId, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
             r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
             d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance,
             months = d.Months
         };
     }
+
+    private async Task<object> FamilyDtoAsync(string familyNo)
+    {
+        var d = await FamilyDataAsync(familyNo);
+        var r = d.Receipt;
+        var children = await _db.FeeReceipts.AsNoTracking().Where(x => x.FamilyReceiptNo == familyNo).OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.ReceiptNo, x.StudentId, studentName = x.Student.FullName, x.AmountReceived, x.AdvanceUsed, x.AdvanceAdded, x.Status })
+            .ToListAsync();
+        return new
+        {
+            familyReceiptNo = familyNo, receiptNo = familyNo, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
+            r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
+            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance,
+            months = d.Months, children,
+            // Any one of the receipts: cancelling it cancels the whole family payment
+            id = children[0].Id
+        };
+    }
+
+    /// <summary>A family payment printed as one receipt: the children's months together, money added up.</summary>
+    private async Task<ReceiptData> FamilyDataAsync(string familyNo)
+    {
+        var ids = await _db.FeeReceipts.AsNoTracking().Where(x => x.FamilyReceiptNo == familyNo).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+        if (ids.Count == 0) throw new KeyNotFoundException("Family receipt not found.");
+        var parts = new List<ReceiptData>();
+        foreach (var id in ids) parts.Add(await ReceiptDataAsync(id));
+
+        var first = parts[0].Receipt;
+        var combined = new FeeReceipt
+        {
+            Id = first.Id, ReceiptNo = familyNo, FamilyReceiptNo = familyNo, PaidOn = first.PaidOn,
+            AmountReceived = parts.Sum(p => p.Receipt.AmountReceived), AdvanceUsed = parts.Sum(p => p.Receipt.AdvanceUsed),
+            AdvanceAdded = parts.Sum(p => p.Receipt.AdvanceAdded),
+            Methods = string.Join("; ", parts.Select(p => $"{FirstName(p.StudentName)}: {p.Receipt.Methods}")),
+            Note = first.Note, Status = first.Status, CancelReason = first.CancelReason, CancelledAt = first.CancelledAt,
+            RecordedByName = first.RecordedByName
+        };
+        var months = parts.SelectMany(p => p.Months.Select(m => m with { Fees = $"{FirstName(p.StudentName)} — {m.Fees}" })).ToList();
+        return new ReceiptData(combined,
+            string.Join(", ", parts.Select(p => p.StudentName + (p.ClassName != null ? $" ({p.ClassName})" : ""))),
+            string.Join(", ", parts.Select(p => p.AdmissionNo).Where(a => !string.IsNullOrWhiteSpace(a))),
+            null, parts.Select(p => p.ParentName).FirstOrDefault(n => n != null), months,
+            parts.Sum(p => p.AdvanceBalance), Family: true);
+    }
+
+    private static string FirstName(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
 
     private async Task<ReceiptData> ReceiptDataAsync(int id)
     {
@@ -260,6 +359,10 @@ public class CollectRequest
     public bool UseAdvance { get; set; } = true;
     public DateTime? PaidOn { get; set; }
     public string? Note { get; set; }
+    /// <summary>Family payment: the brothers and sisters paid together with StudentId (StudentId comes first).</summary>
+    public List<int>? StudentIds { get; set; }
+    /// <summary>Family payment: the child whose advance keeps any money left over (default StudentId).</summary>
+    public int? AdvanceStudentId { get; set; }
 }
 
 public class CollectPaymentRequest

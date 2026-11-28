@@ -71,6 +71,26 @@
           </div>
         </div>
 
+        <!-- Brothers and sisters: pay together, one family receipt -->
+        @if (family.length > 0) {
+          <div class="table-card mt-3 p-3">
+            <strong><i class="bi bi-people"></i> Family payment</strong>
+            <div class="cell-sub mb-2">Tick brothers and sisters to collect their fees together, on one family receipt.</div>
+            @for (m of family; track m.id) {
+              <label class="sibling">
+                <input type="checkbox" [checked]="together.has(m.id)" (change)="toggleSibling(m)" [disabled]="loadingSibling === m.id">
+                <span class="flex-grow-1">
+                  <strong>{{ m.fullName }}</strong>
+                  <span class="cell-sub"> {{ m.className || 'No class' }}{{ m.admissionNo ? ' · ' + m.admissionNo : '' }}</span>
+                </span>
+                @if (loadingSibling === m.id) { <span class="spinner-border spinner-border-sm"></span> }
+                @if (m.due > 0) { <span class="tag bad">{{ m.due | money:0 }} due</span> } @else { <span class="tag ok">Paid up</span> }
+                @if (m.advance > 0) { <span class="cell-sub">Advance {{ m.advance | money:0 }}</span> }
+              </label>
+            }
+          </div>
+        }
+
         <!-- Months -->
         <div class="table-card mt-3">
           <div class="d-flex justify-content-between align-items-center px-3 pt-3 flex-wrap gap-2">
@@ -81,13 +101,19 @@
               <button class="btn btn-outline-secondary" (click)="selectMonths('none')">None</button>
             </div>
           </div>
-          @if (s.months.length === 0) {
+          @if (allMonths.length === 0) {
             <div class="empty-mini">Nothing is due. Money received now is kept as advance for later months.</div>
           } @else {
             <table class="table align-middle mb-0 mt-2">
               <thead><tr><th style="width:36px"></th><th>Month</th><th>Fees</th><th class="text-end">Total</th><th class="text-end">Due</th></tr></thead>
+              @for (c of children; track c.student.id) {
               <tbody>
-                @for (m of s.months; track m.id) {
+                @if (familyMode) {
+                  <tr class="child-head"><td colspan="5"><i class="bi bi-person"></i> {{ c.student.fullName }}
+                    <span class="cell-sub">{{ c.student.className }}</span>
+                    @if (c.months.length === 0) { <span class="cell-sub"> — nothing due</span> }</td></tr>
+                }
+                @for (m of c.months; track m.id) {
                   <tr (click)="toggle(m)" class="pick-row" [class.picked]="selected.has(m.id)">
                     <td><input type="checkbox" [checked]="selected.has(m.id)" (click)="$event.stopPropagation(); toggle(m)" [attr.aria-label]="m.label"></td>
                     <td>
@@ -103,6 +129,7 @@
                   </tr>
                 }
               </tbody>
+              }
             </table>
           }
         </div>
@@ -110,10 +137,10 @@
         <!-- Payment -->
         <div class="table-card mt-3 p-3">
           <div class="sum-row"><span>Months ticked ({{ selected.size }})</span><strong>{{ selectedDue | money }}</strong></div>
-          @if (s.advance > 0) {
+          @if (totalAdvance > 0) {
             <div class="sum-row">
               <label class="d-inline-flex align-items-center gap-2 mb-0">
-                <input type="checkbox" [(ngModel)]="useAdvance" (ngModelChange)="refreshAmounts()"> Use advance ({{ s.advance | money }})
+                <input type="checkbox" [(ngModel)]="useAdvance" (ngModelChange)="refreshAmounts()"> Use advance ({{ totalAdvance | money }})
               </label>
               <span>- {{ advanceUsed | money }}</span>
             </div>
@@ -142,7 +169,15 @@
             @if (remaining > 0 && received > 0) {
               <div class="note warn">{{ remaining | money }} short: the latest month ticked stays part-paid.</div>
             } @else if (remaining < 0) {
-              <div class="note ok">{{ -remaining | money }} extra will be kept as advance for later months.</div>
+              <div class="note ok">{{ -remaining | money }} extra will be kept as advance for later months.
+                @if (familyMode) {
+                  <label class="d-inline-flex align-items-center gap-1 ms-1 mb-0">for
+                    <select [(ngModel)]="advanceKeeper" aria-label="Keep the advance for">
+                      @for (c of children; track c.student.id) { <option [ngValue]="c.student.id">{{ c.student.fullName }}</option> }
+                    </select>
+                  </label>
+                }
+              </div>
             }
           </div>
 
@@ -164,13 +199,14 @@
               <tbody>
                 @for (r of s.receipts; track r.id) {
                   <tr [class.text-muted]="r.status === 'Cancelled'">
-                    <td><a href="" (click)="$event.preventDefault(); viewReceipt(r.id)">{{ r.receiptNo }}</a>
+                    <td><a href="" (click)="$event.preventDefault(); viewReceipt(r.id, r.familyReceiptNo)">{{ r.receiptNo }}</a>
+                      @if (r.familyReceiptNo) { <span class="tag info ms-1" title="Paid together with brothers and sisters">{{ r.familyReceiptNo }}</span> }
                       @if (r.status === 'Cancelled') { <span class="tag bad ms-1">Cancelled</span> }</td>
                     <td>{{ r.paidOn | date: 'd MMM yyyy' }}</td>
                     <td class="text-end">{{ r.amountReceived | money }}</td>
                     <td class="cell-sub">{{ r.methods }}</td>
                     <td class="actions-cell text-end">
-                      <button class="btn btn-sm btn-outline-primary" (click)="print(r.id, 'a4')"><i class="bi bi-printer"></i></button>
+                      <button class="btn btn-sm btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo)"><i class="bi bi-printer"></i></button>
                     </td>
                   </tr>
                 }
@@ -188,11 +224,14 @@
   <div class="modal-overlay" (click)="receipt = null">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
-        <h5>Receipt {{ r.receiptNo }} @if (r.status === 'Cancelled') { <span class="tag bad">Cancelled</span> }</h5>
+        <h5>{{ r.familyReceiptNo ? 'Family receipt' : 'Receipt' }} {{ r.receiptNo }} @if (r.status === 'Cancelled') { <span class="tag bad">Cancelled</span> }</h5>
         <button class="btn-close-modal" (click)="receipt = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form">
-        <p class="mb-2"><strong>{{ r.studentName }}</strong> · {{ r.className }} · {{ r.paidOn | date: 'd MMM yyyy' }}</p>
+        <p class="mb-2"><strong>{{ r.studentName }}</strong>{{ r.className ? ' · ' + r.className : '' }} · {{ r.paidOn | date: 'd MMM yyyy' }}</p>
+        @if (r.children?.length) {
+          <div class="cell-sub mb-2">Receipts: @for (c of r.children!; track c.id) { {{ c.receiptNo }} ({{ c.studentName }}){{ $last ? '' : ', ' }} }</div>
+        }
         @if (r.months.length > 0) {
           <table class="table table-sm mb-2">
             <tbody>
@@ -212,9 +251,9 @@
 
         <div class="section-title mt-3">Print</div>
         <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'a4')"><i class="bi bi-printer"></i> A4 (2 copies)</button>
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'a5')"><i class="bi bi-printer"></i> A5</button>
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'thermal')"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo)"><i class="bi bi-printer"></i> A4 (2 copies)</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'a5', r.familyReceiptNo)"><i class="bi bi-printer"></i> A5</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'thermal', r.familyReceiptNo)"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
         </div>
       </div>
       <div class="modal-footer-row">
@@ -243,7 +282,8 @@
             <tbody>
               @for (r of day.receipts; track r.id) {
                 <tr [class.text-muted]="r.status === 'Cancelled'">
-                  <td><a href="" (click)="$event.preventDefault(); viewReceipt(r.id)">{{ r.receiptNo }}</a>
+                  <td><a href="" (click)="$event.preventDefault(); viewReceipt(r.id, r.familyReceiptNo)">{{ r.receiptNo }}</a>
+                      @if (r.familyReceiptNo) { <span class="tag info ms-1" title="Paid together with brothers and sisters">{{ r.familyReceiptNo }}</span> }
                     @if (r.status === 'Cancelled') { <span class="tag bad ms-1">Cancelled</span> }</td>
                   <td>{{ r.studentName }} <span class="cell-sub">{{ r.className }}</span></td>
                   <td class="text-end">{{ r.amountReceived | money }}</td>
@@ -268,7 +308,8 @@
         <button class="btn-close-modal" (click)="cancelling = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form">
-        <p>The months it paid become due again and any advance it used is given back. The receipt stays in the records, marked cancelled.</p>
+        <p>The months it paid become due again and any advance it used is given back. The receipt stays in the records, marked cancelled.
+          A family receipt is cancelled for all the children together.</p>
         <div class="form-group">
           <label for="cx-reason">Reason</label>
           <input id="cx-reason" type="text" maxlength="300" [(ngModel)]="c.reason" placeholder="e.g. Entered for the wrong student">

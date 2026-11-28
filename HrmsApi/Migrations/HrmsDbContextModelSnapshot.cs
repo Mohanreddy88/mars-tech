@@ -1637,6 +1637,10 @@ namespace HrmsApi.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("FamilyReceiptNo")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Methods")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -1668,6 +1672,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FamilyReceiptNo");
 
                     b.HasIndex("PaidOn");
 

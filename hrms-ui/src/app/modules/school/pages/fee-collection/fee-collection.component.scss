@@ -44,3 +44,8 @@
   label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
   input { border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; font-weight: 400; }
 }
+.sibling {
+  display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; margin: 0; cursor: pointer;
+  &:last-child { border-bottom: none; }
+}
+.child-head td { background: #f8fafc; font-weight: 600; }

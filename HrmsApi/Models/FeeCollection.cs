@@ -15,6 +15,8 @@ public class FeeReceipt
     public int       Id             { get; set; }
     /// <summary>"RCT-202611-0001".</summary>
     public string    ReceiptNo      { get; set; } = string.Empty;
+    /// <summary>Family payment: the receipts of brothers and sisters paid together share this number ("FAM-202611-0001").</summary>
+    public string?   FamilyReceiptNo { get; set; }
     public int       StudentId      { get; set; }
     public DateTime  PaidOn         { get; set; }
     /// <summary>Money received at the counter (all methods together).</summary>
