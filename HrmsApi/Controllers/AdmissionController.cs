@@ -250,6 +250,8 @@ public class AdmissionController : ControllerBase
     {
         var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
         var current = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        if (await _db.Exams.AnyAsync(e => e.AcademicYearId == id))
+            return BadRequest(new { message = $"{year.Name} has exams. Delete its exams first." });
         if (year.IsCurrent || (current != null && year.StartDate < current.StartDate))
             return BadRequest(new { message = "Only a year after the current one can be deleted. Past years keep the children's history." });
         _db.AcademicYears.Remove(year);

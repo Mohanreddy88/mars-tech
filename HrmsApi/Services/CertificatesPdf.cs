@@ -279,7 +279,7 @@ public static class CertificatesPdf
 
     // ── Shared ──────────────────────────────────────────────────────
 
-    private static void Letterhead(IContainer container, CompanySettings company)
+    internal static void Letterhead(IContainer container, CompanySettings company)
     {
         var logo = SafeImage(company.LogoData);
         container.BorderBottom(1).BorderColor(Accent).PaddingBottom(8).Row(r =>
@@ -309,7 +309,7 @@ public static class CertificatesPdf
     private static string Mobile(string? phone) =>
         phone is { Length: 13 } && phone.StartsWith("+91") ? $"+91 {phone[3..8]} {phone[8..]}" : V(phone);
 
-    private static string Initials(string name) =>
+    internal static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
 
     private static byte[] Qr(string text)
@@ -320,7 +320,7 @@ public static class CertificatesPdf
     }
 
     /// <summary>The picture, or null when it can't be read (a damaged upload never stops the PDF).</summary>
-    private static Image? SafeImage(byte[]? bytes)
+    internal static Image? SafeImage(byte[]? bytes)
     {
         if (bytes == null || bytes.Length == 0) return null;
         try { return Image.FromBinaryData(bytes); }

@@ -97,6 +97,8 @@ India admission (`AdmissionController` `[RequiresIndia]`, `Services/IndiaSchool.
 (`StudentAdmissions`, sent with the child as `StudentRequest.Admission`), documents (`IMediaStore`), academic years +
 `StudentEnrolments` (class/roll no per year; `Student.ClassId` stays the class now, moved by "make current"), Telangana lists.
 Aadhaar is stored SecretBox-encrypted with a key from `Jwt:Key` — rotating JWT_SECRET_KEY makes saved Aadhaar numbers unreadable.
+India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
+(admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
 
 ## Database changes = EF Core migrations (PostgreSQL)
 The API applies pending migrations on startup (`Program.cs`, `Data/DatabaseMigrator.cs`), so every database —

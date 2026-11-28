@@ -117,7 +117,9 @@ export class SidebarComponent implements OnInit {
     'fees':          { route: '/school/fees',          icon: 'bi-cash-coin' },
     'fees-master':   { route: '/school/fees-master',   icon: 'bi-journal-text' },
     'fee-collection': { route: '/school/fee-collection', icon: 'bi-cash-stack' },
-    'academic-year': { route: '/school/academic-year', icon: 'bi-calendar-range' }
+    'academic-year': { route: '/school/academic-year', icon: 'bi-calendar-range' },
+    'exams':         { route: '/school/exams',         icon: 'bi-journal-bookmark' },
+    'marks':         { route: '/school/marks',         icon: 'bi-clipboard-data' }
   };
 
   private static readonly defaultAdminMenu: SchoolMenuItem[] = [

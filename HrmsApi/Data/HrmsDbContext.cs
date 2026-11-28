@@ -42,6 +42,13 @@ public class HrmsDbContext : DbContext
     public DbSet<StudentAdmission>      StudentAdmissions     => Set<StudentAdmission>();
     public DbSet<StudentDocument>       StudentDocuments      => Set<StudentDocument>();
     public DbSet<TransferCertificate>   TransferCertificates  => Set<TransferCertificate>();
+    public DbSet<Subject>               Subjects              => Set<Subject>();
+    public DbSet<ClassSubject>          ClassSubjects         => Set<ClassSubject>();
+    public DbSet<Exam>                  Exams                 => Set<Exam>();
+    public DbSet<ExamClass>             ExamClasses           => Set<ExamClass>();
+    public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
+    public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
+    public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -533,6 +540,7 @@ public class HrmsDbContext : DbContext
         ConfigureSchoolDay(modelBuilder);
         ConfigureSchoolFees(modelBuilder);
         ConfigureAdmission(modelBuilder);
+        ConfigureExams(modelBuilder);
         ConfigureAssistant(modelBuilder);
     }
 
@@ -694,6 +702,76 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.ContentType).IsRequired().HasMaxLength(100);
             e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
             e.HasOne(x => x.Story).WithMany(s => s.Media).HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureExams(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Subject>(e =>
+        {
+            e.ToTable("Subjects");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<ClassSubject>(e =>
+        {
+            e.ToTable("ClassSubjects");
+            e.HasKey(x => new { x.ClassId, x.SubjectId });
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Subject).WithMany(s => s.Classes).HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Exam>(e =>
+        {
+            e.ToTable("Exams");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(40);
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.MaxMarks).HasPrecision(6, 2);
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.HasIndex(x => new { x.AcademicYearId, x.Name }).IsUnique();
+            e.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExamClass>(e =>
+        {
+            e.ToTable("ExamClasses");
+            e.HasKey(x => new { x.ExamId, x.ClassId });
+            e.HasOne(x => x.Exam).WithMany(x => x.Classes).HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamMark>(e =>
+        {
+            e.ToTable("ExamMarks");
+            e.Property(x => x.Marks).HasPrecision(6, 2);
+            e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.ExamId, x.StudentId, x.SubjectId }).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            // A subject with marks can't be deleted (SubjectsController); no second cascade path for SQL Server
+            e.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExamRemark>(e =>
+        {
+            e.ToTable("ExamRemarks");
+            e.HasKey(x => new { x.ExamId, x.StudentId });
+            e.Property(x => x.Remark).IsRequired().HasMaxLength(300);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GradeBand>(e =>
+        {
+            e.ToTable("GradeBands");
+            e.Property(x => x.Grade).IsRequired().HasMaxLength(5);
+            e.Property(x => x.MinPercent).HasPrecision(5, 2);
+            e.Property(x => x.GradePoint).HasPrecision(4, 1);
+            e.Property(x => x.Remark).HasMaxLength(40);
         });
     }
 

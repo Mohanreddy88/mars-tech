@@ -1,0 +1,246 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Exams &amp; Subjects</h3>
+      <p>Subjects of each class, this year's exams and the grade scale. Teachers enter marks under
+        <a routerLink="/school/marks">Marks &amp; Results</a>.</p>
+    </div>
+  </div>
+
+  <div class="reg-tabs" role="tablist">
+    <button role="tab" [class.active]="tab === 'subjects'" (click)="tab = 'subjects'"><i class="bi bi-book"></i> Subjects</button>
+    <button role="tab" [class.active]="tab === 'exams'" (click)="tab = 'exams'"><i class="bi bi-journal-check"></i> Exams</button>
+    <button role="tab" [class.active]="tab === 'grades'" (click)="tab = 'grades'"><i class="bi bi-award"></i> Grade scale</button>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+  } @else if (data) {
+    @switch (tab) {
+      @case ('subjects') {
+        <div class="header-actions my-3">
+          <button class="btn btn-outline-primary" (click)="openStandard()"><i class="bi bi-magic"></i> Add standard subjects</button>
+          <button class="btn btn-primary" (click)="openSubject()"><i class="bi bi-plus-lg"></i> Add subject</button>
+        </div>
+        @if (data.subjects.length === 0) {
+          <div class="table-card empty-state">
+            <i class="bi bi-book"></i>
+            <h5>No subjects yet</h5>
+            <p>Add the usual subjects (Telugu, Hindi, English, Mathematics …) in one go, then adjust which classes take each one.</p>
+            <button class="btn btn-primary" (click)="openStandard()"><i class="bi bi-magic"></i> Add standard subjects</button>
+          </div>
+        } @else {
+          <div class="table-card">
+            <table class="table align-middle mb-0">
+              <thead><tr><th>Subject</th><th>Code</th><th>Classes</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                @for (s of data.subjects; track s.id) {
+                  <tr [class.text-muted]="!s.isActive">
+                    <td><strong>{{ s.name }}</strong></td>
+                    <td>{{ s.code ?? '—' }}</td>
+                    <td class="cell-sub">{{ classesText(s.classIds) }}</td>
+                    <td><span class="status-pill" [class.active-pill]="s.isActive" [class.inactive-pill]="!s.isActive">{{ s.isActive ? 'Active' : 'Inactive' }}</span></td>
+                    <td class="actions-cell">
+                      <button class="btn btn-sm btn-warning me-1" (click)="openSubject(s)" title="Edit"><i class="bi bi-pencil"></i></button>
+                      <button class="btn btn-sm btn-danger" (click)="confirmSubject = s" title="Delete"><i class="bi bi-trash"></i></button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      @case ('exams') {
+        @if (!data.currentYear) {
+          <div class="alert alert-info mt-3"><i class="bi bi-info-circle"></i> Add the academic year first, under
+            <a routerLink="/school/academic-year">Academic Year &amp; Promotion</a>. Exams belong to a year.</div>
+        } @else {
+          <div class="d-flex align-items-center my-3 flex-wrap gap-2">
+            <span class="text-muted">Exams of <strong>{{ data.currentYear.name }}</strong></span>
+            <div class="header-actions ms-auto">
+              <button class="btn btn-outline-primary" (click)="addStandardExams()"><i class="bi bi-magic"></i> Add FA-1 … SA-2</button>
+              <button class="btn btn-primary" (click)="openExam()"><i class="bi bi-plus-lg"></i> Add exam</button>
+            </div>
+          </div>
+          @if (data.exams.length === 0) {
+            <div class="table-card empty-state">
+              <i class="bi bi-journal-check"></i>
+              <h5>No exams yet</h5>
+              <p>Add the usual exams in one go: FA-1 to FA-4 (formative, 50 marks) and SA-1, SA-2 (summative, 100 marks), for every class with subjects.</p>
+            </div>
+          } @else {
+            <div class="table-card">
+              <table class="table align-middle mb-0">
+                <thead><tr><th>Exam</th><th>Type</th><th>Max marks</th><th>Dates</th><th>Classes</th><th>Marks entered</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (e of data.exams; track e.id) {
+                    <tr>
+                      <td><strong>{{ e.name }}</strong> @if (e.isLocked) { <span class="tag warn ms-1"><i class="bi bi-lock"></i> Locked</span> }</td>
+                      <td>{{ e.kind }}</td>
+                      <td>{{ e.maxMarks }}</td>
+                      <td class="cell-sub">@if (e.startDate) { {{ e.startDate | date:'d MMM' }}@if (e.endDate && e.endDate !== e.startDate) { – {{ e.endDate | date:'d MMM' }} } } @else { — }</td>
+                      <td class="cell-sub">{{ classesText(e.classIds) }}</td>
+                      <td>{{ e.marks }}</td>
+                      <td class="actions-cell">
+                        <button class="btn btn-sm btn-outline-secondary me-1" (click)="toggleLock(e)" [title]="e.isLocked ? 'Unlock' : 'Lock (results final)'">
+                          <i class="bi" [class.bi-unlock]="e.isLocked" [class.bi-lock]="!e.isLocked"></i>
+                        </button>
+                        <button class="btn btn-sm btn-warning me-1" (click)="openExam(e)" title="Edit"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm btn-danger" (click)="confirmExam = e" [disabled]="e.marks > 0" title="Delete"><i class="bi bi-trash"></i></button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+
+      @case ('grades') {
+        <div class="table-card p-3 mt-3 grades-card">
+          <p class="text-muted small mb-2">A subject's (and the overall) percentage gets the grade of the highest row it reaches.
+            The grade points give the GPA (the average of the subjects' grade points).</p>
+          @if (error) { <div class="alert alert-danger py-2">{{ error }}</div> }
+          <table class="table table-sm align-middle mb-2">
+            <thead><tr><th>Grade</th><th>From %</th><th>Grade point</th><th>Remark (printed)</th><th></th></tr></thead>
+            <tbody>
+              @for (g of grades; track $index; let i = $index) {
+                <tr>
+                  <td><input type="text" [(ngModel)]="g.grade" maxlength="5" class="w-grade" /></td>
+                  <td><input type="number" [(ngModel)]="g.minPercent" min="0" max="100" class="w-num" /></td>
+                  <td><input type="number" [(ngModel)]="g.gradePoint" min="0" step="0.5" class="w-num" /></td>
+                  <td><input type="text" [(ngModel)]="g.remark" maxlength="40" /></td>
+                  <td><button class="btn btn-sm btn-link text-danger" (click)="removeGrade(i)" aria-label="Remove"><i class="bi bi-x-lg"></i></button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" (click)="addGrade()"><i class="bi bi-plus"></i> Add grade</button>
+            <button class="btn btn-sm btn-outline-secondary" (click)="resetGrades()">Reset to the Telangana scale</button>
+            <button class="btn btn-primary btn-sm ms-auto" (click)="saveGrades()" [disabled]="saving">Save grade scale</button>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>
+
+@if (subjectForm; as f) {
+  <div class="modal-overlay" (click)="subjectForm = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit subject' : 'Add subject' }}</h5>
+        <button class="btn-close-modal" (click)="subjectForm = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+        <div class="form-grid">
+          <div class="form-group"><label for="sb-name">Name</label><input id="sb-name" type="text" [(ngModel)]="f.name" maxlength="60" placeholder="e.g. Telugu" /></div>
+          <div class="form-group"><label for="sb-code">Short code (optional)</label><input id="sb-code" type="text" [(ngModel)]="f.code" maxlength="10" placeholder="e.g. TEL" /></div>
+          <div class="form-group span-2">
+            <label>Classes that take it
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(f.classIds, true)">All</button>
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(f.classIds, false)">None</button>
+            </label>
+            <div class="pick-list class-pick">
+              @for (c of data!.classes; track c.id) {
+                <label><input type="checkbox" [checked]="f.classIds.has(c.id)" (change)="toggleIn(f.classIds, c.id)" /> {{ c.name }}</label>
+              }
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="f.isActive" />
+              <span class="toggle-track" [class.on]="f.isActive"></span>
+              <span class="toggle-text">{{ f.isActive ? 'Active' : 'Inactive (hidden from marks entry)' }}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="subjectForm = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveSubject()" [disabled]="saving || !f.name.trim()">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (standardPick; as pick) {
+  <div class="modal-overlay" (click)="standardPick = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Add standard subjects</h5>
+        <button class="btn-close-modal" (click)="standardPick = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <p class="text-muted small">The subjects ticked are added for every class. Afterwards, edit a subject to choose its classes (e.g. EVS only for 1st–5th).</p>
+        <div class="pick-list">
+          @for (n of data!.standardSubjects; track n) {
+            <label><input type="checkbox" [checked]="pick.has(n)" (change)="togglePick(n)" /> {{ n }}</label>
+          }
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="standardPick = null">Cancel</button>
+        <button class="btn btn-primary" (click)="addStandard()" [disabled]="pick.size === 0">Add {{ pick.size }} subject(s)</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (examForm; as f) {
+  <div class="modal-overlay" (click)="examForm = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit exam' : 'Add exam' }}</h5>
+        <button class="btn-close-modal" (click)="examForm = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+        <div class="form-grid">
+          <div class="form-group"><label for="ex-name">Name</label><input id="ex-name" type="text" [(ngModel)]="f.name" maxlength="40" placeholder="e.g. FA-1" /></div>
+          <div class="form-group">
+            <label for="ex-kind">Type</label>
+            <select id="ex-kind" [(ngModel)]="f.kind">@for (k of kinds; track k) { <option [value]="k">{{ k }}</option> }</select>
+          </div>
+          <div class="form-group"><label for="ex-max">Maximum marks per subject</label><input id="ex-max" type="number" [(ngModel)]="f.maxMarks" min="1" max="1000" /></div>
+          <div class="form-group"></div>
+          <div class="form-group"><label for="ex-start">First day (optional)</label><input id="ex-start" type="date" [(ngModel)]="f.startDate" /></div>
+          <div class="form-group"><label for="ex-end">Last day (optional)</label><input id="ex-end" type="date" [(ngModel)]="f.endDate" /></div>
+          <div class="form-group span-2">
+            <label>Classes that sit it
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(f.classIds, true)">All</button>
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(f.classIds, false)">None</button>
+            </label>
+            <div class="pick-list class-pick">
+              @for (c of data!.classes; track c.id) {
+                <label><input type="checkbox" [checked]="f.classIds.has(c.id)" (change)="toggleIn(f.classIds, c.id)" /> {{ c.name }}</label>
+              }
+            </div>
+          </div>
+          @if (f.id) {
+            <div class="form-group span-2">
+              <label class="check"><input type="checkbox" [(ngModel)]="f.isLocked" /> Locked — results are final, marks can't be changed</label>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="examForm = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveExam()" [disabled]="saving || !f.name.trim() || f.classIds.size === 0">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-modal [show]="!!confirmSubject" title="Delete subject" variant="danger" confirmText="Delete"
+  [message]="'Delete ' + (confirmSubject?.name ?? '') + '? A subject with marks can only be marked inactive.'"
+  (confirmed)="deleteSubject()" (cancelled)="confirmSubject = null"></app-confirm-modal>
+
+<app-confirm-modal [show]="!!confirmExam" title="Delete exam" variant="danger" confirmText="Delete"
+  [message]="'Delete ' + (confirmExam?.name ?? '') + '?'"
+  (confirmed)="deleteExam()" (cancelled)="confirmExam = null"></app-confirm-modal>
