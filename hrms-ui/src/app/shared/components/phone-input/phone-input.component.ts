@@ -1,7 +1,8 @@
 import { Component, Input, forwardRef, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { PHONE_COUNTRIES, phoneCountryName, MALAYSIA, splitPhone, formatNational, phoneProblem } from '../../phone';
+import { PHONE_COUNTRIES, phoneCountryName, MALAYSIA, INDIA, splitPhone, formatNational, phoneProblem } from '../../phone';
+import { country as companyCountry } from '../../../core/country';
 
 /** The number as shown in the box next to the country code: no leading 0 (+60 already says Malaysia). */
 const inBox = (country: string, national: string) => {
@@ -78,7 +79,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
   writeValue(value: string | null): void {
     const { country, national } = splitPhone(value);
-    this.country = country || MALAYSIA;
+    // An empty box starts with the company's own country code (+60 Malaysia, +91 India)
+    this.country = value ? (country || MALAYSIA) : (companyCountry().phoneCode || MALAYSIA);
     this.national = national;
     this.display = inBox(this.country, national);
     this.showProblem = !!national;          // an old, badly typed number is pointed out straight away
@@ -103,7 +105,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
       if (country) { this.country = country; digits = national; }
     }
     // Malaysia: the leading 0 of 012… is not stored (+60 12…)
-    this.national = this.country === MALAYSIA && digits.startsWith('0') ? digits.substring(1) : digits;
+    this.national = (this.country === MALAYSIA || this.country === INDIA) && digits.startsWith('0') ? digits.substring(1) : digits;
     // A typed or pasted 0 (012…) is dropped: the +60 box already stands for it
     this.display = inBox(this.country, this.national);
     el.value = this.display;              // keep the caret at the end while formatting

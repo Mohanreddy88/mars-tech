@@ -1,0 +1,114 @@
+namespace HrmsApi.Models;
+
+// ── Admission and academic years (India schools; see Services/IndiaSchool.cs) ──
+// The Student row stays the one record every feature uses (Student.ClassId = the class now).
+// India adds: the details of the admission form (StudentAdmission, one per child), uploaded
+// documents, academic years and each child's class + roll number per year (StudentEnrolment),
+// which the year-end promotion moves forward.
+
+/// <summary>A school year, e.g. "2026-27". Exactly one is current (the year the school is in now).</summary>
+public class AcademicYear
+{
+    public int      Id        { get; set; }
+    public string   Name      { get; set; } = string.Empty;
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate   { get; set; }
+    public bool     IsCurrent { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public List<StudentEnrolment> Enrolments { get; set; } = new();
+}
+
+/// <summary>A child's class and roll number in one academic year, and how the year ended for them.</summary>
+public class StudentEnrolment
+{
+    public const string Studying = "Studying", Promoted = "Promoted", Detained = "Detained", Left = "Left";
+    public static readonly string[] Statuses = { Studying, Promoted, Detained, Left };
+
+    public int      Id             { get; set; }
+    public int      StudentId      { get; set; }
+    public int      AcademicYearId { get; set; }
+    public int?     ClassId        { get; set; }
+    public int?     RollNo         { get; set; }
+    public string   Status         { get; set; } = Studying;
+    public DateTime CreatedAt      { get; set; } = DateTime.UtcNow;
+
+    public Student       Student      { get; set; } = null!;
+    public AcademicYear  AcademicYear { get; set; } = null!;
+    public SchoolClass?  Class        { get; set; }
+}
+
+/// <summary>
+/// The admission form's details of a child (India): identity numbers, category, address, previous
+/// school. The Aadhaar number is kept encrypted (SecretBox); only its last 4 digits are stored plain.
+/// </summary>
+public class StudentAdmission
+{
+    public int     StudentId          { get; set; }
+
+    // Personal
+    public string? BloodGroup         { get; set; }
+    public string? Religion           { get; set; }
+    /// <summary>Social category: OC, BC-A … BC-E, SC, ST (IndiaSchool.Categories).</summary>
+    public string? Category           { get; set; }
+    public string? SubCaste           { get; set; }
+    /// <summary>Economically Weaker Section.</summary>
+    public bool    IsEws              { get; set; }
+    public string? MotherTongue       { get; set; }
+    public string? Nationality        { get; set; }
+    /// <summary>Child with special needs: the disability, or null.</summary>
+    public string? Cwsn               { get; set; }
+    public string? IdentificationMark1 { get; set; }
+    public string? IdentificationMark2 { get; set; }
+
+    // Identity numbers
+    /// <summary>SecretBox-encrypted 12-digit Aadhaar number.</summary>
+    public string? AadhaarEncrypted   { get; set; }
+    public string? AadhaarLast4       { get; set; }
+    /// <summary>UDISE+ Permanent Education Number (11 digits).</summary>
+    public string? Pen                { get; set; }
+    /// <summary>APAAR ID ("One Nation One Student ID", 12 digits).</summary>
+    public string? ApaarId            { get; set; }
+    /// <summary>Telangana Child Info ID, if the school has one.</summary>
+    public string? ChildInfoId        { get; set; }
+
+    // Admission and previous school
+    /// <summary>The class the child was admitted to (kept as text: classes are renamed and promoted).</summary>
+    public string? AdmittedClass      { get; set; }
+    public string? PreviousSchool     { get; set; }
+    public string? PreviousClass      { get; set; }
+    public string? PreviousTcNo       { get; set; }
+    public DateTime? PreviousTcDate   { get; set; }
+
+    // Address
+    public string? AddressLine        { get; set; }
+    public string? Village            { get; set; }
+    public string? Mandal             { get; set; }
+    public string? District           { get; set; }
+    public string? State              { get; set; }
+    public string? PinCode            { get; set; }
+
+    // Leaving (year-end promotion "Left", later the TC)
+    public DateTime? LeftOn           { get; set; }
+    public string?   LeavingReason    { get; set; }
+
+    public DateTime UpdatedAt         { get; set; } = DateTime.UtcNow;
+
+    public Student Student { get; set; } = null!;
+}
+
+/// <summary>A scanned document of a child (birth certificate, Aadhaar card, TC …), stored with IMediaStore.</summary>
+public class StudentDocument
+{
+    public int      Id          { get; set; }
+    public int      StudentId   { get; set; }
+    public string   DocType     { get; set; } = string.Empty;
+    public string   FileName    { get; set; } = string.Empty;
+    public string   ContentType { get; set; } = string.Empty;
+    public string   StoragePath { get; set; } = string.Empty;
+    public long     SizeBytes   { get; set; }
+    public string   UploadedBy  { get; set; } = string.Empty;
+    public DateTime UploadedAt  { get; set; } = DateTime.UtcNow;
+
+    public Student Student { get; set; } = null!;
+}

@@ -46,6 +46,7 @@ export const phoneCountryName = (code: string) =>
   COMMON.find(c => c.code === code)?.name ?? DIAL_CODES.find(d => d.dial === '+' + code)?.label.substring(code.length + 2) ?? '';
 
 export const MALAYSIA = '60';
+export const INDIA = '91';
 
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 
@@ -128,6 +129,8 @@ export function formatPhone(value: string | null | undefined): string {
 export function phoneProblem(country: string, national: string): string | null {
   if (!national) return null;
   if (country === MALAYSIA) return isMalaysian(national) ? null : 'Malaysian numbers look like 012-345 6789 or 03-1234 5678.';
+  // India: 10 digits (mobiles 6–9…, landlines with their STD code, without the leading 0)
+  if (country === INDIA) return /^[1-9]\d{9}$/.test(national) ? null : 'Indian numbers have 10 digits, e.g. 98765 43210.';
   const total = country.length + national.length;
   return total >= 8 && total <= 15 ? null : 'This number looks too short or too long.';
 }

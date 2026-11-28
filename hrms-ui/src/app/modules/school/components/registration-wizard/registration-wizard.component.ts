@@ -5,6 +5,7 @@ import { SchoolService, SchoolClass, StudentSave, ParentRecord, SESSION_TYPES } 
 import { ToastService } from '../../../../core/services/toast.service';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
 import { splitPhone, phoneProblem } from '../../../../shared/phone';
+import { country } from '../../../../core/country';
 
 type Side = 'Mother' | 'Father';
 type Mode = 'existing' | 'new' | 'none';
@@ -44,6 +45,8 @@ export class RegistrationWizardComponent implements OnInit {
   @Output() closed = new EventEmitter<boolean>();
 
   readonly sessionTypes = SESSION_TYPES;
+  /** India: no half day / daycare sessions (the admission form is under Add Child). */
+  readonly isIndia = country().code === 'IN';
   readonly sides: Side[] = ['Mother', 'Father'];
 
   step = 1;

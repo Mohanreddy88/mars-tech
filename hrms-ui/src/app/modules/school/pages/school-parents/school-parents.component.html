@@ -138,6 +138,20 @@
             <label for="pa-phone">Phone</label>
             <app-phone-input inputId="pa-phone" [(ngModel)]="form.phone" />
           </div>
+          @if (form.details; as d) {
+            <div class="form-group">
+              <label for="pa-occ">Occupation</label>
+              <input id="pa-occ" type="text" [(ngModel)]="d.occupation" maxlength="100" placeholder="e.g. Farmer, Business, Software engineer" />
+            </div>
+            <div class="form-group">
+              <label for="pa-qual">Qualification</label>
+              <input id="pa-qual" type="text" [(ngModel)]="d.qualification" maxlength="100" placeholder="e.g. Degree, Intermediate, SSC" />
+            </div>
+            <div class="form-group">
+              <label for="pa-income">Annual income (₹)</label>
+              <input id="pa-income" type="number" [(ngModel)]="d.annualIncome" min="0" step="1000" />
+            </div>
+          }
 
           @if (editing) {
             <!-- Children are set on the child (Mother / Father) or under Families, never ticked here -->

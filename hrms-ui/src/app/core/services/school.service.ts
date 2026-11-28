@@ -63,6 +63,12 @@ export interface SchoolClass {
   teacherIds?: number[];
   teacherNames?: string[];
   studentCount: number;
+  /** India: standard ("6th"), section ("B"), medium ("English"). */
+  standard?: string | null;
+  section?: string | null;
+  medium?: string | null;
+  /** India form: the standard was emptied (clear standard, section and medium). */
+  clearStandard?: boolean;
 }
 
 export interface StudentParentInfo {
@@ -100,13 +106,51 @@ export interface Student {
   photoUpdatedAt?: string | null;
   /** Children sharing a parent (admins only). */
   siblings?: { id: number; fullName: string; className: string | null; isActive: boolean; via: string }[];
+  /** India: roll number in the current academic year. */
+  rollNo?: number | null;
 }
 
-export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' | 'parents' | 'siblings'> & {
+/** India admission form details (sent with the child; GET /school/admission/students/{id}). */
+export interface AdmissionDetails {
+  bloodGroup: string | null;
+  religion: string | null;
+  category: string | null;
+  subCaste: string | null;
+  isEws: boolean;
+  motherTongue: string | null;
+  nationality: string | null;
+  cwsn: string | null;
+  identificationMark1: string | null;
+  identificationMark2: string | null;
+  /** Saving: null = keep the stored number, '' = remove it. Loading: always null (see aadhaarMasked). */
+  aadhaar?: string | null;
+  aadhaarMasked?: string | null;
+  hasAadhaar?: boolean;
+  pen: string | null;
+  apaarId: string | null;
+  childInfoId: string | null;
+  admittedClass: string | null;
+  previousSchool: string | null;
+  previousClass: string | null;
+  previousTcNo: string | null;
+  previousTcDate: string | null;
+  addressLine: string | null;
+  village: string | null;
+  mandal: string | null;
+  district: string | null;
+  state: string | null;
+  pinCode: string | null;
+  leftOn?: string | null;
+  leavingReason?: string | null;
+}
+
+export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' | 'parents' | 'siblings' | 'rollNo'> & {
   /** Parents to link; null/undefined leaves the links unchanged. */
   parentIds?: number[] | null;
   /** Save even if a child with the same name and date of birth exists. */
   allowDuplicate?: boolean;
+  /** India admission form details; omitted = unchanged. */
+  admission?: AdmissionDetails | null;
 };
 
 export interface ParentRecord {
@@ -122,6 +166,10 @@ export interface ParentRecord {
   username: string | null;
   loginActive: boolean;
   loginPending: boolean;
+  /** India admission form. */
+  occupation?: string | null;
+  qualification?: string | null;
+  annualIncome?: number | null;
   children: {
     id: number; fullName: string; isActive: boolean; className: string | null;
     /** The child's other parents ("Rudvik, with Mohan"). */
@@ -140,6 +188,8 @@ export interface ParentSave {
   createLogin: boolean;
   /** Optional new password for an existing login (changed by the parent at next sign-in). */
   password?: string | null;
+  /** India: occupation, qualification, annual income; omitted = unchanged. */
+  details?: { occupation: string | null; qualification: string | null; annualIncome: number | null } | null;
 }
 
 
@@ -418,8 +468,8 @@ export class SchoolService {
   getClasses(): Observable<SchoolClass[]> { return this.http.get<SchoolClass[]>(`${this.api}/classes`); }
   createClass(c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/classes`, c); }
   /** India: add the usual classes (Play … 12th) from one to another, with sections ("1st-A"); existing names are skipped. */
-  createStandardClasses(from: string, to: string, sections: string[]): Observable<{ added: number; skipped: number }> {
-    return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections });
+  createStandardClasses(from: string, to: string, sections: string[], medium?: string | null): Observable<{ added: number; skipped: number }> {
+    return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections, medium: medium || null });
   }
   updateClass(id: number, c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/classes/${id}`, c); }
   deleteClass(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/classes/${id}`); }
@@ -432,8 +482,8 @@ export class SchoolService {
     if (includeInactive) params['includeInactive'] = 'true';
     return this.http.get<Student[]>(`${this.api}/students`, { params });
   }
-  createStudent(s: StudentSave): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/students`, s); }
-  updateStudent(id: number, s: StudentSave): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/students/${id}`, s); }
+  createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.post<{ id: number; admissionNo?: string | null }>(`${this.api}/students`, s); }
+  updateStudent(id: number, s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.put<{ id: number; admissionNo?: string | null }>(`${this.api}/students/${id}`, s); }
   deleteStudent(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/students/${id}`); }
 
   // ── Parents ──

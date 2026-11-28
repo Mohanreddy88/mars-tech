@@ -16,6 +16,11 @@ public class SchoolClass
     public int      SortOrder      { get; set; }
     public bool     IsActive       { get; set; } = true;
     public DateTime CreatedAt      { get; set; } = DateTime.UtcNow;
+    /// <summary>India: the standard ("LKG", "6th" — StandardClasses.India), its section ("B") and medium
+    /// of instruction ("English", "Telugu"). Used for promotion to the next class. Null in Malaysia.</summary>
+    public string?  Standard       { get; set; }
+    public string?  Section        { get; set; }
+    public string?  Medium         { get; set; }
 
     public Employee? ClassTeacher { get; set; }
     public List<Student> Students { get; set; } = new();
@@ -82,6 +87,10 @@ public class Parent
     public string?  Email        { get; set; }
     public string?  Phone        { get; set; }
     public string   Relationship { get; set; } = "Mother";
+    /// <summary>India admission form: occupation, education and annual income.</summary>
+    public string?  Occupation   { get; set; }
+    public string?  Qualification { get; set; }
+    public decimal? AnnualIncome { get; set; }
     public int?     UserId       { get; set; }
     public bool     IsActive     { get; set; } = true;
     public DateTime CreatedAt    { get; set; } = DateTime.UtcNow;

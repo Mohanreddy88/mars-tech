@@ -7,6 +7,7 @@ import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { country } from '../../../../core/country';
+import { AdmissionService, RollOrder } from '../../../../core/services/admission.service';
 
 /** School → Classes (admin): PG, N1, N2, K1, K2 … and each class's teacher. */
 @Component({
@@ -19,6 +20,7 @@ import { country } from '../../../../core/country';
 export class SchoolClassesComponent implements OnInit {
   private school = inject(SchoolService);
   private employees = inject(EmployeeService);
+  private admission = inject(AdmissionService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
 
@@ -38,9 +40,10 @@ export class SchoolClassesComponent implements OnInit {
   readonly isIndia = country().code === 'IN';
   readonly standardLevels = ['Play', 'Nursery', 'LKG', 'UKG', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
   readonly standardSections = ['A', 'B', 'C', 'D', 'E'];
-  standard: { from: string; to: string; sections: Set<string>; busy: boolean } | null = null;
+  readonly mediums = ['English', 'Telugu', 'Urdu', 'Hindi'];
+  standard: { from: string; to: string; sections: Set<string>; medium: string; busy: boolean } | null = null;
 
-  openStandard(): void { this.standard = { from: 'Play', to: '12th', sections: new Set(['A']), busy: false }; }
+  openStandard(): void { this.standard = { from: 'Play', to: '12th', sections: new Set(['A']), medium: 'English', busy: false }; }
 
   toggleSection(s: string): void {
     const set = this.standard!.sections;
@@ -59,7 +62,7 @@ export class SchoolClassesComponent implements OnInit {
     const st = this.standard;
     if (!st || this.standardCount() === 0) return;
     st.busy = true;
-    this.school.createStandardClasses(st.from, st.to, [...st.sections]).subscribe({
+    this.school.createStandardClasses(st.from, st.to, [...st.sections], st.medium).subscribe({
       next: r => {
         this.standard = null;
         this.toast.success('Classes', r.added
@@ -97,7 +100,49 @@ export class SchoolClassesComponent implements OnInit {
     });
   }
 
-  blank() { return { name: '', description: '', classTeacherId: null as number | null, teacherIds: [] as number[], sortOrder: 0, isActive: true }; }
+  blank() {
+    return {
+      name: '', description: '', classTeacherId: null as number | null, teacherIds: [] as number[], sortOrder: 0, isActive: true,
+      // India: standard + section + medium ("6th-B")
+      standard: null as string | null, section: null as string | null, medium: null as string | null
+    };
+  }
+
+  /** India: the name follows the standard and section until the office types its own. */
+  private nameFollows = true;
+
+  onStandardChange(): void {
+    if (this.nameFollows && this.form.standard)
+      this.form.name = this.form.section ? `${this.form.standard}-${this.form.section}` : this.form.standard;
+  }
+
+  onNameTyped(): void {
+    const auto = this.form.standard ? (this.form.section ? `${this.form.standard}-${this.form.section}` : this.form.standard) : '';
+    this.nameFollows = this.form.name === auto;
+  }
+
+  // ── Roll numbers (India, current academic year) ──
+  roll: { cls: SchoolClass; order: RollOrder; busy: boolean } | null = null;
+  readonly rollOrders: { key: RollOrder; label: string }[] = [
+    { key: 'name', label: 'By name (A–Z)' },
+    { key: 'admissionNo', label: 'By admission number' },
+    { key: 'girlsFirst', label: 'Girls first, then boys (each by name)' },
+    { key: 'boysFirst', label: 'Boys first, then girls (each by name)' },
+  ];
+
+  assignRolls(): void {
+    const r = this.roll;
+    if (!r) return;
+    r.busy = true;
+    this.admission.rollNumbers(r.cls.id, r.order).subscribe({
+      next: res => {
+        this.roll = null;
+        this.toast.success('Roll Numbers', res.count ? `${r.cls.name}: roll numbers 1 to ${res.count} given.` : `${r.cls.name} has no children.`);
+        this.cdr.markForCheck();
+      },
+      error: err => { r.busy = false; this.toast.error('Roll Numbers', err?.error?.message ?? 'Could not give roll numbers.'); this.cdr.markForCheck(); }
+    });
+  }
 
   toggleTeacher(id: number, on: boolean): void {
     this.form.teacherIds = on ? [...this.form.teacherIds, id] : this.form.teacherIds.filter(x => x !== id);
@@ -107,13 +152,18 @@ export class SchoolClassesComponent implements OnInit {
     this.editId = null;
     this.form = this.blank();
     this.form.sortOrder = (this.classes.reduce((m, c) => Math.max(m, c.sortOrder), 0) || 0) + 1;
+    if (this.isIndia) this.form.medium = 'English';
+    this.nameFollows = true;
     this.modalError = '';
     this.showModal = true;
   }
 
   openEdit(c: SchoolClass): void {
     this.editId = c.id;
-    this.form = { name: c.name, description: c.description ?? '', classTeacherId: c.classTeacherId, teacherIds: [...(c.teacherIds ?? [])], sortOrder: c.sortOrder, isActive: c.isActive };
+    this.form = { name: c.name, description: c.description ?? '', classTeacherId: c.classTeacherId, teacherIds: [...(c.teacherIds ?? [])], sortOrder: c.sortOrder, isActive: c.isActive,
+      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null };
+    this.nameFollows = false;
+    this.onNameTyped();
     this.modalError = '';
     this.showModal = true;
   }
@@ -122,7 +172,10 @@ export class SchoolClassesComponent implements OnInit {
     if (!this.form.name.trim()) { this.modalError = 'Enter the class name.'; return; }
     this.saving = true;
     const body = { ...this.form, name: this.form.name.trim(), classTeacherId: this.form.classTeacherId || null,
-      teacherIds: this.form.teacherIds.filter(t => t !== this.form.classTeacherId) };
+      teacherIds: this.form.teacherIds.filter(t => t !== this.form.classTeacherId),
+      // India: no standard = a free-named class (clears a standard saved before)
+      section: this.form.standard ? this.form.section : null,
+      clearStandard: this.isIndia && !this.form.standard };
     const req = this.editId ? this.school.updateClass(this.editId, body) : this.school.createClass(body);
     req.subscribe({
       next: () => {

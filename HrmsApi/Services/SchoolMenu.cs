@@ -9,7 +9,7 @@ public sealed record SchoolMenuItem(string Key, string Label);
 /// give them its own name ("Registrations" in Malaysia, "Admission" in India) and has pages of its
 /// own. Malaysia's lists are exactly the menu as it was before countries existed.
 /// Page keys: classes, timetable, registrations, pickup-people, attendance, announcements,
-/// stories, banners, messages, fees, my-class, fees-master and fee-collection (India).
+/// stories, banners, messages, fees, my-class, fees-master, fee-collection and academic-year (India).
 /// </summary>
 public static class SchoolMenu
 {
@@ -44,6 +44,7 @@ public static class SchoolMenu
     {
         new("classes",       "Classes & Sections"),
         new("registrations", "Admission"),
+        new("academic-year", "Academic Year & Promotion"),
         new("timetable",     "Timetable"),
         new("attendance",    "Attendance"),
         new("announcements", "Announcements"),

@@ -21,10 +21,16 @@ public class SchoolController : ControllerBase
     private readonly HrmsDbContext _db;
     private readonly ICompanySettingsService _settings;
     private readonly IAuditService _audit;
+    /// <summary>Server secret for the Aadhaar numbers on the India admission form (SecretBox).</summary>
+    private readonly string _secret;
 
-    public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    private readonly IMediaStore? _media;
+
+    public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit,
+        IConfiguration? config = null, IMediaStore? media = null)
     {
-        _db = db; _settings = settings; _audit = audit;
+        _db = db; _settings = settings; _audit = audit; _media = media;
+        _secret = config?["Jwt:Key"] ?? "";
     }
 
     // ── Switch and "me" ─────────────────────────────────────────────
@@ -204,7 +210,7 @@ public class SchoolController : ControllerBase
         return Ok(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
             .Select(c => new
             {
-                c.Id, c.Name, c.Description, c.SortOrder, c.IsActive, c.ClassTeacherId,
+                c.Id, c.Name, c.Description, c.SortOrder, c.IsActive, c.ClassTeacherId, c.Standard, c.Section, c.Medium,
                 classTeacherName = c.ClassTeacher != null ? c.ClassTeacher.Name : null,
                 // Other teachers of the class (parents see only the lead, ClassTeacherName)
                 teacherIds   = c.Teachers.Select(t => t.EmployeeId).ToList(),
@@ -243,13 +249,23 @@ public class SchoolController : ControllerBase
         var names = StandardClasses.Names(req.From ?? "", req.To ?? "", req.Sections ?? new());
         if (names.Count == 0) return BadRequest(new { message = "Choose the first and last class (the last can't come before the first)." });
 
+        var medium = string.IsNullOrWhiteSpace(req.Medium) ? null : req.Medium.Trim();
+        if (medium != null && !IndiaSchool.Mediums.Contains(medium)) return BadRequest(new { message = "Choose the medium from the list." });
         var existing = (await _db.SchoolClasses.Select(c => c.Name).ToListAsync())
             .Select(n => n.Trim().ToLowerInvariant()).ToHashSet();
         var order = (await _db.SchoolClasses.MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1;
         var added = new List<string>();
         foreach (var name in names.Where(n => !existing.Contains(n.ToLowerInvariant())))
         {
-            _db.SchoolClasses.Add(new SchoolClass { Name = name, SortOrder = order++ });
+            // "1st-A" → standard "1st", section "A" (used for promotion to the next class)
+            var dash = name.LastIndexOf('-');
+            var hasSection = dash > 0 && StandardClasses.Sections.Contains(name[(dash + 1)..]);
+            _db.SchoolClasses.Add(new SchoolClass
+            {
+                Name = name, SortOrder = order++, Medium = medium,
+                Standard = hasSection ? name[..dash] : name,
+                Section  = hasSection ? name[(dash + 1)..] : null
+            });
             added.Add(name);
         }
         await _db.SaveChangesAsync();
@@ -285,6 +301,9 @@ public class SchoolController : ControllerBase
         if (children > 0)
             return BadRequest(new { message = $"{c.Name} still has {children} child{(children == 1 ? "" : "ren")}. Move them to another class first, or mark the class inactive." });
 
+        // Past academic years keep their records, without the class
+        foreach (var e in await _db.StudentEnrolments.Where(e => e.ClassId == id).ToListAsync()) e.ClassId = null;
+
         _db.SchoolClasses.Remove(c);
         await _db.SaveChangesAsync();
         await Audit("Deleted", "SchoolClass", id.ToString(), $"Deleted class {c.Name}");
@@ -293,6 +312,19 @@ public class SchoolController : ControllerBase
 
     private async Task<object?> ValidateClassAsync(SchoolClassRequest req, int? id)
     {
+        // India: standard + section + medium; the name defaults to "6th-B"
+        req.Standard = string.IsNullOrWhiteSpace(req.Standard) ? null : req.Standard.Trim();
+        req.Section  = string.IsNullOrWhiteSpace(req.Section) ? null : req.Section.Trim().ToUpperInvariant();
+        req.Medium   = string.IsNullOrWhiteSpace(req.Medium) ? null : req.Medium.Trim();
+        if (req.Standard != null && !StandardClasses.India.Contains(req.Standard))
+            return new { message = "Choose the class (standard) from the list.", field = "standard" };
+        if (req.Section != null && req.Standard == null)
+            return new { message = "Choose the class (standard) for this section.", field = "standard" };
+        if (req.Medium != null && !IndiaSchool.Mediums.Contains(req.Medium))
+            return new { message = "Choose the medium from the list.", field = "medium" };
+        if (string.IsNullOrWhiteSpace(req.Name) && req.Standard != null)
+            req.Name = IndiaSchool.ClassName(req.Standard, req.Section);
+
         var name = (req.Name ?? "").Trim();
         if (name.Length == 0) return new { message = "Enter the class name.", field = "name" };
         if (await _db.SchoolClasses.AnyAsync(c => c.Id != id && c.Name.ToLower() == name.ToLower()))
@@ -326,6 +358,14 @@ public class SchoolController : ControllerBase
         c.ClassTeacherId = req.ClassTeacherId;
         c.SortOrder      = req.SortOrder;
         c.IsActive       = req.IsActive;
+        // Old clients don't send these: only changed when the request has a standard, or the India
+        // form emptied it (ClearStandard)
+        if (req.Standard != null || req.ClearStandard)
+        {
+            c.Standard = req.Standard;
+            c.Section  = req.Section;
+            c.Medium   = req.Medium;
+        }
     }
 
     // ── Children ────────────────────────────────────────────────────
@@ -350,7 +390,23 @@ public class SchoolController : ControllerBase
             .ThenBy(s => s.Class != null ? s.Class.Name : "").ThenBy(s => s.FullName)
             .Select(StudentDetail).ToListAsync();
         if (me.IsAdmin) await FillSiblingsAsync(list);
+        await FillRollNumbersAsync(list);
+        // India: in roll-number order within each class
+        if (list.Any(s => s.RollNo != null))
+            list = list.GroupBy(s => s.ClassId, (_, g) => g.OrderBy(s => s.RollNo ?? int.MaxValue).ThenBy(s => s.FullName))
+                .SelectMany(g => g).ToList();
         return Ok(list);
+    }
+
+    /// <summary>Roll numbers from the current academic year (none while the school has no academic year).</summary>
+    private async Task FillRollNumbersAsync(List<StudentDto> list)
+    {
+        if (list.Count == 0) return;
+        var ids = list.Select(s => s.Id).ToList();
+        var rolls = await _db.StudentEnrolments.AsNoTracking()
+            .Where(e => e.AcademicYear.IsCurrent && e.RollNo != null && ids.Contains(e.StudentId))
+            .Select(e => new { e.StudentId, e.RollNo }).ToListAsync();
+        foreach (var r in rolls) list.First(s => s.Id == r.StudentId).RollNo = r.RollNo;
     }
 
     /// <summary>GET /api/school/students/{id} — one child (admin, their class teacher or their parent).</summary>
@@ -363,6 +419,7 @@ public class SchoolController : ControllerBase
         if (s == null) throw new KeyNotFoundException("Child not found.");
         if (me == null || !me.CanSeeStudent(s.Id, s.ClassId)) return Forbid();
         if (me.IsAdmin) await FillSiblingsAsync(new List<StudentDto> { s });
+        await FillRollNumbersAsync(new List<StudentDto> { s });
         return Ok(s);
     }
 
@@ -407,16 +464,31 @@ public class SchoolController : ControllerBase
     [RequiresSchoolFeatures]
     public async Task<IActionResult> CreateStudent([FromBody] StudentRequest req)
     {
+        var company = await _settings.GetAsync();
+        var india = Countries.For(company.Country).Code == Countries.IndiaCode;
+        if (!india) req.Admission = null;   // the admission form's details are for Indian schools
         var error = await ValidateStudentAsync(req, null);
         if (error != null) return BadRequest(error);
+
+        // India: the next admission number when the office left it empty (School → Admission → Settings)
+        if (india && company.AdmissionNoAuto && string.IsNullOrWhiteSpace(req.AdmissionNo))
+            req.AdmissionNo = await IndiaSchool.TakeAdmissionNoAsync(_db, company);
 
         var s = new Student();
         ApplyStudent(s, req);
         _db.Students.Add(s);
         await _db.SaveChangesAsync();
+        if (req.Admission != null)
+        {
+            var a = new StudentAdmission { StudentId = s.Id };
+            AdmissionForm.Apply(a, req.Admission, _secret);
+            _db.StudentAdmissions.Add(a);
+            await _db.SaveChangesAsync();
+        }
         await SetParentsAsync(s.Id, req.ParentIds);
-        await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}");
-        return Ok(new { s.Id });
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
+        await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}{(s.AdmissionNo != null ? $" (admission no. {s.AdmissionNo})" : "")}");
+        return Ok(new { s.Id, s.AdmissionNo });
     }
 
     [HttpPut("students/{id:int}")]
@@ -425,6 +497,8 @@ public class SchoolController : ControllerBase
     public async Task<IActionResult> UpdateStudent(int id, [FromBody] StudentRequest req)
     {
         var s = await _db.Students.FindAsync(id) ?? throw new KeyNotFoundException("Child not found.");
+        var company = await _settings.GetAsync();
+        if (Countries.For(company.Country).Code != Countries.IndiaCode) req.Admission = null;
         // Name and date of birth unchanged: the "already on the list" question was answered when the child was added
         if (string.Equals(s.FullName, req.FullName?.Trim(), StringComparison.OrdinalIgnoreCase) && s.DateOfBirth == req.DateOfBirth?.Date)
             req.AllowDuplicate = true;
@@ -432,8 +506,15 @@ public class SchoolController : ControllerBase
         if (error != null) return BadRequest(error);
 
         ApplyStudent(s, req);
+        if (req.Admission != null)
+        {
+            var a = await _db.StudentAdmissions.FindAsync(id);
+            if (a == null) _db.StudentAdmissions.Add(a = new StudentAdmission { StudentId = id });
+            AdmissionForm.Apply(a, req.Admission, _secret);
+        }
         await _db.SaveChangesAsync();
         await SetParentsAsync(s.Id, req.ParentIds);
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
         await Audit("Updated", "Student", s.Id.ToString(), $"Updated child {s.FullName}");
         return Ok(new { s.Id });
     }
@@ -453,8 +534,11 @@ public class SchoolController : ControllerBase
         if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
 
+        var hasDocuments = await _db.StudentDocuments.AnyAsync(d => d.StudentId == id);
         _db.Students.Remove(s);
         await _db.SaveChangesAsync();
+        // Uploaded admission documents (their records went with the child)
+        if (hasDocuments && _media != null) _media.DeleteFolder($"{_media.CompanyFolder}/students/{id}");
         await Audit("Deleted", "Student", id.ToString(), $"Deleted child {s.FullName}");
         return NoContent();
     }
@@ -471,6 +555,17 @@ public class SchoolController : ControllerBase
         var adm = req.AdmissionNo?.Trim();
         if (!string.IsNullOrEmpty(adm) && await _db.Students.AnyAsync(s => s.Id != id && s.AdmissionNo == adm))
             return new { message = $"Admission no. {adm} is already used.", field = "admissionNo" };
+        if (req.Admission != null)
+        {
+            var admissionError = AdmissionForm.Validate(req.Admission);
+            if (admissionError != null) return admissionError;
+            var pen = IndiaSchool.Digits(req.Admission.Pen);
+            if (pen.Length > 0 && await _db.StudentAdmissions.AnyAsync(a => a.StudentId != (id ?? 0) && a.Pen == pen))
+                return new { message = $"PEN {pen} is already on another child.", field = "admission.pen" };
+            var apaar = IndiaSchool.Digits(req.Admission.ApaarId);
+            if (apaar.Length > 0 && await _db.StudentAdmissions.AnyAsync(a => a.StudentId != (id ?? 0) && a.ApaarId == apaar))
+                return new { message = $"APAAR ID {apaar} is already on another child.", field = "admission.apaarId" };
+        }
 
         var (phone, phoneError) = PhoneNumbers.Normalize(req.EmergencyContactPhone);
         if (phoneError != null) return new { message = "Emergency contact phone: " + phoneError, field = "emergencyContactPhone" };
@@ -624,6 +719,8 @@ public class StandardClassesRequest
     public string? To { get; set; }
     /// <summary>Sections, e.g. ["A", "B"]; empty = one class per level without a section.</summary>
     public List<string>? Sections { get; set; }
+    /// <summary>Medium of instruction for the new classes (IndiaSchool.Mediums), optional.</summary>
+    public string? Medium { get; set; }
 }
 
 public class SchoolClassRequest
@@ -636,6 +733,12 @@ public class SchoolClassRequest
     public List<int>? TeacherIds { get; set; }
     public int  SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>India: standard ("6th"), section ("B") and medium; empty name = "6th-B".</summary>
+    [StringLength(20)] public string? Standard { get; set; }
+    [StringLength(10)] public string? Section { get; set; }
+    [StringLength(20)] public string? Medium { get; set; }
+    /// <summary>The India form emptied the standard: clear standard, section and medium.</summary>
+    public bool ClearStandard { get; set; }
 }
 
 public class StudentRequest
@@ -663,6 +766,8 @@ public class StudentRequest
     public bool? NoFatherOnRecord { get; set; }
     /// <summary>Save even though a child with the same name and date of birth exists (the office confirmed).</summary>
     public bool AllowDuplicate { get; set; }
+    /// <summary>India admission form details (ignored for other countries); null = leave unchanged.</summary>
+    public AdmissionDetailsRequest? Admission { get; set; }
 }
 
 public class StudentDto
@@ -686,6 +791,8 @@ public class StudentDto
     public bool NoFatherOnRecord { get; set; }
     /// <summary>Profile photo version (null = none): GET /api/school/students/{id}/photo?v=…</summary>
     public DateTime? PhotoUpdatedAt { get; set; }
+    /// <summary>Roll number in the current academic year (India; null without academic years).</summary>
+    public int? RollNo { get; set; }
     public List<StudentParentDto> Parents { get; set; } = new();
     /// <summary>Children sharing a parent (admins only; empty for others).</summary>
     public List<SiblingDto> Siblings { get; set; } = new();

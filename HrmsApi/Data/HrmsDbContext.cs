@@ -37,6 +37,10 @@ public class HrmsDbContext : DbContext
     public DbSet<Student>               Students              => Set<Student>();
     public DbSet<Parent>                Parents               => Set<Parent>();
     public DbSet<StudentParent>         StudentParents        => Set<StudentParent>();
+    public DbSet<AcademicYear>          AcademicYears         => Set<AcademicYear>();
+    public DbSet<StudentEnrolment>      StudentEnrolments     => Set<StudentEnrolment>();
+    public DbSet<StudentAdmission>      StudentAdmissions     => Set<StudentAdmission>();
+    public DbSet<StudentDocument>       StudentDocuments      => Set<StudentDocument>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -403,6 +407,9 @@ public class HrmsDbContext : DbContext
         {
             e.Property(x => x.Name).IsRequired().HasMaxLength(50);
             e.Property(x => x.Description).HasMaxLength(200);
+            e.Property(x => x.Standard).HasMaxLength(20);
+            e.Property(x => x.Section).HasMaxLength(10);
+            e.Property(x => x.Medium).HasMaxLength(20);
             e.HasIndex(x => x.Name).IsUnique();
             // Deleting a teacher's employee record leaves the class without a teacher
             e.HasOne(x => x.ClassTeacher).WithMany().HasForeignKey(x => x.ClassTeacherId).OnDelete(DeleteBehavior.SetNull);
@@ -438,6 +445,9 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Email).HasMaxLength(150);
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Relationship).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Occupation).HasMaxLength(100);
+            e.Property(x => x.Qualification).HasMaxLength(100);
+            e.Property(x => x.AnnualIncome).HasPrecision(14, 2);
             e.HasIndex(x => x.UserId).IsUnique();
             // The login is removed with the parent (ParentsController deletes both)
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
@@ -521,6 +531,7 @@ public class HrmsDbContext : DbContext
 
         ConfigureSchoolDay(modelBuilder);
         ConfigureSchoolFees(modelBuilder);
+        ConfigureAdmission(modelBuilder);
         ConfigureAssistant(modelBuilder);
     }
 
@@ -682,6 +693,79 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.ContentType).IsRequired().HasMaxLength(100);
             e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
             e.HasOne(x => x.Story).WithMany(s => s.Media).HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureAdmission(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AcademicYear>(e =>
+        {
+            e.ToTable("AcademicYears");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(20);
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<StudentEnrolment>(e =>
+        {
+            e.ToTable("StudentEnrolments");
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.HasIndex(x => new { x.StudentId, x.AcademicYearId }).IsUnique();
+            e.HasIndex(x => new { x.AcademicYearId, x.ClassId });
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.AcademicYear).WithMany(y => y.Enrolments).HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Cascade);
+            // A deleted class leaves the year's record without a class (SchoolController.DeleteClass clears
+            // it first; no database cascade: SQL Server refuses a second path from classes via students)
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<StudentAdmission>(e =>
+        {
+            e.ToTable("StudentAdmissions");
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.BloodGroup).HasMaxLength(5);
+            e.Property(x => x.Religion).HasMaxLength(30);
+            e.Property(x => x.Category).HasMaxLength(10);
+            e.Property(x => x.SubCaste).HasMaxLength(60);
+            e.Property(x => x.MotherTongue).HasMaxLength(30);
+            e.Property(x => x.Nationality).HasMaxLength(30);
+            e.Property(x => x.Cwsn).HasMaxLength(60);
+            e.Property(x => x.IdentificationMark1).HasMaxLength(150);
+            e.Property(x => x.IdentificationMark2).HasMaxLength(150);
+            e.Property(x => x.AadhaarEncrypted).HasMaxLength(200);
+            e.Property(x => x.AadhaarLast4).HasMaxLength(4);
+            e.Property(x => x.Pen).HasMaxLength(11);
+            e.Property(x => x.ApaarId).HasMaxLength(12);
+            e.Property(x => x.ChildInfoId).HasMaxLength(20);
+            e.Property(x => x.AdmittedClass).HasMaxLength(50);
+            e.Property(x => x.PreviousSchool).HasMaxLength(200);
+            e.Property(x => x.PreviousClass).HasMaxLength(50);
+            e.Property(x => x.PreviousTcNo).HasMaxLength(30);
+            e.Property(x => x.PreviousTcDate).HasColumnType("date");
+            e.Property(x => x.AddressLine).HasMaxLength(250);
+            e.Property(x => x.Village).HasMaxLength(100);
+            e.Property(x => x.Mandal).HasMaxLength(100);
+            e.Property(x => x.District).HasMaxLength(100);
+            e.Property(x => x.State).HasMaxLength(60);
+            e.Property(x => x.PinCode).HasMaxLength(6);
+            e.Property(x => x.LeftOn).HasColumnType("date");
+            e.Property(x => x.LeavingReason).HasMaxLength(200);
+            e.HasIndex(x => x.Pen);
+            e.HasIndex(x => x.ApaarId);
+            e.HasOne(x => x.Student).WithOne().HasForeignKey<StudentAdmission>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudentDocument>(e =>
+        {
+            e.ToTable("StudentDocuments");
+            e.Property(x => x.DocType).IsRequired().HasMaxLength(50);
+            e.Property(x => x.FileName).IsRequired().HasMaxLength(255);
+            e.Property(x => x.ContentType).IsRequired().HasMaxLength(100);
+            e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
+            e.Property(x => x.UploadedBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 

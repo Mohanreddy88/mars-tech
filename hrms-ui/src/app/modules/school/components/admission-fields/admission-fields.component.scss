@@ -1,0 +1,9 @@
+.aadhaar-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.aadhaar-row input { max-width: 220px; letter-spacing: 1px; }
+.aadhaar-value { font-family: monospace; font-size: 15px; letter-spacing: 1px; }
+.doc-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef0f3;
+  > i { font-size: 22px; color: #6b7280; }
+  .doc-main { flex: 1; min-width: 0; }
+}
+.doc-upload { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; select { max-width: 240px; } }

@@ -1,0 +1,602 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using ClosedXML.Excel;
+using HrmsApi.Data;
+using HrmsApi.Models;
+using HrmsApi.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsApi.Controllers;
+
+/// <summary>
+/// Admission for Indian schools (School → Admission, School → Academic Year): the admission form's
+/// choices and settings, the child's admission details, Aadhaar (shown only on request, logged),
+/// documents, academic years, roll numbers, year-end promotion and the Admission Register.
+/// The child itself is saved through SchoolController (StudentRequest.Admission).
+/// </summary>
+[ApiController]
+[Route("api/school/admission")]
+[Authorize(Roles = UserAccess.Admin)]
+[RequiresSchoolFeatures]
+[RequiresIndia]
+public class AdmissionController : ControllerBase
+{
+    private const long MaxDocumentBytes = 5 * 1024 * 1024;
+
+    private readonly HrmsDbContext _db;
+    private readonly ICompanySettingsService _settings;
+    private readonly IAuditService _audit;
+    private readonly IMediaStore _media;
+    private readonly string _secret;
+
+    public AdmissionController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit,
+        IMediaStore media, IConfiguration config)
+    {
+        _db = db; _settings = settings; _audit = audit; _media = media;
+        _secret = config["Jwt:Key"] ?? "";
+    }
+
+    // ── Form choices and settings ───────────────────────────────────
+
+    /// <summary>GET /api/school/admission/options — the lists for the admission form, and the admission-number settings.</summary>
+    [HttpGet("options")]
+    public async Task<IActionResult> Options()
+    {
+        var s = await _settings.GetAsync();
+        var year = await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => new { y.Id, y.Name }).FirstOrDefaultAsync();
+        return Ok(new
+        {
+            categories = IndiaSchool.Categories, religions = IndiaSchool.Religions, bloodGroups = IndiaSchool.BloodGroups,
+            mediums = IndiaSchool.Mediums, motherTongues = IndiaSchool.MotherTongues, cwsnTypes = IndiaSchool.CwsnTypes,
+            states = new[] { IndiaSchool.Telangana }, districts = IndiaSchool.TelanganaDistricts,
+            documentTypes = IndiaSchool.DocumentTypes, standards = StandardClasses.India, sections = StandardClasses.Sections,
+            currentYear = year,
+            settings = new { auto = s.AdmissionNoAuto, prefix = s.AdmissionNoPrefix, next = s.AdmissionNoNext }
+        });
+    }
+
+    /// <summary>PUT /api/school/admission/settings — automatic admission numbers: on/off, prefix, next number.</summary>
+    [HttpPut("settings")]
+    public async Task<IActionResult> UpdateSettings([FromBody] AdmissionSettingsRequest req)
+    {
+        var prefix = string.IsNullOrWhiteSpace(req.Prefix) ? null : req.Prefix.Trim();
+        if (prefix is { Length: > 20 }) return BadRequest(new { message = "The prefix can have up to 20 characters.", field = "prefix" });
+        if (req.Next is < 1 or > 99_999_999) return BadRequest(new { message = "The next number must be between 1 and 99,999,999.", field = "next" });
+
+        var s = await _settings.GetAsync();
+        s.AdmissionNoAuto = req.Auto;
+        s.AdmissionNoPrefix = prefix;
+        s.AdmissionNoNext = req.Next;
+        s.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "CompanySettings", "1", $"Admission numbers: automatic {(req.Auto ? "on" : "off")}, next {prefix}{req.Next}");
+        return Ok(new { auto = s.AdmissionNoAuto, prefix = s.AdmissionNoPrefix, next = s.AdmissionNoNext });
+    }
+
+    // ── A child's admission details ─────────────────────────────────
+
+    /// <summary>GET /api/school/admission/students/{id} — the admission form's details (Aadhaar masked).</summary>
+    [HttpGet("students/{id:int}")]
+    public async Task<IActionResult> GetDetails(int id)
+    {
+        if (!await _db.Students.AnyAsync(s => s.Id == id)) throw new KeyNotFoundException("Child not found.");
+        var a = await _db.StudentAdmissions.AsNoTracking().FirstOrDefaultAsync(x => x.StudentId == id);
+        return Ok(a == null ? new AdmissionDetailsDto() : AdmissionDetailsDto.From(a));
+    }
+
+    /// <summary>GET /api/school/admission/students/{id}/aadhaar — the full Aadhaar number (each view is logged).</summary>
+    [HttpGet("students/{id:int}/aadhaar")]
+    public async Task<IActionResult> ShowAadhaar(int id)
+    {
+        var a = await _db.StudentAdmissions.AsNoTracking()
+            .Where(x => x.StudentId == id).Select(x => new { x.AadhaarEncrypted, x.Student.FullName }).FirstOrDefaultAsync();
+        if (a?.AadhaarEncrypted == null) return NotFound(new { message = "No Aadhaar number is saved for this child." });
+        var plain = SecretBox.TryDecrypt(a.AadhaarEncrypted, _secret, IndiaSchool.AadhaarPurpose);
+        if (plain == null)
+            return BadRequest(new { message = "The saved Aadhaar number can't be read (the server key changed). Enter it again." });
+        await Audit("Viewed", "StudentAadhaar", id.ToString(), $"Viewed the Aadhaar number of {a.FullName}");
+        return Ok(new { aadhaar = IndiaSchool.FormatAadhaar(plain) });
+    }
+
+    // ── Documents ───────────────────────────────────────────────────
+
+    [HttpGet("students/{id:int}/documents")]
+    public async Task<IActionResult> GetDocuments(int id)
+    {
+        if (!await _db.Students.AnyAsync(s => s.Id == id)) throw new KeyNotFoundException("Child not found.");
+        return Ok(await _db.StudentDocuments.AsNoTracking().Where(d => d.StudentId == id)
+            .OrderBy(d => d.DocType).ThenBy(d => d.UploadedAt)
+            .Select(d => new { d.Id, d.DocType, d.FileName, d.ContentType, d.SizeBytes, d.UploadedBy, d.UploadedAt })
+            .ToListAsync());
+    }
+
+    /// <summary>POST /api/school/admission/students/{id}/documents — multipart: docType, file (PDF, JPG, PNG or WEBP, up to 5 MB).</summary>
+    [HttpPost("students/{id:int}/documents")]
+    [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
+    public async Task<IActionResult> UploadDocument(int id, [FromForm] string? docType, IFormFile? file)
+    {
+        var student = await _db.Students.AsNoTracking().Where(s => s.Id == id).Select(s => new { s.FullName }).FirstOrDefaultAsync()
+            ?? throw new KeyNotFoundException("Child not found.");
+        if (string.IsNullOrWhiteSpace(docType) || !IndiaSchool.DocumentTypes.Contains(docType.Trim()))
+            return BadRequest(new { message = "Choose what the document is.", field = "docType" });
+        if (file == null || file.Length == 0) return BadRequest(new { message = "Choose a file.", field = "file" });
+        if (file.Length > MaxDocumentBytes) return BadRequest(new { message = "The file is larger than 5 MB. Scan it at a lower resolution.", field = "file" });
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer);
+        var bytes = buffer.ToArray();
+        var kind = DetectDocument(bytes);
+        if (kind == null) return BadRequest(new { message = "Upload a PDF or a photo (JPG, PNG or WEBP).", field = "file" });
+
+        buffer.Position = 0;
+        var (path, size) = await _media.SaveAsync($"{_media.CompanyFolder}/students/{id}/documents", kind.Value.ext, buffer, MaxDocumentBytes);
+        var name = Path.GetFileName(file.FileName);
+        var doc = new StudentDocument
+        {
+            StudentId = id, DocType = docType.Trim(), ContentType = kind.Value.type, StoragePath = path, SizeBytes = size,
+            FileName = string.IsNullOrWhiteSpace(name) ? "document" + kind.Value.ext : name.Length > 255 ? name[^255..] : name,
+            UploadedBy = User.Identity?.Name ?? "unknown"
+        };
+        _db.StudentDocuments.Add(doc);
+        await _db.SaveChangesAsync();
+        await Audit("Created", "StudentDocument", doc.Id.ToString(), $"Uploaded {doc.DocType} for {student.FullName}");
+        return Ok(new { doc.Id, doc.DocType, doc.FileName, doc.ContentType, doc.SizeBytes, doc.UploadedBy, doc.UploadedAt });
+    }
+
+    [HttpGet("documents/{docId:int}")]
+    public async Task<IActionResult> DownloadDocument(int docId)
+    {
+        var doc = await _db.StudentDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == docId)
+            ?? throw new KeyNotFoundException("Document not found.");
+        var full = _media.FullPath(doc.StoragePath);
+        if (full == null) return NotFound(new { message = "The file is missing on the server." });
+        return PhysicalFile(full, doc.ContentType, doc.FileName);
+    }
+
+    [HttpDelete("documents/{docId:int}")]
+    public async Task<IActionResult> DeleteDocument(int docId)
+    {
+        var doc = await _db.StudentDocuments.Include(d => d.Student).FirstOrDefaultAsync(d => d.Id == docId)
+            ?? throw new KeyNotFoundException("Document not found.");
+        _db.StudentDocuments.Remove(doc);
+        await _db.SaveChangesAsync();
+        _media.Delete(doc.StoragePath);
+        await Audit("Deleted", "StudentDocument", docId.ToString(), $"Deleted {doc.DocType} of {doc.Student.FullName}");
+        return NoContent();
+    }
+
+    /// <summary>The real file type from its first bytes (never trust the name or the browser's type).</summary>
+    public static (string type, string ext)? DetectDocument(byte[] b)
+    {
+        if (b.Length >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return ("application/pdf", ".pdf");
+        if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return ("image/jpeg", ".jpg");
+        if (b.Length >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return ("image/png", ".png");
+        if (b.Length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P')
+            return ("image/webp", ".webp");
+        return null;
+    }
+
+    // ── Academic years ──────────────────────────────────────────────
+
+    /// <summary>GET /api/school/admission/years — the years (newest first) with their children, and the suggested next year.</summary>
+    [HttpGet("years")]
+    public async Task<IActionResult> GetYears()
+    {
+        var country = Countries.For((await _settings.GetAsync()).Country);
+        var years = await _db.AcademicYears.AsNoTracking().OrderByDescending(y => y.StartDate)
+            .Select(y => new
+            {
+                y.Id, y.Name, y.StartDate, y.EndDate, y.IsCurrent,
+                children = y.Enrolments.Count(),
+                decided  = y.Enrolments.Count(e => e.Status != StudentEnrolment.Studying)
+            }).ToListAsync();
+
+        // Suggest the year after the newest one (or this year when there is none)
+        var nextStart = years.Count > 0 ? years[0].StartDate.Year + 1 : IndiaSchool.StartYearOf(DateTime.Today, country.AcademicYearStartMonth);
+        var (start, end) = IndiaSchool.YearDates(nextStart, country.AcademicYearStartMonth);
+        var activeChildren = await _db.Students.CountAsync(s => s.IsActive);
+        return Ok(new
+        {
+            years,
+            activeChildren,
+            suggested = new { name = IndiaSchool.YearName(nextStart), startDate = start, endDate = end }
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/years — adds a year. The first year becomes the current one and
+    /// every active child is put on it in their class now.
+    /// </summary>
+    [HttpPost("years")]
+    public async Task<IActionResult> CreateYear([FromBody] AcademicYearRequest req)
+    {
+        var error = await ValidateYearAsync(req, null);
+        if (error != null) return BadRequest(error);
+
+        var first = !await _db.AcademicYears.AnyAsync();
+        var year = new AcademicYear { Name = req.Name!.Trim(), StartDate = req.StartDate!.Value.Date, EndDate = req.EndDate!.Value.Date, IsCurrent = first };
+        _db.AcademicYears.Add(year);
+        await _db.SaveChangesAsync();
+        if (first)
+            await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, await _db.Students.Where(s => s.IsActive).Select(s => s.Id).ToListAsync());
+        await Audit("Created", "AcademicYear", year.Id.ToString(), $"Added academic year {year.Name}{(first ? " (current)" : "")}");
+        return Ok(new { year.Id });
+    }
+
+    [HttpPut("years/{id:int}")]
+    public async Task<IActionResult> UpdateYear(int id, [FromBody] AcademicYearRequest req)
+    {
+        var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
+        var error = await ValidateYearAsync(req, id);
+        if (error != null) return BadRequest(error);
+        year.Name = req.Name!.Trim();
+        year.StartDate = req.StartDate!.Value.Date;
+        year.EndDate = req.EndDate!.Value.Date;
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "AcademicYear", id.ToString(), $"Updated academic year {year.Name}");
+        return Ok(new { year.Id });
+    }
+
+    /// <summary>DELETE /api/school/admission/years/{id} — only a year after the current one (e.g. added by mistake); its promotions go with it.</summary>
+    [HttpDelete("years/{id:int}")]
+    public async Task<IActionResult> DeleteYear(int id)
+    {
+        var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
+        var current = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        if (year.IsCurrent || (current != null && year.StartDate < current.StartDate))
+            return BadRequest(new { message = "Only a year after the current one can be deleted. Past years keep the children's history." });
+        _db.AcademicYears.Remove(year);
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "AcademicYear", id.ToString(), $"Deleted academic year {year.Name}");
+        return NoContent();
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/years/{id}/make-current — the school moves into this year: each
+    /// child promoted (or kept back) into it moves to that class. Children with no decision stay in
+    /// their class and are put on the new year as they are.
+    /// </summary>
+    [HttpPost("years/{id:int}/make-current")]
+    public async Task<IActionResult> MakeCurrent(int id)
+    {
+        var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
+        if (year.IsCurrent) return Ok(new { moved = 0, unchanged = 0 });
+
+        foreach (var y in await _db.AcademicYears.Where(y => y.IsCurrent).ToListAsync()) y.IsCurrent = false;
+        year.IsCurrent = true;
+
+        var rows = await _db.StudentEnrolments.Where(e => e.AcademicYearId == id).ToListAsync();
+        var ids = rows.Select(r => r.StudentId).ToList();
+        var students = await _db.Students.Where(s => ids.Contains(s.Id)).ToListAsync();
+        var moved = 0;
+        foreach (var r in rows)
+        {
+            var s = students.First(x => x.Id == r.StudentId);
+            if (s.ClassId != r.ClassId) { s.ClassId = r.ClassId; moved++; }
+        }
+        await _db.SaveChangesAsync();
+
+        var others = await _db.Students.Where(s => s.IsActive && !ids.Contains(s.Id)).Select(s => s.Id).ToListAsync();
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, others);
+        await Audit("Updated", "AcademicYear", id.ToString(), $"{year.Name} is now the current academic year ({moved} child(ren) moved to their new class)");
+        return Ok(new { moved, unchanged = others.Count });
+    }
+
+    private async Task<object?> ValidateYearAsync(AcademicYearRequest req, int? id)
+    {
+        var name = (req.Name ?? "").Trim();
+        if (name.Length == 0) return new { message = "Enter the year's name, e.g. 2026-27.", field = "name" };
+        if (req.StartDate == null || req.EndDate == null) return new { message = "Enter the first and last day of the year.", field = "startDate" };
+        var start = req.StartDate.Value.Date; var end = req.EndDate.Value.Date;
+        if (end <= start) return new { message = "The last day must be after the first day.", field = "endDate" };
+        if (end > start.AddMonths(13)) return new { message = "An academic year can't be longer than 13 months.", field = "endDate" };
+        if (await _db.AcademicYears.AnyAsync(y => y.Id != (id ?? 0) && y.Name.ToLower() == name.ToLower()))
+            return new { message = $"There is already a year called {name}.", field = "name" };
+        var overlap = await _db.AcademicYears.Where(y => y.Id != (id ?? 0) && y.StartDate <= end && y.EndDate >= start)
+            .Select(y => y.Name).FirstOrDefaultAsync();
+        if (overlap != null) return new { message = $"These dates overlap {overlap}.", field = "startDate" };
+        return null;
+    }
+
+    // ── Roll numbers ────────────────────────────────────────────────
+
+    /// <summary>
+    /// POST /api/school/admission/classes/{classId}/roll-numbers — numbers the class's children 1, 2, 3 …
+    /// in the current year: by name, by admission number, or girls (or boys) first.
+    /// </summary>
+    [HttpPost("classes/{classId:int}/roll-numbers")]
+    public async Task<IActionResult> AssignRollNumbers(int classId, [FromBody] RollNumbersRequest req)
+    {
+        var cls = await _db.SchoolClasses.FindAsync(classId) ?? throw new KeyNotFoundException("Class not found.");
+        var year = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+
+        var students = await _db.Students.AsNoTracking().Where(s => s.ClassId == classId && s.IsActive)
+            .Select(s => new { s.Id, s.FullName, s.AdmissionNo, s.Gender }).ToListAsync();
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, students.Select(s => s.Id).ToList());
+
+        var ordered = (req.Order switch
+        {
+            "admissionNo" => students.OrderBy(s => s.AdmissionNo == null).ThenBy(s => s.AdmissionNo?.Length ?? 0)
+                                     .ThenBy(s => s.AdmissionNo, StringComparer.OrdinalIgnoreCase),
+            "girlsFirst"  => students.OrderBy(s => s.Gender == "Girl" ? 0 : 1),
+            "boysFirst"   => students.OrderBy(s => s.Gender == "Boy" ? 0 : 1),
+            _             => students.OrderBy(s => 0)
+        }).ThenBy(s => s.FullName, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var rows = await _db.StudentEnrolments.Where(e => e.AcademicYearId == year.Id && e.ClassId == classId).ToListAsync();
+        foreach (var r in rows) r.RollNo = null;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var row = rows.FirstOrDefault(r => r.StudentId == ordered[i].Id);
+            if (row != null) row.RollNo = i + 1;
+        }
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "SchoolClass", classId.ToString(), $"Gave roll numbers 1–{ordered.Count} in {cls.Name} ({year.Name})");
+        return Ok(new { count = ordered.Count });
+    }
+
+    // ── Year-end promotion ──────────────────────────────────────────
+
+    /// <summary>
+    /// GET /api/school/admission/promotion?classId= — a class's children with what happens to them
+    /// next year (from the current year to the year after it) and the suggested next class.
+    /// </summary>
+    [HttpGet("promotion")]
+    public async Task<IActionResult> GetPromotion([FromQuery] int classId)
+    {
+        var (current, next, problem) = await PromotionYearsAsync();
+        if (problem != null) return BadRequest(problem);
+        var classes = await _db.SchoolClasses.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        var from = classes.FirstOrDefault(c => c.Id == classId) ?? throw new KeyNotFoundException("Class not found.");
+
+        var students = await _db.Students.AsNoTracking().Where(s => s.ClassId == classId && s.IsActive)
+            .OrderBy(s => s.FullName).Select(s => new { s.Id, s.FullName, s.AdmissionNo, s.Gender }).ToListAsync();
+        var ids = students.Select(s => s.Id).ToList();
+        var rows = await _db.StudentEnrolments.AsNoTracking()
+            .Where(e => ids.Contains(e.StudentId) && (e.AcademicYearId == current!.Id || e.AcademicYearId == next!.Id))
+            .ToListAsync();
+
+        return Ok(new
+        {
+            currentYear = new { current!.Id, current.Name },
+            nextYear = new { next!.Id, next.Name },
+            suggestedClassId = IndiaSchool.SuggestNextClass(from, classes)?.Id,
+            classes = classes.Where(c => c.IsActive).Select(c => new { c.Id, c.Name }),
+            students = students.Select(s =>
+            {
+                var now = rows.FirstOrDefault(r => r.StudentId == s.Id && r.AcademicYearId == current.Id);
+                var then = rows.FirstOrDefault(r => r.StudentId == s.Id && r.AcademicYearId == next.Id);
+                return new
+                {
+                    s.Id, s.FullName, s.AdmissionNo, s.Gender, rollNo = now?.RollNo,
+                    status = now?.Status ?? StudentEnrolment.Studying,
+                    nextClassId = then?.ClassId
+                };
+            })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/promotion — for each child of the class: Promote (to the chosen
+    /// class), Detain (same class next year) or Leave (left the school: marked inactive). Children
+    /// move to the new class when the next year is made current.
+    /// </summary>
+    [HttpPost("promotion")]
+    public async Task<IActionResult> Promote([FromBody] PromotionRequest req)
+    {
+        var (current, next, problem) = await PromotionYearsAsync();
+        if (problem != null) return BadRequest(problem);
+        var from = await _db.SchoolClasses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == req.ClassId)
+            ?? throw new KeyNotFoundException("Class not found.");
+        var rowsIn = req.Rows ?? new();
+        if (rowsIn.Count == 0) return BadRequest(new { message = "Choose what happens to at least one child." });
+        if (rowsIn.Any(r => r.Action is not ("Promote" or "Detain" or "Leave")))
+            return BadRequest(new { message = "Each child must be promoted, kept back or marked as left." });
+        if (rowsIn.Any(r => r.Action == "Promote"))
+        {
+            if (req.ToClassId == null) return BadRequest(new { message = "Choose the class they are promoted to.", field = "toClassId" });
+            if (req.ToClassId == req.ClassId) return BadRequest(new { message = "Promoted children go to another class. Use \"Keep back\" to stay in the same class.", field = "toClassId" });
+            if (!await _db.SchoolClasses.AnyAsync(c => c.Id == req.ToClassId && c.IsActive))
+                return BadRequest(new { message = "Choose an active class to promote to.", field = "toClassId" });
+        }
+
+        var ids = rowsIn.Select(r => r.StudentId).Distinct().ToList();
+        var students = await _db.Students.Where(s => ids.Contains(s.Id) && s.ClassId == req.ClassId && s.IsActive).ToListAsync();
+        if (students.Count != ids.Count)
+            return BadRequest(new { message = $"Some children are no longer in {from.Name}. Reload the page." });
+
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, ids);
+        var enrolments = await _db.StudentEnrolments
+            .Where(e => ids.Contains(e.StudentId) && (e.AcademicYearId == current!.Id || e.AcademicYearId == next!.Id)).ToListAsync();
+        var admissions = await _db.StudentAdmissions.Where(a => ids.Contains(a.StudentId)).ToListAsync();
+        var today = DateTime.Today;
+
+        int promoted = 0, detained = 0, left = 0;
+        foreach (var r in rowsIn.DistinctBy(r => r.StudentId))
+        {
+            var now = enrolments.First(e => e.StudentId == r.StudentId && e.AcademicYearId == current!.Id);
+            var then = enrolments.FirstOrDefault(e => e.StudentId == r.StudentId && e.AcademicYearId == next!.Id);
+            if (r.Action == "Leave")
+            {
+                now.Status = StudentEnrolment.Left;
+                if (then != null) _db.StudentEnrolments.Remove(then);
+                students.First(s => s.Id == r.StudentId).IsActive = false;
+                var a = admissions.FirstOrDefault(x => x.StudentId == r.StudentId);
+                if (a == null) { a = new StudentAdmission { StudentId = r.StudentId }; _db.StudentAdmissions.Add(a); admissions.Add(a); }
+                a.LeftOn = today < current!.EndDate ? today : current.EndDate;
+                a.LeavingReason = string.IsNullOrWhiteSpace(r.LeavingReason) ? "Completed the year" : r.LeavingReason.Trim()[..Math.Min(200, r.LeavingReason.Trim().Length)];
+                a.UpdatedAt = DateTime.UtcNow;
+                left++;
+                continue;
+            }
+            var toClass = r.Action == "Promote" ? req.ToClassId : req.ClassId;
+            now.Status = r.Action == "Promote" ? StudentEnrolment.Promoted : StudentEnrolment.Detained;
+            if (then == null)
+                _db.StudentEnrolments.Add(new StudentEnrolment { StudentId = r.StudentId, AcademicYearId = next!.Id, ClassId = toClass });
+            else { then.ClassId = toClass; then.Status = StudentEnrolment.Studying; then.RollNo = null; }
+            if (r.Action == "Promote") promoted++; else detained++;
+        }
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "SchoolClass", from.Id.ToString(),
+            $"Year-end promotion of {from.Name} ({current!.Name} → {next!.Name}): {promoted} promoted, {detained} kept back, {left} left");
+        return Ok(new { promoted, detained, left });
+    }
+
+    /// <summary>The current year and the one after it, or the reason promotion can't start yet.</summary>
+    private async Task<(AcademicYear? current, AcademicYear? next, object? problem)> PromotionYearsAsync()
+    {
+        var current = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        if (current == null) return (null, null, new { message = "Add the academic year first." });
+        var next = await _db.AcademicYears.AsNoTracking().Where(y => y.StartDate > current.StartDate)
+            .OrderBy(y => y.StartDate).FirstOrDefaultAsync();
+        if (next == null) return (current, null, new { message = $"Add the next academic year (after {current.Name}) first." });
+        return (current, next, null);
+    }
+
+    // ── Admission Register ──────────────────────────────────────────
+
+    /// <summary>GET /api/school/admission/register — every child ever admitted, in admission order, as an Excel file.</summary>
+    [HttpGet("register")]
+    public async Task<IActionResult> Register()
+    {
+        var company = await _settings.GetAsync();
+        var students = await _db.Students.AsNoTracking()
+            .OrderBy(s => s.JoinedOn == null).ThenBy(s => s.JoinedOn).ThenBy(s => s.Id)
+            .Select(s => new
+            {
+                s.Id, s.AdmissionNo, s.JoinedOn, s.FullName, s.Gender, s.DateOfBirth, s.IsActive,
+                ClassName = s.Class != null ? s.Class.Name : null,
+                Parents = s.Parents.Select(p => new { p.Parent.FullName, p.Parent.Relationship, p.Parent.Phone, p.Parent.Occupation }).ToList()
+            }).ToListAsync();
+        var admissions = await _db.StudentAdmissions.AsNoTracking().ToDictionaryAsync(a => a.StudentId);
+        var rolls = await _db.StudentEnrolments.AsNoTracking().Where(e => e.AcademicYear.IsCurrent && e.RollNo != null)
+            .ToDictionaryAsync(e => e.StudentId, e => e.RollNo);
+
+        string[] headers =
+        {
+            "S.No", "Admission No", "Date of Admission", "Student Name", "Gender", "Date of Birth", "Father's Name", "Mother's Name",
+            "Father's Occupation", "Mobile", "Class Admitted To", "Present Class", "Roll No", "Religion", "Category", "Sub-caste",
+            "EWS", "Mother Tongue", "Nationality", "Blood Group", "Aadhaar", "PEN", "APAAR ID", "Identification Marks",
+            "CWSN", "Previous School", "Previous Class", "TC No", "Address", "Village / Town", "Mandal", "District", "State", "PIN",
+            "Status", "Date of Leaving", "Reason for Leaving"
+        };
+
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("Admission Register");
+        ws.Cell(1, 1).Value = $"{company.NameForDocuments} — Admission Register";
+        ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
+        ws.Cell(2, 1).Value = $"Printed on {DateTime.Today:dd-MM-yyyy}";
+        for (var c = 0; c < headers.Length; c++)
+        {
+            var cell = ws.Cell(4, c + 1);
+            cell.Value = headers[c];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8EEF7");
+        }
+
+        var row = 5;
+        var n = 1;
+        foreach (var s in students)
+        {
+            admissions.TryGetValue(s.Id, out var a);
+            var father = s.Parents.FirstOrDefault(p => p.Relationship == "Father");
+            var mother = s.Parents.FirstOrDefault(p => p.Relationship == "Mother");
+            var marks = string.Join("; ", new[] { a?.IdentificationMark1, a?.IdentificationMark2 }.Where(m => !string.IsNullOrWhiteSpace(m)));
+            object?[] values =
+            {
+                n++, s.AdmissionNo, s.JoinedOn?.ToString("dd-MM-yyyy"), s.FullName, s.Gender, s.DateOfBirth?.ToString("dd-MM-yyyy"),
+                father?.FullName, mother?.FullName, father?.Occupation, (father?.Phone ?? mother?.Phone),
+                a?.AdmittedClass, s.ClassName, rolls.TryGetValue(s.Id, out var roll) ? roll : null,
+                a?.Religion, a?.Category, a?.SubCaste, a == null ? null : a.IsEws ? "Yes" : "No", a?.MotherTongue, a?.Nationality,
+                a?.BloodGroup, IndiaSchool.MaskAadhaar(a?.AadhaarLast4), a?.Pen, a?.ApaarId, marks, a?.Cwsn,
+                a?.PreviousSchool, a?.PreviousClass, a?.PreviousTcNo, a?.AddressLine, a?.Village, a?.Mandal, a?.District, a?.State, a?.PinCode,
+                s.IsActive ? "Studying" : "Left", a?.LeftOn?.ToString("dd-MM-yyyy"), a?.LeavingReason
+            };
+            for (var c = 0; c < values.Length; c++)
+            {
+                var cell = ws.Cell(row, c + 1);
+                switch (values[c])
+                {
+                    case null: break;
+                    case int i: cell.Value = i; break;
+                    default:
+                        // Text, so numbers like PEN and admission numbers keep their digits
+                        cell.Value = values[c]!.ToString();
+                        cell.Style.NumberFormat.Format = "@";
+                        break;
+                }
+            }
+            row++;
+        }
+        ws.SheetView.FreezeRows(4);
+        ws.Range(4, 1, Math.Max(4, row - 1), headers.Length).SetAutoFilter();
+        ws.Columns().AdjustToContents(4, row, 8, 45);
+
+        using var stream = new MemoryStream();
+        wb.SaveAs(stream);
+        await Audit("Exported", "Student", "0", $"Downloaded the Admission Register ({students.Count} children)");
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"Admission-Register-{DateTime.Today:yyyy-MM-dd}.xlsx");
+    }
+
+    private Task Audit(string action, string entity, string id, string description) =>
+        _audit.LogAsync(action, entity, id, description, User.Identity?.Name ?? "unknown",
+            int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null,
+            null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+}
+
+/// <summary>Endpoints only Indian schools have (CompanySettings.Country "IN"); 404 for every other company.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class RequiresIndiaAttribute : Attribute, IAsyncActionFilter
+{
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var settings = await context.HttpContext.RequestServices.GetRequiredService<ICompanySettingsService>().GetAsync();
+        if (Countries.For(settings.Country).Code != Countries.IndiaCode)
+        {
+            context.Result = new NotFoundObjectResult(new { message = "This page is for schools in India." });
+            return;
+        }
+        await next();
+    }
+}
+
+public class AdmissionSettingsRequest
+{
+    public bool Auto { get; set; }
+    [StringLength(20)] public string? Prefix { get; set; }
+    public int Next { get; set; } = 1;
+}
+
+public class AcademicYearRequest
+{
+    [StringLength(20)] public string? Name { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+}
+
+public class RollNumbersRequest
+{
+    /// <summary>"name" (default), "admissionNo", "girlsFirst" or "boysFirst".</summary>
+    public string? Order { get; set; }
+}
+
+public class PromotionRequest
+{
+    public int ClassId { get; set; }
+    /// <summary>Where promoted children go next year.</summary>
+    public int? ToClassId { get; set; }
+    public List<PromotionRow>? Rows { get; set; }
+}
+
+public class PromotionRow
+{
+    public int StudentId { get; set; }
+    /// <summary>"Promote", "Detain" or "Leave".</summary>
+    public string Action { get; set; } = "Promote";
+    [StringLength(200)] public string? LeavingReason { get; set; }
+}

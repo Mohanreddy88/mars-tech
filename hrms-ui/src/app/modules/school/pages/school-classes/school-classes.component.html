@@ -51,6 +51,7 @@
                   <i class="bi bi-easel2 cell-icon"></i>
                   <div>
                     <strong>{{ c.name }}</strong>
+                    @if (isIndia && c.medium) { <span class="tag info ms-1">{{ c.medium }}</span> }
                     @if (c.description) { <div class="cell-sub">{{ c.description }}</div> }
                   </div>
                 </div>
@@ -71,6 +72,11 @@
                 </span>
               </td>
               <td class="actions-cell">
+                @if (isIndia) {
+                  <button class="btn btn-sm btn-outline-primary me-1" (click)="roll = { cls: c, order: 'name', busy: false }" title="Give roll numbers">
+                    <i class="bi bi-list-ol"></i>
+                  </button>
+                }
                 <button class="btn btn-sm btn-warning me-1" (click)="openEdit(c)" title="Edit"><i class="bi bi-pencil"></i></button>
                 <button class="btn btn-sm btn-danger" (click)="confirmDelete = c" title="Delete"><i class="bi bi-trash"></i></button>
               </td>
@@ -94,9 +100,33 @@
         @if (modalError) { <div class="alert alert-danger py-2 mb-3">{{ modalError }}</div> }
 
         <div class="form-grid">
+          @if (isIndia) {
+            <div class="form-group">
+              <label for="cls-std">Class (standard)</label>
+              <select id="cls-std" [(ngModel)]="form.standard" (ngModelChange)="onStandardChange()">
+                <option [ngValue]="null">— Other (free name) —</option>
+                @for (l of standardLevels; track l) { <option [value]="l">{{ l }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cls-sec">Section</label>
+              <select id="cls-sec" [(ngModel)]="form.section" (ngModelChange)="onStandardChange()" [disabled]="!form.standard">
+                <option [ngValue]="null">No section</option>
+                @for (s of standardSections; track s) { <option [value]="s">{{ s }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cls-medium">Medium</label>
+              <select id="cls-medium" [(ngModel)]="form.medium">
+                <option [ngValue]="null">—</option>
+                @for (m of mediums; track m) { <option [value]="m">{{ m }}</option> }
+              </select>
+            </div>
+          }
           <div class="form-group">
             <label for="cls-name">Class name</label>
-            <input id="cls-name" type="text" [(ngModel)]="form.name" maxlength="50" placeholder="e.g. N2" />
+            <input id="cls-name" type="text" [(ngModel)]="form.name" (ngModelChange)="onNameTyped()" maxlength="50" [placeholder]="isIndia ? 'e.g. 6th-B' : 'e.g. N2'" />
+            @if (isIndia && form.standard) { <div class="hint">The class's standard is used for year-end promotion to the next class.</div> }
           </div>
           <div class="form-group">
             <label for="cls-order">Order in lists</label>
@@ -194,12 +224,44 @@
             </div>
             <small class="text-muted">No section ticked: one class per level (e.g. "1st").</small>
           </div>
+          <div class="form-group">
+            <label for="std-medium">Medium</label>
+            <select id="std-medium" [(ngModel)]="st.medium">
+              @for (m of mediums; track m) { <option [value]="m">{{ m }}</option> }
+            </select>
+          </div>
         </div>
       </div>
       <div class="modal-footer-row">
         <button class="btn btn-secondary" (click)="standard = null">Cancel</button>
         <button class="btn btn-primary" (click)="createStandard()" [disabled]="st.busy || standardCount() === 0">
           {{ st.busy ? 'Adding…' : 'Add ' + standardCount() + ' classes' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (roll; as r) {
+  <div class="modal-overlay" (click)="roll = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Roll numbers — {{ r.cls.name }}</h5>
+        <button class="btn-close-modal" (click)="roll = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <p class="text-muted small">Numbers the class's {{ r.cls.studentCount }} children 1, 2, 3 … for the current academic year.
+          Roll numbers given before in this class are replaced.</p>
+        @for (o of rollOrders; track o.key) {
+          <label class="check d-flex mb-2">
+            <input type="radio" name="roll-order" [value]="o.key" [(ngModel)]="r.order" /> {{ o.label }}
+          </label>
+        }
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="roll = null">Cancel</button>
+        <button class="btn btn-primary" (click)="assignRolls()" [disabled]="r.busy">
+          @if (r.busy) { <span class="spinner-border spinner-border-sm me-1"></span> } Give roll numbers
         </button>
       </div>
     </div>

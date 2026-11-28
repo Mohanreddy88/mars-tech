@@ -100,6 +100,14 @@ public class CompanySettings
     /// <summary>How to pay, printed on invoices and shown to parents (bank account, DuitNow…).</summary>
     [MaxLength(1000)] public string? FeePaymentInstructions { get; set; }
 
+    // Admission numbers (India: School → Admission → Settings)
+    /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>
+    public bool AdmissionNoAuto { get; set; }
+    /// <summary>Put before the number, e.g. "GMS/" → "GMS/1001".</summary>
+    [MaxLength(20)] public string? AdmissionNoPrefix { get; set; }
+    /// <summary>The next number to give (numbers already used are skipped).</summary>
+    public int AdmissionNoNext { get; set; } = 1;
+
     /// <summary>True once an admin has entered at least the legal name.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(LegalName);
 

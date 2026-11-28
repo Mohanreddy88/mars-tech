@@ -54,9 +54,10 @@
       <table class="table align-middle mb-0">
         <thead>
           <tr>
+            @if (isIndia) { <th>Roll</th> }
             <th>Child</th>
             <th>Class</th>
-            <th>Session</th>
+            @if (!isIndia) { <th>Session</th> }
             <th>Parents</th>
             <th>Notes</th>
             @if (isAdmin) { <th>Status</th> }
@@ -66,6 +67,7 @@
         <tbody>
           @for (s of filtered; track s.id) {
             <tr>
+              @if (isIndia) { <td class="text-muted">{{ s.rollNo ?? '—' }}</td> }
               <td>
                 <div class="cell-main">
                   <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [size]="38" />
@@ -80,7 +82,7 @@
                 </div>
               </td>
               <td>{{ s.className ?? '—' }}</td>
-              <td><span class="tag info">{{ s.sessionType }}</span></td>
+              @if (!isIndia) { <td><span class="tag info">{{ s.sessionType }}</span></td> }
               <td>
                 @for (p of s.parents; track p.id) {
                   <div>
@@ -162,12 +164,14 @@
               @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
             </select>
           </div>
-          <div class="form-group">
-            <label for="st-session">Session</label>
-            <select id="st-session" [(ngModel)]="form.sessionType">
-              @for (t of sessionTypes; track t) { <option [value]="t">{{ t }}</option> }
-            </select>
-          </div>
+          @if (!isIndia) {
+            <div class="form-group">
+              <label for="st-session">Session</label>
+              <select id="st-session" [(ngModel)]="form.sessionType">
+                @for (t of sessionTypes; track t) { <option [value]="t">{{ t }}</option> }
+              </select>
+            </div>
+          }
           <div class="form-group">
             <label for="st-dob">Date of birth</label>
             <input id="st-dob" type="date" [(ngModel)]="form.dateOfBirth" />
@@ -181,11 +185,12 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="st-adm">Admission no. (optional)</label>
-            <input id="st-adm" type="text" [(ngModel)]="form.admissionNo" maxlength="30" />
+            <label for="st-adm">Admission no.{{ autoAdmissionNo ? '' : ' (optional)' }}</label>
+            <input id="st-adm" type="text" [(ngModel)]="form.admissionNo" maxlength="30"
+                   [placeholder]="autoAdmissionNo && !editing ? 'Given automatically: ' + (admissionOptions!.settings.prefix ?? '') + admissionOptions!.settings.next : ''" />
           </div>
           <div class="form-group">
-            <label for="st-joined">Joined on</label>
+            <label for="st-joined">{{ isIndia ? 'Date of admission' : 'Joined on' }}</label>
             <input id="st-joined" type="date" [(ngModel)]="form.joinedOn" />
           </div>
 
@@ -207,6 +212,16 @@
             <label for="st-notes">Other notes (optional)</label>
             <textarea id="st-notes" [(ngModel)]="form.notes" maxlength="1000" rows="2"></textarea>
           </div>
+
+          @if (isIndia && isAdmin) {
+            <div class="span-2">
+              @if (admission && admissionOptions) {
+                <app-admission-fields [details]="admission" [options]="admissionOptions" [studentId]="editing?.id ?? null" />
+              } @else {
+                <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the admission details…</div>
+              }
+            </div>
+          }
 
           <div class="section-title">Parents</div>
           <div class="hint span-2" style="margin-top:-4px">Mother and father are required. For a single parent, tick "No … on record".

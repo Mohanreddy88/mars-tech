@@ -2,13 +2,16 @@ import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/co
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { SchoolService, SchoolClass, Student, StudentSave, ParentRecord, SESSION_TYPES, ageText } from '../../../../core/services/school.service';
+import { SchoolService, SchoolClass, Student, StudentSave, ParentRecord, AdmissionDetails, SESSION_TYPES, ageText } from '../../../../core/services/school.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
 import { formatPhone, splitPhone, phoneProblem } from '../../../../shared/phone';
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 import { PhotoPickerComponent } from '../../../../shared/components/school-avatar/photo-picker.component';
+import { AdmissionFieldsComponent } from '../../components/admission-fields/admission-fields.component';
+import { AdmissionOptions, AdmissionService, emptyAdmission } from '../../../../core/services/admission.service';
+import { country } from '../../../../core/country';
 
 /**
  * School → Children. Admins add and edit children; a class teacher sees their own classes
@@ -17,7 +20,7 @@ import { PhotoPickerComponent } from '../../../../shared/components/school-avata
 @Component({
   selector: 'app-school-students',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent, AdmissionFieldsComponent],
   templateUrl: './school-students.component.html',
   styleUrls: ['../../school-shared.scss']
 })
@@ -26,11 +29,18 @@ export class SchoolStudentsComponent implements OnInit {
   @Input() embedded = false;
 
   private school = inject(SchoolService);
+  private admissionApi = inject(AdmissionService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
   private cdr = inject(ChangeDetectorRef);
+
+  /** India: the admission form (no half day / daycare sessions; roll numbers; admission details). */
+  readonly isIndia = country().code === 'IN';
+  admissionOptions: AdmissionOptions | null = null;
+  /** The open child's admission details (India); null while loading = sent as "unchanged". */
+  admission: AdmissionDetails | null = null;
 
   readonly sessionTypes = SESSION_TYPES;
   readonly age = ageText;
@@ -153,6 +163,8 @@ export class SchoolStudentsComponent implements OnInit {
     this.school.loadMe().subscribe(me => {
       this.isAdmin = !!me?.isAdmin;
       if (this.isAdmin) this.loadParents();
+      if (this.isAdmin && this.isIndia)
+        this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.cdr.markForCheck(); }, error: () => {} });
       this.school.getClasses().subscribe({
         next: c => {
           this.classes = c;
@@ -199,10 +211,14 @@ export class SchoolStudentsComponent implements OnInit {
     this.editing = null;
     this.form = this.blank();
     this.setParentsFrom(null);
+    this.admission = this.isIndia ? emptyAdmission() : null;
     this.modalError = '';
     this.duplicateQuestion = '';
     this.showModal = true;
   }
+
+  /** India: admission numbers are given automatically (School → Admission → Settings). */
+  get autoAdmissionNo(): boolean { return this.isIndia && !!this.admissionOptions?.settings.auto; }
 
   openEdit(s: Student): void {
     this.editing = s;
@@ -214,6 +230,12 @@ export class SchoolStudentsComponent implements OnInit {
       parentIds: s.parents.map(p => p.id)
     };
     this.setParentsFrom(s);
+    this.admission = null;
+    if (this.isIndia && this.isAdmin)
+      this.admissionApi.details(s.id).subscribe({
+        next: d => { if (this.editing?.id === s.id) { this.admission = { ...d, aadhaar: null }; this.cdr.markForCheck(); } },
+        error: err => { this.modalError = err?.error?.message ?? 'Could not load the admission details.'; this.cdr.markForCheck(); }
+      });
     this.modalError = '';
     this.duplicateQuestion = '';
     this.showModal = true;
@@ -251,16 +273,20 @@ export class SchoolStudentsComponent implements OnInit {
       parentIds: [...(this.motherId ? [this.motherId] : []), ...(this.fatherId ? [this.fatherId] : []), ...this.guardianIds],
       noMotherOnRecord: this.noMother,
       noFatherOnRecord: this.noFather,
-      allowDuplicate
+      allowDuplicate,
+      // India: the admission form's details (not loaded yet = leave unchanged)
+      ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {})
     };
     const req = this.editing ? this.school.updateStudent(this.editing.id, body) : this.school.createStudent(body);
     req.subscribe({
-      next: () => {
+      next: (r: { admissionNo?: string | null }) => {
         this.saving = false;
         this.showModal = false;
+        const givenNo = !this.editing && !body.admissionNo && r?.admissionNo ? ` Admission no. ${r.admissionNo}.` : '';
         this.toast.success(this.editing ? 'Child Updated' : 'Child Added',
-          this.editing || body.parentIds?.length ? body.fullName
-            : `${body.fullName} was added. You can link the parents now (Edit) or under School → Parents.`);
+          (this.editing || body.parentIds?.length ? body.fullName
+            : `${body.fullName} was added. You can link the parents now (Edit) or under School → Parents.`) + givenNo);
+        if (givenNo) this.admissionApi.options(true).subscribe(o => this.admissionOptions = o);
         this.load();
         this.loadParents();
       },
