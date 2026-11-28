@@ -81,8 +81,8 @@
               <th>Department</th>
               <th>Employees</th>
               <th>Gross Income</th>
-              <th>EPF</th>
-              <th>{{ reportData.totals.totalEis ? 'SOCSO + EIS' : 'SOCSO' }}</th>
+              <th>{{ L.epf }}</th>
+              <th>{{ reportData.totals.totalEis ? L.socso + ' + ' + L.eis : L.socso }}</th>
               <th>Tax</th>
               <th>Deductions</th>
               <th>Net Salary</th>

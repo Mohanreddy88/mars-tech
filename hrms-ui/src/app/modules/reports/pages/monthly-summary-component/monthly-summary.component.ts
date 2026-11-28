@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,6 +15,8 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
   styleUrl: './monthly-summary.component.scss'
 })
 export class MonthlySummaryComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   readonly months = ['January', 'February', 'March', 'April', 'May', 'June',
                      'July', 'August', 'September', 'October', 'November', 'December'];
   years: number[] = [];

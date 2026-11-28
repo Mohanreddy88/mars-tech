@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +18,8 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
   styleUrls: ['./salary-release-component.scss']
 })
 export class SalaryReleaseComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   payrolls: any[] = [];
   filteredPayrolls: any[] = [];
   employees: any[] = [];

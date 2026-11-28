@@ -8,6 +8,7 @@ import { PayrollService } from '../../../../core/services/payroll.service';
 import { EaForm } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { country } from '../../../../core/country';
 
 interface YearEndEmployee {
   employeeId: number;
@@ -39,6 +40,8 @@ interface YearEndEmployee {
   styleUrls: ['./year-end-reports-component.scss']
 })
 export class YearEndReportsComponent implements OnInit {
+  /** India: no EA Form (Malaysian); Form 16 is not available yet. */
+  readonly isIndia = country().code === 'IN';
   selectedYear = new Date().getFullYear() - 1; // default to previous year (EA is for last year)
   years: number[] = [];
 

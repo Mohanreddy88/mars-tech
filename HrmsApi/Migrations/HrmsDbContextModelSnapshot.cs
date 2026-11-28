@@ -1021,6 +1021,10 @@ namespace HrmsApi.Migrations
                         .HasPrecision(6, 3)
                         .HasColumnType("numeric(6,3)");
 
+                    b.Property<string>("EsiNumber")
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)");
+
                     b.Property<string>("Gender")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1047,6 +1051,13 @@ namespace HrmsApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal?>("PfBasicDa")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("PfOptOut")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1066,6 +1077,10 @@ namespace HrmsApi.Migrations
                     b.Property<string>("TaxNumber")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Uan")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
 
                     b.HasKey("Id");
 
@@ -1860,6 +1875,103 @@ namespace HrmsApi.Migrations
                     b.ToTable("GradeBands", (string)null);
                 });
 
+            modelBuilder.Entity("HrmsApi.Models.IndiaStatutoryRateSet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EpsAgeLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("EpsRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal>("EsiEmployeeRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal>("EsiEmployerRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal>("EsiWageLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal>("PfEmployeeRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal>("PfEmployerRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<bool>("PfOnActualWages")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("PfWageCeiling")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("PtSlabsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PtState")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("TdsBandsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("TdsCessRate")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<decimal>("TdsRebateLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("TdsRebateMax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("TdsStandardDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("IndiaStatutoryRateSets", (string)null);
+                });
+
             modelBuilder.Entity("HrmsApi.Models.LeaveAttachment", b =>
                 {
                     b.Property<int>("Id")
@@ -2229,6 +2341,18 @@ namespace HrmsApi.Migrations
                         .HasPrecision(6, 3)
                         .HasColumnType("numeric(6,3)");
 
+                    b.Property<decimal?>("EpsEmployerAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("EpsWages")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("EsiWages")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<decimal?>("ExpectedHours")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -2243,6 +2367,10 @@ namespace HrmsApi.Migrations
                     b.Property<bool>("IsProrated")
                         .HasColumnType("boolean");
 
+                    b.Property<decimal?>("LopDeduction")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<int>("Month")
                         .HasColumnType("integer");
 
@@ -2252,6 +2380,10 @@ namespace HrmsApi.Migrations
 
                     b.Property<int?>("PaidLeaveDays")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("PfWages")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<int?>("ProcessedBy")
                         .HasColumnType("integer");
@@ -2279,6 +2411,13 @@ namespace HrmsApi.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("StatutoryCountry")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("MY");
 
                     b.Property<int?>("StatutoryRateSetId")
                         .HasColumnType("integer");

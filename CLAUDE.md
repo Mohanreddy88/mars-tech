@@ -99,6 +99,9 @@ India admission (`AdmissionController` `[RequiresIndia]`, `Services/IndiaSchool.
 Aadhaar is stored SecretBox-encrypted with a key from `Jwt:Key` — rotating JWT_SECRET_KEY makes saved Aadhaar numbers unreadable.
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
+India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
+Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
+so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.
 
 ## Database changes = EF Core migrations (PostgreSQL)
 The API applies pending migrations on startup (`Program.cs`, `Data/DatabaseMigrator.cs`), so every database —

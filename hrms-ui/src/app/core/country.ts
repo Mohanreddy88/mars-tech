@@ -48,3 +48,17 @@ export function money(value: number | string | null | undefined, decimals = 2): 
     minimumFractionDigits: decimals, maximumFractionDigits: decimals
   });
 }
+
+/** Names of the statutory deductions in payroll screens (India stores PF / ESI / Prof. Tax / TDS in the same fields). */
+export interface StatLabels {
+  epf: string; socso: string; eis: string; tax: string;
+  epfEmployer: string; socsoEmployer: string; eisEmployer: string;
+  /** e.g. "EPF / SOCSO / EIS / PCB" */
+  all: string;
+}
+
+export function statLabels(): StatLabels {
+  return current.code === 'IN'
+    ? { epf: 'PF', socso: 'ESI', eis: 'Prof. Tax', tax: 'TDS', epfEmployer: 'Employer PF', socsoEmployer: 'Employer ESI', eisEmployer: '—', all: 'PF / ESI / Prof. Tax / TDS' }
+    : { epf: 'EPF', socso: 'SOCSO', eis: 'EIS', tax: 'PCB', epfEmployer: 'Employer EPF', socsoEmployer: 'Employer SOCSO', eisEmployer: 'Employer EIS', all: 'EPF / SOCSO / EIS / PCB' };
+}

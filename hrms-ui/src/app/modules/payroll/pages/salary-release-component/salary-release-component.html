@@ -187,15 +187,15 @@
           <div class="ytd-card"><div class="ytd-label">YTD Gross</div><div class="ytd-value">{{ ytdData.ytdGrossIncome | money }}</div></div>
           <div class="ytd-card"><div class="ytd-label">YTD Basic</div><div class="ytd-value">{{ ytdData.ytdBasicSalary | money }}</div></div>
           <div class="ytd-card"><div class="ytd-label">YTD Allowances</div><div class="ytd-value">{{ ytdData.ytdAllowances | money }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD EPF</div><div class="ytd-value">-{{ ytdData.ytdEpf | money }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD SOCSO</div><div class="ytd-value">-{{ ytdData.ytdSocso | money }}</div></div>
-          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD EIS</div><div class="ytd-value">-{{ ytdData.ytdEis | money }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD PCB</div><div class="ytd-value">-{{ ytdData.ytdTax | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD {{ L.epf }}</div><div class="ytd-value">-{{ ytdData.ytdEpf | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD {{ L.socso }}</div><div class="ytd-value">-{{ ytdData.ytdSocso | money }}</div></div>
+          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD {{ L.eis }}</div><div class="ytd-value">-{{ ytdData.ytdEis | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD {{ L.tax }}</div><div class="ytd-value">-{{ ytdData.ytdTax | money }}</div></div>
           <div class="ytd-card negative"><div class="ytd-label">YTD Deductions</div><div class="ytd-value">-{{ ytdData.ytdDeductions | money }}</div></div>
           <div class="ytd-card net"><div class="ytd-label">YTD Net Salary</div><div class="ytd-value">{{ ytdData.ytdNetSalary | money }}</div></div>
         </div>
         <table class="ytd-table">
-          <thead><tr><th>Month</th><th>Gross</th><th>EPF</th><th>SOCSO</th><th>PCB</th><th>Net</th><th>Status</th></tr></thead>
+          <thead><tr><th>Month</th><th>Gross</th><th>{{ L.epf }}</th><th>{{ L.socso }}</th><th>{{ L.tax }}</th><th>Net</th><th>Status</th></tr></thead>
           <tbody>
             <tr *ngFor="let m of ytdData.monthlyBreakdown">
               <td>{{ m.monthName }}<span class="prorated-badge" *ngIf="m.isProrated">&nbsp;<i class="bi bi-scissors"></i></span></td>

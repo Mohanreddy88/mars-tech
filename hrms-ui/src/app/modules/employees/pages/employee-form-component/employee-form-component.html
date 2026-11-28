@@ -89,10 +89,10 @@
           <div class="form-group">
             <label for="emp-idtype">Identification Type <span class="req">*</span></label>
             <select id="emp-idtype" formControlName="idType">
-              <option value="NRIC">NRIC (MyKad)</option>
+              @if (isIndia) { <option value="PAN">PAN</option> } @else { <option value="NRIC">NRIC (MyKad)</option> }
               <option value="Passport">Passport</option>
             </select>
-            <small class="field-hint">{{ isPassport ? 'For non-Malaysian employees' : 'Malaysian citizens and PR' }}</small>
+            <small class="field-hint">{{ isPan ? 'Indian employees: PAN (also used for TDS)' : isPassport ? (isIndia ? 'For foreign employees' : 'For non-Malaysian employees') : 'Malaysian citizens and PR' }}</small>
           </div>
 
           <!-- 2. Country of the ID -->
@@ -118,15 +118,15 @@
 
           <!-- 3. NRIC / Passport number -->
           <div class="form-group">
-            <label for="emp-id">NRIC / Passport No. <span class="req">*</span></label>
+            <label for="emp-id">{{ isIndia ? 'PAN / Passport No.' : 'NRIC / Passport No.' }} <span class="req">*</span></label>
             <input id="emp-id" type="text" formControlName="icPassport" (input)="onIdInput()"
-              [attr.inputmode]="isPassport ? 'text' : 'numeric'"
-              [placeholder]="isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
+              [attr.inputmode]="isPassport || isPan ? 'text' : 'numeric'"
+              [placeholder]="isPan ? 'e.g. ABCDE1234F' : isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
               [class.is-invalid]="f['icPassport'].invalid && f['icPassport'].touched" />
             @if (f['icPassport'].invalid && f['icPassport'].touched) {
               <span class="field-error">{{ idError }}</span>
             } @else {
-              <small class="field-hint">{{ isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}. Printed on payslips and the EA form.</small>
+              <small class="field-hint">{{ isPan ? 'PAN: 5 letters, 4 digits, 1 letter. Printed on payslips' : isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}{{ isPan ? '' : '. Printed on payslips and the EA form' }}.</small>
             }
           </div>
 
@@ -138,7 +138,7 @@
             @if (f['dateOfBirth'].invalid && f['dateOfBirth'].touched) {
               <span class="field-error">{{ dobError }}</span>
             } @else {
-              <small class="field-hint">{{ isPassport ? 'As shown in the passport' : 'Filled in from the NRIC (first 6 digits) — check it' }}</small>
+              <small class="field-hint">{{ isPassport || isPan ? 'As in the ID document' : 'Filled in from the NRIC (first 6 digits) — check it' }}</small>
             }
           </div>
 
@@ -148,9 +148,15 @@
 
           <!-- Tax Identification Number -->
           <div class="form-group">
-            <label>Tax Identification No. (TIN)</label>
-            <input type="text" formControlName="taxNumber" placeholder="e.g. IG12345678090" />
-            <small class="field-hint">Required for PCB/income tax reporting</small>
+            @if (isIndia) {
+              <label>PAN (for TDS)</label>
+              <input type="text" formControlName="taxNumber" maxlength="10" placeholder="ABCDE1234F" />
+              <small class="field-hint">Filled in from the PAN above; needed for TDS</small>
+            } @else {
+              <label>Tax Identification No. (TIN)</label>
+              <input type="text" formControlName="taxNumber" placeholder="e.g. IG12345678090" />
+              <small class="field-hint">Required for PCB/income tax reporting</small>
+            }
           </div>
 
           <!-- Join Date -->
@@ -284,9 +290,36 @@
 
         </div>
 
-        <!-- ══ SECTION 5: Statutory (optional per-employee EPF rates) ══ -->
-        <div class="section-label">Statutory (optional)</div>
+        <!-- ══ SECTION 5: Statutory (India: PF / ESI; Malaysia: optional per-employee EPF rates) ══ -->
+        <div class="section-label">Statutory {{ isIndia ? '(PF, ESI)' : '(optional)' }}</div>
 
+        @if (isIndia) {
+          <div class="form-row">
+            <div class="form-group">
+              <label for="emp-uan">PF UAN</label>
+              <input id="emp-uan" type="text" inputmode="numeric" maxlength="12" formControlName="uan" placeholder="12 digits" />
+              <small class="field-hint">Universal Account Number, for the PF return (ECR)</small>
+            </div>
+            <div class="form-group">
+              <label for="emp-esi">ESI number</label>
+              <input id="emp-esi" type="text" inputmode="numeric" maxlength="17" formControlName="esiNumber" placeholder="10 digits (IP number)" />
+              <small class="field-hint">Only for staff covered by ESI (gross up to ₹21,000)</small>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="emp-basicda">Basic + DA per month</label>
+              <input id="emp-basicda" type="number" min="0" step="1" formControlName="pfBasicDa" placeholder="Whole salary" />
+              <small class="field-hint">PF is on Basic + DA (up to ₹15,000). Empty = the whole monthly salary.</small>
+            </div>
+            <div class="form-group">
+              <label class="d-flex align-items-center gap-2 mt-4">
+                <input type="checkbox" formControlName="pfOptOut" /> Not a PF member
+              </label>
+              <small class="field-hint">E.g. joined above the wage ceiling and opted out (Form 11)</small>
+            </div>
+          </div>
+        } @else {
         <div class="form-row">
           <div class="form-group">
             <label for="emp-epf-employee">EPF employee rate (%)</label>
@@ -303,6 +336,7 @@
             <small class="field-hint">Leave empty to use the company rate</small>
           </div>
         </div>
+        }
 
         <!-- ── Form Actions ── -->
         <div class="form-actions">

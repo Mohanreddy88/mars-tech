@@ -39,7 +39,11 @@ public record EmployeeRequest(
     string?  PhoneCountryCode = null,   // e.g. "+60"
     DateTime? DateOfBirth     = null,   // date only
     decimal? EpfEmployeeRateOverride = null,   // % (null = company rate)
-    decimal? EpfEmployerRateOverride = null    // % (null = company rate)
+    decimal? EpfEmployerRateOverride = null,   // % (null = company rate)
+    string?  Uan              = null,   // India: PF UAN (12 digits)
+    string?  EsiNumber        = null,   // India: ESI IP number (10 digits)
+    decimal? PfBasicDa        = null,   // India: monthly Basic + DA (null = whole salary)
+    bool     PfOptOut         = false   // India: not a PF member
 );
 
 // ── Attendance ────────────────────────────────────────────────────────────────

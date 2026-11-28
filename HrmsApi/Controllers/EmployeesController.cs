@@ -40,12 +40,20 @@ public class EmployeesController : ControllerBase
     private string CurrentUser() => User.FindFirst(ClaimTypes.Name)?.Value ?? "system";
     private int?   CurrentUserId() { var v = User.FindFirst(ClaimTypes.NameIdentifier)?.Value; return int.TryParse(v, out var id) ? id : null; }
 
+    /// <summary>Digits only (spaces / dashes removed); null when empty.</summary>
+    private static string? Digits(string? v) { var d = new string((v ?? "").Where(char.IsDigit).ToArray()); return d.Length == 0 ? null : d; }
+
     /// <summary>Optional per-employee EPF rates must be valid percentages.</summary>
     private static string? EpfOverrideError(EmployeeRequest req)
     {
         static bool Bad(decimal? v) => v is < 0 or > 100;
         if (Bad(req.EpfEmployeeRateOverride)) return "EPF employee rate must be between 0 and 100%.";
         if (Bad(req.EpfEmployerRateOverride)) return "EPF employer rate must be between 0 and 100%.";
+        // India payroll fields
+        if (Digits(req.Uan) is { } uan && uan.Length != 12) return "UAN has 12 digits.";
+        if (Digits(req.EsiNumber) is { } esi && esi.Length != 10 && esi.Length != 17) return "ESI number has 10 digits (IP number).";
+        if (req.PfBasicDa is < 0) return "Basic + DA can't be negative.";
+        if (req.PfBasicDa > req.Salary) return "Basic + DA can't be more than the monthly salary.";
         return null;
     }
 
@@ -72,7 +80,7 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
             })
             .ToListAsync();
 
@@ -109,7 +117,7 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
             })
             .ToListAsync();
 
@@ -148,7 +156,7 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
             })
             .FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
@@ -243,7 +251,11 @@ public class EmployeesController : ControllerBase
             AccountNumber  = req.AccountNumber,
             Gender         = req.Gender ?? string.Empty,
             EpfEmployeeRateOverride = req.EpfEmployeeRateOverride,
-            EpfEmployerRateOverride = req.EpfEmployerRateOverride
+            EpfEmployerRateOverride = req.EpfEmployerRateOverride,
+            Uan            = Digits(req.Uan),
+            EsiNumber      = Digits(req.EsiNumber),
+            PfBasicDa      = req.PfBasicDa,
+            PfOptOut       = req.PfOptOut
         };
 
         _db.Employees.Add(emp);
@@ -432,6 +444,10 @@ public class EmployeesController : ControllerBase
         emp.Gender         = req.Gender ?? string.Empty;
         emp.EpfEmployeeRateOverride = req.EpfEmployeeRateOverride;
         emp.EpfEmployerRateOverride = req.EpfEmployerRateOverride;
+        emp.Uan            = Digits(req.Uan);
+        emp.EsiNumber      = Digits(req.EsiNumber);
+        emp.PfBasicDa      = req.PfBasicDa;
+        emp.PfOptOut       = req.PfOptOut;
 
         await _db.SaveChangesAsync();
 

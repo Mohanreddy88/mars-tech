@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -15,6 +16,8 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
   styleUrl: './payroll-report-component.scss'
 })
 export class PayrollReportComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   selectedYear = new Date().getFullYear();
   selectedMonth = new Date().getMonth() + 1;
   reportData: DepartmentPayrollSummary | null = null;

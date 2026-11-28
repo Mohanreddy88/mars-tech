@@ -57,6 +57,16 @@ public class Employee
     /// <summary>Gender: Male / Female / Other</summary>
     public string   Gender        { get; set; } = string.Empty;
 
+    // ── India payroll (CompanySettings.Country "IN"); <see cref="TaxNumber"/> holds the PAN ──
+    /// <summary>PF Universal Account Number (12 digits).</summary>
+    public string?  Uan           { get; set; }
+    /// <summary>ESI insurance number (IP number, 10 digits).</summary>
+    public string?  EsiNumber     { get; set; }
+    /// <summary>Monthly Basic + DA — the PF wages. Null = the whole salary is basic.</summary>
+    public decimal? PfBasicDa     { get; set; }
+    /// <summary>Not a PF member (e.g. joined above the wage ceiling and opted out, Form 11).</summary>
+    public bool     PfOptOut      { get; set; }
+
     // ── Navigation properties ────────────────────────────────
     public Department?              Department  { get; set; }
     public BankMaster?              Bank        { get; set; }
@@ -69,4 +79,6 @@ public static class IdTypes
 {
     public const string Nric     = "NRIC";
     public const string Passport = "Passport";
+    /// <summary>India: Permanent Account Number (ABCDE1234F), also the TDS number.</summary>
+    public const string Pan      = "PAN";
 }

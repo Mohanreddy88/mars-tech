@@ -28,6 +28,7 @@ public class HrmsDbContext : DbContext
     public DbSet<AuditLog>              AuditLogs             => Set<AuditLog>();
     public DbSet<CompanySettings>       CompanySettings       => Set<CompanySettings>();
     public DbSet<StatutoryRateSet>      StatutoryRateSets     => Set<StatutoryRateSet>();
+    public DbSet<IndiaStatutoryRateSet> IndiaStatutoryRateSets => Set<IndiaStatutoryRateSet>();
     public DbSet<LeaveAttachment>       LeaveAttachments      => Set<LeaveAttachment>();
     public DbSet<DeviceToken>           DeviceTokens          => Set<DeviceToken>();
 
@@ -95,6 +96,23 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Id).ValueGeneratedNever();
         });
 
+        // ── IndiaStatutoryRateSet (PF / ESI / PT / TDS rates by effective date) ──
+        modelBuilder.Entity<IndiaStatutoryRateSet>(e =>
+        {
+            e.ToTable("IndiaStatutoryRateSets");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.EffectiveFrom).HasColumnType("date");
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.PtState).IsRequired().HasMaxLength(40);
+            e.Property(x => x.PtSlabsJson).IsRequired();
+            e.Property(x => x.TdsBandsJson).IsRequired();
+            foreach (var p in new[] { "PfEmployeeRate", "PfEmployerRate", "EpsRate", "EsiEmployeeRate", "EsiEmployerRate", "TdsCessRate" })
+                e.Property<decimal>(p).HasPrecision(6, 3);
+            foreach (var p in new[] { "PfWageCeiling", "EsiWageLimit", "TdsStandardDeduction", "TdsRebateLimit", "TdsRebateMax" })
+                e.Property<decimal>(p).HasPrecision(18, 2);
+            e.HasIndex(x => x.EffectiveFrom).IsUnique();
+        });
+
         // ── StatutoryRateSet (EPF / SOCSO / EIS / PCB rates by effective date) ──
         modelBuilder.Entity<StatutoryRateSet>(e =>
         {
@@ -150,6 +168,9 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.EmployeeCode).IsUnique();
             e.Property(x => x.Salary).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployeeRateOverride).HasPrecision(6, 3);
+            e.Property(x => x.Uan).HasMaxLength(12);
+            e.Property(x => x.EsiNumber).HasMaxLength(17);
+            e.Property(x => x.PfBasicDa).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployerRateOverride).HasPrecision(6, 3);
 
             e.HasOne(x => x.Department)
@@ -180,6 +201,12 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.EpfEmployeeRate).HasPrecision(6, 3);
             e.Property(x => x.EpfEmployerRate).HasPrecision(6, 3);
             e.Property(x => x.StatutoryRateSetName).HasMaxLength(100);
+            e.Property(x => x.StatutoryCountry).IsRequired().HasMaxLength(2).HasDefaultValue("MY");
+            e.Property(x => x.PfWages).HasPrecision(18, 2);
+            e.Property(x => x.EpsWages).HasPrecision(18, 2);
+            e.Property(x => x.EpsEmployerAmount).HasPrecision(18, 2);
+            e.Property(x => x.EsiWages).HasPrecision(18, 2);
+            e.Property(x => x.LopDeduction).HasPrecision(18, 2);
             e.Property(x => x.GrossIncome).HasPrecision(18, 2);
             e.Property(x => x.NetSalary).HasPrecision(18, 2);
             e.Property(x => x.AttendanceHours).HasPrecision(10, 2);

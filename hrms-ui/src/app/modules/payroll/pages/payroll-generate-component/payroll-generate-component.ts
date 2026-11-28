@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -28,6 +29,8 @@ interface Employee {
   styleUrls: ['./payroll-generate-component.scss']
 })
 export class PayrollGenerateComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   // Generation mode
   mode: 'single' | 'bulk' = 'single';
   

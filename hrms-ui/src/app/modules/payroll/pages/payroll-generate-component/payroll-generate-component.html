@@ -238,19 +238,19 @@
             <div class="calc-section">
               <h5>Statutory Deductions</h5>
               <div class="calc-row">
-                <span>EPF ({{ calculationPreview.epfEmployeeRate }}%)</span>
+                <span>{{ L.epf }} ({{ calculationPreview.epfEmployeeRate }}%)</span>
                 <span class="amount negative">-{{ calculationPreview.epfAmount | money }}</span>
               </div>
               <div class="calc-row">
-                <span>SOCSO</span>
+                <span>{{ L.socso }}</span>
                 <span class="amount negative">-{{ calculationPreview.socsoAmount | money }}</span>
               </div>
               <div class="calc-row" *ngIf="calculationPreview.eisAmount > 0">
-                <span>EIS</span>
+                <span>{{ L.eis }}</span>
                 <span class="amount negative">-{{ calculationPreview.eisAmount | money }}</span>
               </div>
               <div class="calc-row">
-                <span>Tax (PCB)</span>
+                <span>Tax ({{ L.tax }})</span>
                 <span class="amount negative">-{{ calculationPreview.taxAmount | money }}</span>
               </div>
               <div class="calc-row total">
@@ -258,7 +258,7 @@
                 <span class="amount negative">-{{ calculationPreview.totalDeductions | money }}</span>
               </div>
               <div class="calc-row rates-note">
-                <span>Rates: {{ calculationPreview.statutoryRateSetName }} · Employer pays EPF {{ calculationPreview.epfEmployerAmount | money }} ({{ calculationPreview.epfEmployerRate }}%), SOCSO {{ calculationPreview.socsoEmployerAmount | money }}<ng-container *ngIf="calculationPreview.eisEmployerAmount > 0">, EIS {{ calculationPreview.eisEmployerAmount | money }}</ng-container></span>
+                <span>Rates: {{ calculationPreview.statutoryRateSetName }} · Employer pays {{ L.epf }} {{ calculationPreview.epfEmployerAmount | money }} ({{ calculationPreview.epfEmployerRate }}%), {{ L.socso }} {{ calculationPreview.socsoEmployerAmount | money }}<ng-container *ngIf="calculationPreview.eisEmployerAmount > 0">, {{ L.eis }} {{ calculationPreview.eisEmployerAmount | money }}</ng-container></span>
               </div>
             </div>
           </div>

@@ -42,10 +42,10 @@
           <div class="tile"><span class="label">Average net salary</span><span class="value">{{ s.payroll.averageSalary | money }}</span></div>
         </div>
         <div class="breakdown">
-          <span>EPF {{ s.payroll.totalEpf | money }}</span>
-          <span>SOCSO {{ s.payroll.totalSocso | money }}</span>
-          @if (s.payroll.totalEis) { <span>EIS {{ s.payroll.totalEis | money }}</span> }
-          <span>PCB {{ s.payroll.totalTax | money }}</span>
+          <span>{{ L.epf }} {{ s.payroll.totalEpf | money }}</span>
+          <span>{{ L.socso }} {{ s.payroll.totalSocso | money }}</span>
+          @if (s.payroll.totalEis) { <span>{{ L.eis }} {{ s.payroll.totalEis | money }}</span> }
+          <span>{{ L.tax }} {{ s.payroll.totalTax | money }}</span>
         </div>
       }
     </section>

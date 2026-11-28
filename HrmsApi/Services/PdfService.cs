@@ -40,13 +40,21 @@ public class PdfService : IPdfService
             .Where(lb => lb.EmployeeId == payroll.EmployeeId && lb.Year == payroll.Year)
             .ToListAsync();
 
+        // India: PF / ESI / Prof. Tax / TDS in the shared slots, year-to-date over the financial year (April–March)
+        var india = payroll.StatutoryCountry == Countries.IndiaCode;
+        var (fyStart, _) = IndiaPayroll.FinancialYear(payroll.Month, payroll.Year);
+        var fromKey = india ? fyStart * 12 + 4 : payroll.Year * 12 + 1;
+        var toKey = payroll.Year * 12 + payroll.Month;
         var ytdPayrolls = await _db.Payrolls
             .Where(p => p.EmployeeId == payroll.EmployeeId
-                     && p.Year       == payroll.Year
-                     && p.Month      <= payroll.Month
+                     && p.Year * 12 + p.Month >= fromKey
+                     && p.Year * 12 + p.Month <= toKey
                      && p.Id         != payrollId
                      && (p.Status == "Processed" || p.Status == "Approved"))
             .ToListAsync();
+        var L = india
+            ? (epf: "PF", socso: "ESI", eis: "Prof. Tax", tax: "TDS", erEpf: "Employer PF", erSocso: "Employer ESI", erEis: "")
+            : (epf: "EPF", socso: "SOCSO", eis: "EIS", tax: "PCB", erEpf: "Employer EPF", erSocso: "Employer SOCSO", erEis: "Employer EIS");
 
         decimal ytdBasic  = ytdPayrolls.Sum(p => p.BasicSalary);
         decimal ytdAllow  = ytdPayrolls.Sum(p => p.Allowances);
@@ -148,7 +156,13 @@ public class PdfService : IPdfService
                                 });
                             }
                             LR("NAME:       ", payroll.Employee.Name.ToUpper());
-                            LR(payroll.Employee.IdType == IdTypes.Passport ? "PASSPORT NO:" : "NRIC NO:    ", payroll.Employee.IcPassport ?? "—");
+                            if (india)
+                            {
+                                LR("PAN:        ", string.IsNullOrWhiteSpace(payroll.Employee.TaxNumber) ? "—" : payroll.Employee.TaxNumber);
+                                LR("UAN / ESI:  ", $"{payroll.Employee.Uan ?? "—"} / {payroll.Employee.EsiNumber ?? "—"}");
+                            }
+                            else
+                                LR(payroll.Employee.IdType == IdTypes.Passport ? "PASSPORT NO:" : "NRIC NO:    ", payroll.Employee.IcPassport ?? "—");
                             LR("ACCOUNT No: ", payroll.Employee.AccountNumber ?? "—");
                             LR("DEPARTMENT: ", payroll.Employee.Department?.Name ?? "—");
                         });
@@ -240,27 +254,27 @@ public class PdfService : IPdfService
 
                         // ── Data rows ─────────────────────────────────────
                         IR("BASIC PAY",            payroll.BasicSalary, ytdBasic + payroll.BasicSalary);
-                        DR("EPF",                  payroll.EpfAmount,   ytdEpf   + payroll.EpfAmount);
+                        DR(L.epf,                  payroll.EpfAmount,   ytdEpf   + payroll.EpfAmount);
 
                         IR("Bonus",                bonusTotal > 0 ? bonusTotal : null, bonusTotal > 0 ? bonusTotal : null);
-                        DR("SOCSO",                payroll.SocsoAmount, ytdSocso + payroll.SocsoAmount);
+                        DR(L.socso,                payroll.SocsoAmount, ytdSocso + payroll.SocsoAmount);
 
                         IR("MA / HRA / DA",        payroll.Allowances > 0 ? payroll.Allowances : null,
                                                    payroll.Allowances > 0 ? ytdAllow + payroll.Allowances : null);
-                        DR("PCB",                  payroll.TaxAmount,  ytdTax + payroll.TaxAmount);
+                        DR(L.tax,                  payroll.TaxAmount,  ytdTax + payroll.TaxAmount);
 
                         ER();
                         DR("Other Deductions",     otherDedTotal > 0 ? otherDedTotal : null,
                                                    otherDedTotal > 0 ? ytdDed + otherDedTotal : null);
                         ER();
-                        DR("EIS",                  payroll.EisAmount > 0 ? payroll.EisAmount : null,
+                        DR(L.eis,                  payroll.EisAmount > 0 ? payroll.EisAmount : null,
                                                    payroll.EisAmount > 0 ? ytdEis + payroll.EisAmount : null);
                         ER();
-                        DR("Employer EPF",         empEpf,   null);
+                        DR(L.erEpf,                empEpf,   null);
                         ER();
-                        DR("Employer SOCSO",       empSocso, null);
+                        DR(L.erSocso,              empSocso, null);
                         ER();
-                        DR(empEis > 0 ? "Employer EIS" : "", empEis > 0 ? empEis : null, null);
+                        DR(empEis > 0 ? L.erEis : "", empEis > 0 ? empEis : null, null);
                         ER();
                         DR("Gross Income",         payroll.GrossIncome, ytdGross + payroll.GrossIncome, true);
                         ER();
