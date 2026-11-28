@@ -58,6 +58,8 @@ public class HrmsDbContext : DbContext
     public DbSet<FeePriceList>          FeePriceLists         => Set<FeePriceList>();
     public DbSet<FeePriceSession>       FeePriceSessions      => Set<FeePriceSession>();
     public DbSet<FeePriceCharge>        FeePriceCharges       => Set<FeePriceCharge>();
+    public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
+    public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<TimetableSlot>         TimetableSlots        => Set<TimetableSlot>();
     public DbSet<TimetableLog>          TimetableLogs         => Set<TimetableLog>();
@@ -727,6 +729,25 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Fees Master (India)
+        modelBuilder.Entity<FeeHead>(e =>
+        {
+            e.ToTable("FeeHeads");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Frequency).IsRequired().HasMaxLength(20);
+            e.Property(x => x.DueDate).HasColumnType("date");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+        });
+        modelBuilder.Entity<FeeHeadClass>(e =>
+        {
+            e.ToTable("FeeHeadClasses");
+            e.HasKey(x => new { x.FeeHeadId, x.ClassId });
+            e.HasIndex(x => x.ClassId);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.HasOne(x => x.FeeHead).WithMany(h => h.Classes).HasForeignKey(x => x.FeeHeadId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<FeeItem>(e =>
         {
             e.Property(x => x.Name).IsRequired().HasMaxLength(100);
@@ -769,6 +790,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Description).IsRequired().HasMaxLength(150);
             e.Property(x => x.Amount).HasPrecision(10, 2);
             e.HasIndex(x => x.InvoiceId);
+            e.HasIndex(x => x.FeeHeadId);   // no FK: deleting a fee head keeps invoices as they are
             e.HasOne(x => x.Invoice).WithMany(i => i.Lines).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
 

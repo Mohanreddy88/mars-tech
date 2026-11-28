@@ -562,6 +562,9 @@ namespace HrmsApi.Migrations
                     b.Property<int>("FeeDueDay")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("FeeHeadsAutoRunOn")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<string>("FeePaymentInstructions")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -1063,6 +1066,73 @@ namespace HrmsApi.Migrations
                     b.ToTable("EmployeeLeaveBalances");
                 });
 
+            modelBuilder.Entity("HrmsApi.Models.FeeHead", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AllClasses")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<bool>("AutoGenerate")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FeeHeads", (string)null);
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.FeeHeadClass", b =>
+                {
+                    b.Property<int>("FeeHeadId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ClassId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.HasKey("FeeHeadId", "ClassId");
+
+                    b.HasIndex("ClassId");
+
+                    b.ToTable("FeeHeadClasses", (string)null);
+                });
+
             modelBuilder.Entity("HrmsApi.Models.FeeInvoice", b =>
                 {
                     b.Property<int>("Id")
@@ -1166,6 +1236,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<int?>("FeeHeadId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("FeeItemId")
                         .HasColumnType("integer");
 
@@ -1176,6 +1249,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FeeHeadId");
 
                     b.HasIndex("InvoiceId");
 
@@ -3060,6 +3135,25 @@ namespace HrmsApi.Migrations
                     b.Navigation("LeaveType");
                 });
 
+            modelBuilder.Entity("HrmsApi.Models.FeeHeadClass", b =>
+                {
+                    b.HasOne("HrmsApi.Models.SchoolClass", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmsApi.Models.FeeHead", "FeeHead")
+                        .WithMany("Classes")
+                        .HasForeignKey("FeeHeadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Class");
+
+                    b.Navigation("FeeHead");
+                });
+
             modelBuilder.Entity("HrmsApi.Models.FeeInvoice", b =>
                 {
                     b.HasOne("HrmsApi.Models.Student", "Student")
@@ -3503,6 +3597,11 @@ namespace HrmsApi.Migrations
                     b.Navigation("Attendances");
 
                     b.Navigation("Payrolls");
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.FeeHead", b =>
+                {
+                    b.Navigation("Classes");
                 });
 
             modelBuilder.Entity("HrmsApi.Models.FeeInvoice", b =>

@@ -50,6 +50,9 @@ public class CompanySettings
     /// </summary>
     [MaxLength(2)] public string Country { get; set; } = HrmsApi.Services.Countries.MalaysiaCode;
 
+    /// <summary>The day the automatic Fees Master step last ran (once a day).</summary>
+    public DateTime? FeeHeadsAutoRunOn { get; set; }
+
     /// <summary>"Both" (default), "Company" or "School" — which menus show (HrmsApi.Services.CompanyTypes).</summary>
     [MaxLength(10)] public string CompanyType { get; set; } = HrmsApi.Services.CompanyTypes.Both;
 

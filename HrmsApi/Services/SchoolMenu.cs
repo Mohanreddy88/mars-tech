@@ -9,7 +9,7 @@ public sealed record SchoolMenuItem(string Key, string Label);
 /// give them its own name ("Registrations" in Malaysia, "Admission" in India) and has pages of its
 /// own. Malaysia's lists are exactly the menu as it was before countries existed.
 /// Page keys: classes, timetable, registrations, pickup-people, attendance, announcements,
-/// stories, banners, messages, fees, my-class.
+/// stories, banners, messages, fees, my-class, fees-master (India).
 /// </summary>
 public static class SchoolMenu
 {
@@ -39,7 +39,7 @@ public static class SchoolMenu
 
     // India: the shared pages under Indian school names. India-only pages (Fees Master,
     // Fee Collection, Family Group, Transport, ID Cards) are added here as they are built.
-    // "Fees" is the current fee page until Fees Master / Fee Collection replace it.
+    // "Fee Invoices" is the shared fee page: the invoices Fees Master generates, payments, receipts.
     private static readonly SchoolMenuItem[] IndiaAdmin =
     {
         new("classes",       "Classes & Sections"),
@@ -50,7 +50,8 @@ public static class SchoolMenu
         new("stories",       "Stories"),
         new("banners",       "Banners"),
         new("messages",      "Messages"),
-        new("fees",          "Fees"),
+        new("fees-master",   "Fees Master"),
+        new("fees",          "Fee Invoices"),
     };
 
     private static readonly SchoolMenuItem[] IndiaTeacher =

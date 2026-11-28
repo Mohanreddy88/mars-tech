@@ -209,5 +209,7 @@ public sealed class SchoolDayService : BackgroundService
         var db = sp.GetRequiredService<HrmsDbContext>();
         await SchoolDayAutomation.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(),
             DateTime.UtcNow, _logger);
+        // Fees Master (India): this month's automatic fees, once a day
+        await FeeHeadGenerator.RunAutomaticAsync(db, DateTime.UtcNow, _logger);
     }
 }
