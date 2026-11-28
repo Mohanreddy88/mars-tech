@@ -1,9 +1,10 @@
-import { Component, Input, OnChanges, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdmissionDetails } from '../../../../core/services/school.service';
 import { AdmissionOptions, AdmissionService, StudentDocument, saveBlob } from '../../../../core/services/admission.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 
 /**
  * The India admission form's extra sections inside the child form (School → Admission): personal
@@ -14,7 +15,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 @Component({
   selector: 'app-admission-fields',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, DatePipe, TcDialogComponent],
   templateUrl: './admission-fields.component.html',
   styleUrls: ['../../school-shared.scss', './admission-fields.component.scss']
 })
@@ -23,6 +24,27 @@ export class AdmissionFieldsComponent implements OnChanges {
   @Input({ required: true }) options!: AdmissionOptions;
   /** The saved child (documents and "Show Aadhaar"); null while adding. */
   @Input() studentId: number | null = null;
+  @Input() studentName = '';
+  /** A Transfer Certificate was issued (the child is now marked as left): the child form should close. */
+  @Output() tcIssued = new EventEmitter<void>();
+
+  showTc = false;
+  purpose = '';
+  printing = false;
+
+  tcClosed(issued: boolean): void {
+    this.showTc = false;
+    if (issued) this.tcIssued.emit();
+  }
+
+  bonafide(): void {
+    if (!this.studentId) return;
+    this.printing = true;
+    this.admission.bonafide(this.studentId, this.purpose.trim() || null).subscribe({
+      next: b => { this.printing = false; saveBlob(b, `Bonafide-${this.studentName || this.studentId}.pdf`); this.cdr.markForCheck(); },
+      error: () => { this.printing = false; this.toast.error('Certificate', 'Could not make the certificate.'); this.cdr.markForCheck(); }
+    });
+  }
 
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);

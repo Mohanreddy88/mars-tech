@@ -41,6 +41,7 @@ public class HrmsDbContext : DbContext
     public DbSet<StudentEnrolment>      StudentEnrolments     => Set<StudentEnrolment>();
     public DbSet<StudentAdmission>      StudentAdmissions     => Set<StudentAdmission>();
     public DbSet<StudentDocument>       StudentDocuments      => Set<StudentDocument>();
+    public DbSet<TransferCertificate>   TransferCertificates  => Set<TransferCertificate>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -766,6 +767,26 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.UploadedBy).IsRequired().HasMaxLength(150);
             e.HasIndex(x => x.StudentId);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TransferCertificate>(e =>
+        {
+            e.ToTable("TransferCertificates");
+            e.Property(x => x.TcNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.IssueDate).HasColumnType("date");
+            e.Property(x => x.LeavingDate).HasColumnType("date");
+            e.Property(x => x.ClassAtLeaving).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Promotion).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Concession).HasMaxLength(100);
+            e.Property(x => x.Conduct).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Reason).IsRequired().HasMaxLength(200);
+            e.Property(x => x.Remarks).HasMaxLength(300);
+            e.Property(x => x.CancelReason).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.TcNo).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            // A child with a TC can't be deleted (SchoolController.DeleteStudent): the register keeps it
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

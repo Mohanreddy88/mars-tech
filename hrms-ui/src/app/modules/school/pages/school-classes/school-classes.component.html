@@ -73,6 +73,7 @@
               </td>
               <td class="actions-cell">
                 @if (isIndia) {
+                  <button class="btn btn-sm btn-outline-primary me-1" (click)="idCards(c)" [disabled]="!c.studentCount" title="Print ID cards"><i class="bi bi-person-badge"></i></button>
                   <button class="btn btn-sm btn-outline-primary me-1" (click)="roll = { cls: c, order: 'name', busy: false }" title="Give roll numbers">
                     <i class="bi bi-list-ol"></i>
                   </button>

@@ -142,6 +142,75 @@ public static class IndiaSchool
             ?? (candidates.Count == 1 ? candidates[0] : null);
     }
 
+    // ── Words (certificates) ────────────────────────────────────────
+
+    private static readonly string[] Ones =
+    {
+        "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+        "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"
+    };
+    private static readonly string[] Tens = { "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety" };
+    private static readonly string[] OrdinalOnes =
+    {
+        "", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh",
+        "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth", "Eighteenth", "Nineteenth"
+    };
+
+    /// <summary>0–9999 in words: 2019 → "Two Thousand Nineteen".</summary>
+    public static string NumberInWords(int n)
+    {
+        if (n < 20) return Ones[n];
+        if (n < 100) return Tens[n / 10] + (n % 10 > 0 ? " " + Ones[n % 10] : "");
+        if (n < 1000) return Ones[n / 100] + " Hundred" + (n % 100 > 0 ? " " + NumberInWords(n % 100) : "");
+        return NumberInWords(n / 1000) + " Thousand" + (n % 1000 > 0 ? " " + NumberInWords(n % 1000) : "");
+    }
+
+    /// <summary>1–31 as an ordinal: 21 → "Twenty First".</summary>
+    public static string OrdinalInWords(int n) =>
+        n < 20 ? OrdinalOnes[n]
+        : n % 10 == 0 ? Tens[n / 10][..^1] + "ieth"
+        : Tens[n / 10] + " " + OrdinalOnes[n % 10];
+
+    /// <summary>15 Jun 2019 → "Fifteenth June Two Thousand Nineteen" (as written on a TC).</summary>
+    public static string DateInWords(DateTime d) =>
+        $"{OrdinalInWords(d.Day)} {d.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture)} {NumberInWords(d.Year)}";
+
+    /// <summary>"6th" → "Sixth", "LKG" → "Lower Kindergarten (LKG)"; anything else as it is.</summary>
+    public static string StandardInWords(string? standard)
+    {
+        if (string.IsNullOrWhiteSpace(standard)) return "";
+        var s = standard.Trim();
+        var digits = new string(s.TakeWhile(char.IsDigit).ToArray());
+        if (digits.Length > 0 && int.TryParse(digits, out var n) && n is >= 1 and <= 12) return OrdinalOnes[n];
+        return s.ToUpperInvariant() switch
+        {
+            "LKG" => "Lower Kindergarten (LKG)",
+            "UKG" => "Upper Kindergarten (UKG)",
+            _ => s
+        };
+    }
+
+    /// <summary>The standard part of a class name: "6th-B" → "6th"; a class with its own standard uses that.</summary>
+    public static string StandardOf(SchoolClass? c) =>
+        c == null ? "" : c.Standard ?? (c.Name.LastIndexOf('-') is > 0 and var i ? c.Name[..i] : c.Name);
+
+    // ── UDISE+ ──────────────────────────────────────────────────────
+
+    /// <summary>UDISE+ social category: OC → General, BC-A … BC-E → OBC, SC, ST.</summary>
+    public static string? UdiseCategory(string? category) => category switch
+    {
+        null or "" => null,
+        "OC" => "General",
+        "SC" => "SC",
+        "ST" => "ST",
+        _ when category.StartsWith("BC") => "OBC",
+        _ => category
+    };
+
+    /// <summary>UDISE+ minority group from the religion (Hindu / other → none).</summary>
+    public static string? UdiseMinority(string? religion) =>
+        religion is "Muslim" or "Christian" or "Sikh" or "Buddhist" or "Parsi" or "Jain" ? religion : null;
+
     // ── Enrolments ──────────────────────────────────────────────────
 
     /// <summary>

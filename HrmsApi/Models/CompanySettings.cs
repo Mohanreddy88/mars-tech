@@ -107,6 +107,8 @@ public class CompanySettings
     [MaxLength(20)] public string? AdmissionNoPrefix { get; set; }
     /// <summary>The next number to give (numbers already used are skipped).</summary>
     public int AdmissionNoNext { get; set; } = 1;
+    /// <summary>The school's 11-digit UDISE+ code, printed on certificates and the UDISE+ export (India).</summary>
+    [MaxLength(11)] public string? SchoolUdiseCode { get; set; }
 
     /// <summary>True once an admin has entered at least the legal name.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(LegalName);

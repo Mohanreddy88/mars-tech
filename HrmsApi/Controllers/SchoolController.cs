@@ -533,6 +533,8 @@ public class SchoolController : ControllerBase
             return BadRequest(new { message = $"{s.FullName} has message history. Mark the child inactive instead, so the messages are kept." });
         if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
+        if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
+            return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
 
         var hasDocuments = await _db.StudentDocuments.AnyAsync(d => d.StudentId == id);
         _db.Students.Remove(s);

@@ -74,15 +74,22 @@ export class SchoolRegistrationsComponent implements OnInit {
   settingsError = '';
   savingSettings = false;
 
-  downloadRegister(): void {
+  menuOpen = false;
+
+  /** Downloads menu: Admission Register, ID cards of every child, UDISE+ export (masked or full Aadhaar). */
+  download(kind: 'register' | 'idcards' | 'udise' | 'udise-full'): void {
+    this.menuOpen = false;
+    if (kind === 'udise-full' && !confirm('This file will contain the children\'s full Aadhaar numbers. The download is recorded in the audit log. '
+        + 'Keep the file safe and delete it after uploading to UDISE+. Continue?')) return;
+    const today = new Date().toISOString().substring(0, 10);
+    const [req, name] =
+      kind === 'register' ? [this.admission.register(), `Admission-Register-${today}.xlsx`] :
+      kind === 'idcards' ? [this.admission.idCards(null), 'ID-Cards-All.pdf'] :
+      [this.admission.udise(kind === 'udise-full'), `UDISE-Students-${today}.xlsx`] as const;
     this.downloading = true;
-    this.admission.register().subscribe({
-      next: blob => {
-        this.downloading = false;
-        saveBlob(blob, `Admission-Register-${new Date().toISOString().substring(0, 10)}.xlsx`);
-        this.cdr.markForCheck();
-      },
-      error: () => { this.downloading = false; this.toast.error('Admission Register', 'Could not download the register.'); this.cdr.markForCheck(); }
+    req.subscribe({
+      next: blob => { this.downloading = false; saveBlob(blob, name); this.cdr.markForCheck(); },
+      error: () => { this.downloading = false; this.toast.error('Download', 'Could not make the file.'); this.cdr.markForCheck(); }
     });
   }
 
@@ -98,7 +105,7 @@ export class SchoolRegistrationsComponent implements OnInit {
     const s = this.settings;
     if (!s) return;
     this.savingSettings = true;
-    this.admission.saveSettings({ auto: s.auto, prefix: s.prefix?.trim() || null, next: Number(s.next) || 1 }).subscribe({
+    this.admission.saveSettings({ auto: s.auto, prefix: s.prefix?.trim() || null, next: Number(s.next) || 1, udiseCode: s.udiseCode?.trim() ?? '' }).subscribe({
       next: () => {
         this.savingSettings = false;
         this.settings = null;

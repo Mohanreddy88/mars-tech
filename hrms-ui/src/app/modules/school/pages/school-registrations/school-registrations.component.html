@@ -10,10 +10,21 @@
     </div>
     <div class="header-actions">
       @if (isIndia) {
-        <button class="btn btn-outline-primary" (click)="downloadRegister()" [disabled]="downloading">
-          @if (downloading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-spreadsheet"></i> }
-          Admission Register
-        </button>
+        <div class="downloads">
+          <button class="btn btn-outline-primary" (click)="menuOpen = !menuOpen" [disabled]="downloading" aria-haspopup="menu" [attr.aria-expanded]="menuOpen">
+            @if (downloading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-download"></i> }
+            Downloads <i class="bi bi-chevron-down small"></i>
+          </button>
+          @if (menuOpen) {
+            <div class="downloads-backdrop" (click)="menuOpen = false"></div>
+            <div class="downloads-menu" role="menu">
+              <button role="menuitem" (click)="download('register')"><i class="bi bi-file-earmark-spreadsheet"></i> Admission Register (Excel)</button>
+              <button role="menuitem" (click)="download('idcards')"><i class="bi bi-person-badge"></i> ID cards — all children (PDF)</button>
+              <button role="menuitem" (click)="download('udise')"><i class="bi bi-cloud-arrow-up"></i> UDISE+ export (Aadhaar masked)</button>
+              <button role="menuitem" (click)="download('udise-full')"><i class="bi bi-shield-exclamation"></i> UDISE+ export with full Aadhaar</button>
+            </div>
+          }
+        </div>
         <button class="btn btn-outline-primary" (click)="importing = true"><i class="bi bi-file-earmark-arrow-up"></i> Import from Excel</button>
         <button class="btn btn-outline-secondary" (click)="openSettings()" title="Admission numbers"><i class="bi bi-gear"></i> Settings</button>
       }
@@ -47,7 +58,7 @@
   <div class="modal-overlay" (click)="settings = null">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
-        <h5>Admission numbers</h5>
+        <h5>Admission settings</h5>
         <button class="btn-close-modal" (click)="settings = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form">
@@ -66,6 +77,11 @@
             <label for="adm-next">Next number</label>
             <input id="adm-next" type="number" [(ngModel)]="s.next" min="1" [disabled]="!s.auto" />
           </div>
+        </div>
+        <div class="form-group mt-3">
+          <label for="adm-udise">School UDISE code</label>
+          <input id="adm-udise" type="text" inputmode="numeric" [(ngModel)]="s.udiseCode" maxlength="11" placeholder="11 digits" />
+          <div class="hint">Printed on Transfer Certificates and bonafide certificates, and on the UDISE+ export.</div>
         </div>
         <div class="hint">
           @if (s.auto) { The next child gets <strong>{{ (s.prefix ?? '') + s.next }}</strong> when the admission number is left empty. Numbers already used are skipped. }

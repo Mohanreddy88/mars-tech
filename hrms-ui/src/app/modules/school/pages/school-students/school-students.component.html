@@ -216,7 +216,8 @@
           @if (isIndia && isAdmin) {
             <div class="span-2">
               @if (admission && admissionOptions) {
-                <app-admission-fields [details]="admission" [options]="admissionOptions" [studentId]="editing?.id ?? null" />
+                <app-admission-fields [details]="admission" [options]="admissionOptions" [studentId]="editing?.id ?? null"
+                                      [studentName]="editing?.fullName ?? ''" (tcIssued)="tcIssued()" />
               } @else {
                 <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the admission details…</div>
               }

@@ -7,7 +7,7 @@ import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { country } from '../../../../core/country';
-import { AdmissionService, RollOrder } from '../../../../core/services/admission.service';
+import { AdmissionService, RollOrder, saveBlob } from '../../../../core/services/admission.service';
 
 /** School → Classes (admin): PG, N1, N2, K1, K2 … and each class's teacher. */
 @Component({
@@ -119,6 +119,14 @@ export class SchoolClassesComponent implements OnInit {
   onNameTyped(): void {
     const auto = this.form.standard ? (this.form.section ? `${this.form.standard}-${this.form.section}` : this.form.standard) : '';
     this.nameFollows = this.form.name === auto;
+  }
+
+  /** India: the class's ID cards (10 per A4 page). */
+  idCards(c: SchoolClass): void {
+    this.admission.idCards(c.id).subscribe({
+      next: b => saveBlob(b, `ID-Cards-${c.name}.pdf`),
+      error: err => this.toast.error('ID cards', err?.error?.message ?? 'Could not make the ID cards.')
+    });
   }
 
   // ── Roll numbers (India, current academic year) ──

@@ -6,7 +6,7 @@ import { AdmissionDetails } from './school.service';
 
 // ── Admission (India schools): form choices, documents, academic years, roll numbers, promotion ──
 
-export interface AdmissionSettings { auto: boolean; prefix: string | null; next: number; }
+export interface AdmissionSettings { auto: boolean; prefix: string | null; next: number; /** The school's 11-digit UDISE+ code (certificates, UDISE+ export). */ udiseCode?: string | null; }
 
 export interface AdmissionOptions {
   categories: string[];
@@ -68,6 +68,21 @@ export interface PromotionView {
 }
 
 export type RollOrder = 'name' | 'admissionNo' | 'girlsFirst' | 'boysFirst';
+
+/** A child's Transfer Certificates and what a new one starts with. */
+export interface TcInfo {
+  suggestedTcNo: string;
+  classAtLeaving: string;
+  /** Fees still unpaid on the child's invoices. */
+  feesDue: number;
+  isActive: boolean;
+  certificates: { id: number; tcNo: string; issueDate: string; leavingDate: string; reason: string; isCancelled: boolean; cancelReason: string | null }[];
+}
+
+export interface TcSave {
+  tcNo: string; issueDate: string; leavingDate: string; classAtLeaving: string; promotion: string;
+  feesPaid: boolean; concession: string | null; conduct: string; reason: string; remarks: string | null; markLeft: boolean;
+}
 
 export interface ImportParentPreview { fullName: string; phone: string | null; linked: boolean; }
 
@@ -137,6 +152,27 @@ export class AdmissionService {
   deleteDocument(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/documents/${id}`); }
 
   register(): Observable<Blob> { return this.http.get(`${this.api}/register`, { responseType: 'blob' }); }
+
+  // Certificates, ID cards, UDISE+
+  tcInfo(studentId: number): Observable<TcInfo> { return this.http.get<TcInfo>(`${this.api}/students/${studentId}/tc`); }
+  issueTc(studentId: number, tc: TcSave): Observable<{ id: number; tcNo: string }> {
+    return this.http.post<{ id: number; tcNo: string }>(`${this.api}/students/${studentId}/tc`, tc);
+  }
+  tcPdf(tcId: number, duplicate: boolean): Observable<Blob> {
+    return this.http.get(`${this.api}/tc/${tcId}/pdf`, { params: { duplicate }, responseType: 'blob' });
+  }
+  cancelTc(tcId: number, reason: string): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>(`${this.api}/tc/${tcId}/cancel`, { reason });
+  }
+  bonafide(studentId: number, purpose: string | null): Observable<Blob> {
+    return this.http.get(`${this.api}/students/${studentId}/bonafide`, { params: purpose ? { purpose } : {}, responseType: 'blob' });
+  }
+  idCards(classId: number | null): Observable<Blob> {
+    return this.http.get(`${this.api}/id-cards`, { params: classId ? { classId } : {}, responseType: 'blob' });
+  }
+  udise(fullAadhaar: boolean): Observable<Blob> {
+    return this.http.get(`${this.api}/udise`, { params: { fullAadhaar }, responseType: 'blob' });
+  }
 
   // Import from Excel
   importTemplate(): Observable<Blob> { return this.http.get(`${this.api}/import/template`, { responseType: 'blob' }); }

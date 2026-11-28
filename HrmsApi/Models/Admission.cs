@@ -112,3 +112,34 @@ public class StudentDocument
 
     public Student Student { get; set; } = null!;
 }
+
+/// <summary>
+/// A Transfer Certificate issued to a child (India; Telangana format). Kept so it can be printed
+/// again ("duplicate") and its number is never used twice. The child's own details (name, date of
+/// birth, parents, category …) are printed from the child's record.
+/// </summary>
+public class TransferCertificate
+{
+    public int       Id             { get; set; }
+    public string    TcNo           { get; set; } = string.Empty;
+    public int       StudentId      { get; set; }
+    public DateTime  IssueDate      { get; set; }
+    /// <summary>Last day the child attended.</summary>
+    public DateTime  LeavingDate    { get; set; }
+    /// <summary>Class studying in when leaving, e.g. "6th" (printed with its words: "Sixth").</summary>
+    public string    ClassAtLeaving { get; set; } = string.Empty;
+    /// <summary>"Yes", "No" or e.g. "Appeared for the annual examination".</summary>
+    public string    Promotion      { get; set; } = string.Empty;
+    public bool      FeesPaid       { get; set; } = true;
+    /// <summary>Scholarship or fee concession received, if any.</summary>
+    public string?   Concession     { get; set; }
+    public string    Conduct        { get; set; } = "Good";
+    public string    Reason         { get; set; } = string.Empty;
+    public string?   Remarks        { get; set; }
+    public bool      IsCancelled    { get; set; }
+    public string?   CancelReason   { get; set; }
+    public string    CreatedBy      { get; set; } = string.Empty;
+    public DateTime  CreatedAt      { get; set; } = DateTime.UtcNow;
+
+    public Student Student { get; set; } = null!;
+}

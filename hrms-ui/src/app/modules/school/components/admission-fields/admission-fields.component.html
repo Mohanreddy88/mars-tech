@@ -153,6 +153,21 @@
     </div>
   }
 
+  @if (studentId) {
+    <div class="section-title">Certificates</div>
+    <div class="span-2 cert-row">
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="showTc = true">
+        <i class="bi bi-file-earmark-text"></i> Transfer Certificate…
+      </button>
+      <span class="cert-sep"></span>
+      <input type="text" [(ngModel)]="purpose" maxlength="150" placeholder="Purpose (e.g. passport, scholarship)" aria-label="Purpose of the bonafide certificate" />
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="bonafide()" [disabled]="printing">
+        @if (printing) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-award"></i> }
+        Bonafide &amp; Study certificate
+      </button>
+    </div>
+  }
+
   <div class="section-title">Documents</div>
   @if (!studentId) {
     <div class="hint span-2" style="margin-top:-4px">Save the child first, then open it again to upload the birth certificate, Aadhaar card, TC and other documents.</div>
@@ -185,3 +200,7 @@
     </div>
   }
 </div>
+
+@if (showTc && studentId) {
+  <app-tc-dialog [studentId]="studentId" [studentName]="studentName" (closed)="tcClosed($event)" />
+}
