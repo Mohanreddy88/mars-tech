@@ -1,3 +1,4 @@
+import { schoolToday } from '../../../../core/services/school-day.service';
 import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -44,7 +45,7 @@ export class TcDialogComponent implements OnInit {
     this.admission.tcInfo(this.studentId).subscribe({
       next: i => {
         this.info = i;
-        const today = new Date().toISOString().substring(0, 10);
+        const today = schoolToday();
         this.form = this.hasValidTc ? null : {
           tcNo: i.suggestedTcNo, issueDate: today, leavingDate: today, classAtLeaving: i.classAtLeaving,
           promotion: 'Yes', feesPaid: i.feesDue <= 0, concession: null, conduct: 'Good', reason: '', remarks: null, markLeft: true

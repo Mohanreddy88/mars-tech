@@ -573,7 +573,7 @@ public class ExamsController : ControllerBase
         var ids = chosen.Select(r => r.StudentId).ToList();
 
         var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
-        var until = exams.Max(e => e.EndDate) ?? DateTime.Today;
+        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
         var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
         var fathers = await FathersAsync(ids);
         // Per exam results for the annual card's columns

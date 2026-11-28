@@ -14,7 +14,7 @@ namespace HrmsApi.Services;
 ///                                   absence note as the reason, if there is one) and parents are told;
 ///   at "automatic check-out" (7pm) — children the teacher didn't check out are checked out at their
 ///                                   session's end time, marked "automatic"; the office is told.
-/// Each step runs once a day; reminders and absences only on school days (Mon–Fri, not a public holiday).
+/// Each step runs once a day; reminders and absences only on school days (Mon–Fri — Mon–Sat in India — not a public holiday).
 /// </summary>
 public static class SchoolDayAutomation
 {
@@ -25,6 +25,7 @@ public static class SchoolDayAutomation
     {
         var s = await db.CompanySettings.FirstOrDefaultAsync();
         if (s == null || !s.SchoolFeaturesEnabled || !s.SchoolAutoAttendance) return;
+        SchoolClock.UseCountry(s.Country);   // background work: the company's own clock (no request sets it)
         var times = await SchoolTimes.LoadAsync(db, s);   // session hours from the price list in force
         var local = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc) + SchoolClock.Offset;
         var today = local.Date;
@@ -38,7 +39,7 @@ public static class SchoolDayAutomation
             await AutoCheckOutAsync(db, push, live, times, today, logger);
         }
 
-        var schoolDay = today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
+        var schoolDay = SchoolClock.IsSchoolWeekday(today)
                         && !await db.PublicHolidays.AnyAsync(h => h.Date.Date == today);
         if (!schoolDay) return;
 

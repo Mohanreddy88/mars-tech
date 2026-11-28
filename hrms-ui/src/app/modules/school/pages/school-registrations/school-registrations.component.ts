@@ -1,3 +1,4 @@
+import { schoolToday } from '../../../../core/services/school-day.service';
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -81,7 +82,7 @@ export class SchoolRegistrationsComponent implements OnInit {
     this.menuOpen = false;
     if (kind === 'udise-full' && !confirm('This file will contain the children\'s full Aadhaar numbers. The download is recorded in the audit log. '
         + 'Keep the file safe and delete it after uploading to UDISE+. Continue?')) return;
-    const today = new Date().toISOString().substring(0, 10);
+    const today = schoolToday();
     const [req, name] =
       kind === 'register' ? [this.admission.register(), `Admission-Register-${today}.xlsx`] :
       kind === 'idcards' ? [this.admission.idCards(null), 'ID-Cards-All.pdf'] :

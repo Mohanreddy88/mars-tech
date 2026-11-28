@@ -378,6 +378,7 @@ app.UseCors("AllowAngular");
 
 // Pick the company (and its database) from the host name — before login checks.
 app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseMiddleware<HrmsApi.Services.SchoolClockMiddleware>();   // the company's country clock (Malaysia / India)
 app.UseRateLimiter();
 
 app.UseAuthentication();

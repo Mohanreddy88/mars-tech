@@ -208,7 +208,7 @@ public static class AdmissionImport
             };
             if (!string.IsNullOrEmpty(gender) && row.Gender == null) row.Errors.Add("Gender: write Boy or Girl.");
             row.DateOfBirth = GetDate("Date of Birth", row);
-            if (row.DateOfBirth > DateTime.Today) row.Errors.Add("Date of Birth is in the future.");
+            if (row.DateOfBirth > SchoolClock.Today) row.Errors.Add("Date of Birth is in the future.");
             row.JoinedOn = GetDate("Date of Admission", row);
 
             // Admission number

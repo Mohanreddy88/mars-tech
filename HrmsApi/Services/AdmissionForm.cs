@@ -108,7 +108,7 @@ public static class AdmissionForm
             return Err("APAAR ID has 12 digits.", "apaarId");
         if (Clean(a.PinCode) is { } pin && !IndiaSchool.IsValidPin(pin))
             return Err("PIN code has 6 digits, e.g. 500001.", "pinCode");
-        if (a.PreviousTcDate != null && a.PreviousTcDate > DateTime.Today.AddDays(1))
+        if (a.PreviousTcDate != null && a.PreviousTcDate > SchoolClock.Today)
             return Err("The TC date can't be in the future.", "previousTcDate");
         if (Clean(a.State) is null or IndiaSchool.Telangana && Clean(a.District) is { } d && !IndiaSchool.TelanganaDistricts.Contains(d))
             return Err("Choose the district from the list of Telangana districts.", "district");

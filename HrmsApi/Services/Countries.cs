@@ -16,7 +16,8 @@ public sealed record CountryProfile(
     TimeSpan UtcOffset,    // neither country has daylight saving
     string TimeZone,       // IANA name, for clients
     string PhoneCode,      // without "+"
-    int AcademicYearStartMonth); // school year: Malaysia January, India April (session April–March)
+    int AcademicYearStartMonth,  // school year: Malaysia January, India April (session April–March)
+    bool SaturdaySchool);        // schools teach on Saturdays (India) — Malaysia: Monday to Friday
 
 public static class Countries
 {
@@ -25,11 +26,11 @@ public static class Countries
 
     public static readonly CountryProfile Malaysia = new(
         MalaysiaCode, "Malaysia", "MYR", "RM", true, "en-US",
-        TimeSpan.FromHours(8), "Asia/Kuala_Lumpur", "60", 1);
+        TimeSpan.FromHours(8), "Asia/Kuala_Lumpur", "60", 1, false);
 
     public static readonly CountryProfile India = new(
         IndiaCode, "India", "INR", "₹", false, "en-IN",
-        new TimeSpan(5, 30, 0), "Asia/Kolkata", "91", 4);
+        new TimeSpan(5, 30, 0), "Asia/Kolkata", "91", 4, true);
 
     public static readonly IReadOnlyList<CountryProfile> All = new[] { Malaysia, India };
 

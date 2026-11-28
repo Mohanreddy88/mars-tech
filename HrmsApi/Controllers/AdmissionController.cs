@@ -199,7 +199,7 @@ public class AdmissionController : ControllerBase
             }).ToListAsync();
 
         // Suggest the year after the newest one (or this year when there is none)
-        var nextStart = years.Count > 0 ? years[0].StartDate.Year + 1 : IndiaSchool.StartYearOf(DateTime.Today, country.AcademicYearStartMonth);
+        var nextStart = years.Count > 0 ? years[0].StartDate.Year + 1 : IndiaSchool.StartYearOf(SchoolClock.Today, country.AcademicYearStartMonth);
         var (start, end) = IndiaSchool.YearDates(nextStart, country.AcademicYearStartMonth);
         var activeChildren = await _db.Students.CountAsync(s => s.IsActive);
         return Ok(new
@@ -419,7 +419,7 @@ public class AdmissionController : ControllerBase
         var enrolments = await _db.StudentEnrolments
             .Where(e => ids.Contains(e.StudentId) && (e.AcademicYearId == current!.Id || e.AcademicYearId == next!.Id)).ToListAsync();
         var admissions = await _db.StudentAdmissions.Where(a => ids.Contains(a.StudentId)).ToListAsync();
-        var today = DateTime.Today;
+        var today = SchoolClock.Today;
 
         int promoted = 0, detained = 0, left = 0;
         foreach (var r in rowsIn.DistinctBy(r => r.StudentId))
@@ -498,7 +498,7 @@ public class AdmissionController : ControllerBase
             return BadRequest(new { message = $"{s.FullName} already has a TC. Print a duplicate of it, or cancel it first." });
         if (req.IssueDate == null || req.LeavingDate == null) return BadRequest(new { message = "Enter the leaving date and the issue date.", field = "leavingDate" });
         if (req.LeavingDate.Value.Date > req.IssueDate.Value.Date) return BadRequest(new { message = "The leaving date can't be after the issue date.", field = "leavingDate" });
-        if (req.IssueDate.Value.Date > DateTime.Today.AddDays(1)) return BadRequest(new { message = "The issue date can't be in the future.", field = "issueDate" });
+        if (req.IssueDate.Value.Date > SchoolClock.Today) return BadRequest(new { message = "The issue date can't be in the future.", field = "issueDate" });
         if (s.JoinedOn != null && req.LeavingDate.Value.Date < s.JoinedOn) return BadRequest(new { message = "The leaving date is before the date of admission.", field = "leavingDate" });
         if (T(req.ClassAtLeaving) == null) return BadRequest(new { message = "Enter the class the child was studying in.", field = "classAtLeaving" });
         if (T(req.Promotion) == null) return BadRequest(new { message = "Say whether the child qualified for promotion.", field = "promotion" });
@@ -567,9 +567,9 @@ public class AdmissionController : ControllerBase
             .Select(e => new StudyYear(e.AcademicYear.Name, e.Class != null ? e.Class.Name : "—")).ToListAsync();
         var current = await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => y.Name).FirstOrDefaultAsync();
         var country = Countries.For((await _settings.GetAsync()).Country);
-        var yearName = current ?? IndiaSchool.YearName(IndiaSchool.StartYearOf(DateTime.Today, country.AcademicYearStartMonth));
+        var yearName = current ?? IndiaSchool.YearName(IndiaSchool.StartYearOf(SchoolClock.Today, country.AcademicYearStartMonth));
         var p = string.IsNullOrWhiteSpace(purpose) ? null : purpose.Trim()[..Math.Min(150, purpose.Trim().Length)];
-        var pdf = CertificatesPdf.Bonafide(await _settings.GetAsync(), child, years, yearName, p, DateTime.Today);
+        var pdf = CertificatesPdf.Bonafide(await _settings.GetAsync(), child, years, yearName, p, SchoolClock.Today);
         await Audit("Printed", "Student", id.ToString(), $"Printed a bonafide certificate for {child.Student.FullName}{(p != null ? $" ({p})" : "")}");
         return File(pdf, "application/pdf", $"Bonafide-{Safe(child.Student.FullName)}.pdf");
     }
@@ -589,7 +589,7 @@ public class AdmissionController : ControllerBase
 
         var company = await _settings.GetAsync();
         var current = await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => y.Name).FirstOrDefaultAsync()
-            ?? IndiaSchool.YearName(IndiaSchool.StartYearOf(DateTime.Today, Countries.For(company.Country).AcademicYearStartMonth));
+            ?? IndiaSchool.YearName(IndiaSchool.StartYearOf(SchoolClock.Today, Countries.For(company.Country).AcademicYearStartMonth));
         var pdf = CertificatesPdf.IdCards(company, ordered, current);
         var label = classId == null ? "All" : Safe(ordered[0].Class?.Name ?? "Class");
         return File(pdf, "application/pdf", $"ID-Cards-{label}.pdf");
@@ -664,7 +664,7 @@ public class AdmissionController : ControllerBase
         wb.SaveAs(stream);
         await Audit("Exported", "Student", "0", $"Downloaded the UDISE+ export ({children.Count} children{(fullAadhaar ? ", with full Aadhaar numbers" : "")})");
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            $"UDISE-Students-{DateTime.Today:yyyy-MM-dd}.xlsx");
+            $"UDISE-Students-{SchoolClock.Today:yyyy-MM-dd}.xlsx");
     }
 
     // ── Shared loading for certificates, cards and exports ──────────
@@ -809,7 +809,7 @@ public class AdmissionController : ControllerBase
         var ws = wb.AddWorksheet("Admission Register");
         ws.Cell(1, 1).Value = $"{company.NameForDocuments} — Admission Register";
         ws.Cell(1, 1).Style.Font.Bold = true; ws.Cell(1, 1).Style.Font.FontSize = 14;
-        ws.Cell(2, 1).Value = $"Printed on {DateTime.Today:dd-MM-yyyy}";
+        ws.Cell(2, 1).Value = $"Printed on {SchoolClock.Today:dd-MM-yyyy}";
         for (var c = 0; c < headers.Length; c++)
         {
             var cell = ws.Cell(4, c + 1);
@@ -860,7 +860,7 @@ public class AdmissionController : ControllerBase
         wb.SaveAs(stream);
         await Audit("Exported", "Student", "0", $"Downloaded the Admission Register ({students.Count} children)");
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            $"Admission-Register-{DateTime.Today:yyyy-MM-dd}.xlsx");
+            $"Admission-Register-{SchoolClock.Today:yyyy-MM-dd}.xlsx");
     }
 
     private Task Audit(string action, string entity, string id, string description) =>

@@ -5,14 +5,27 @@ using HrmsApi.Models;
 namespace HrmsApi.Services;
 
 /// <summary>
-/// The school's calendar: dates are Malaysian dates (UTC+8, no daylight saving), whatever time
-/// zone the server runs in. "Today" at 7 am in Kuala Lumpur is still yesterday in UTC.
+/// The school's calendar in the company's own time, whatever time zone the server runs in: Malaysia
+/// UTC+8, India UTC+5:30 (neither has daylight saving). "Today" at 7 am in Kuala Lumpur is still
+/// yesterday in UTC. The country is set once per request (<see cref="SchoolClockMiddleware"/>) and
+/// per company in background work (<see cref="UseCountry"/>); without one it is Malaysia, as before.
 /// </summary>
 public static class SchoolClock
 {
-    public static readonly TimeSpan Offset = TimeSpan.FromHours(8);
+    private static readonly AsyncLocal<CountryProfile?> Current = new();
+
+    /// <summary>The company's country for the rest of this request / background run.</summary>
+    public static void UseCountry(string? countryCode) => Current.Value = Countries.For(countryCode);
+
+    public static CountryProfile Country => Current.Value ?? Countries.Malaysia;
+
+    public static TimeSpan Offset => Country.UtcOffset;
 
     public static DateTime Today => (DateTime.UtcNow + Offset).Date;
+
+    /// <summary>Indian schools also teach on Saturdays; Malaysian schools Monday to Friday.</summary>
+    public static bool IsSchoolWeekday(DateTime date) =>
+        date.DayOfWeek != DayOfWeek.Sunday && (date.DayOfWeek != DayOfWeek.Saturday || Country.SaturdaySchool);
 
     /// <summary>"08:05" — a stored UTC time as the school's local time.</summary>
     public static string LocalTime(DateTime utc) => (DateTime.SpecifyKind(utc, DateTimeKind.Utc) + Offset).ToString("HH:mm");
