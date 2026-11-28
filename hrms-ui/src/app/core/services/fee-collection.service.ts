@@ -124,10 +124,11 @@ export class FeeCollectionService {
   familyReceipt(familyNo: string): Observable<FeeReceiptView> {
     return this.http.get<FeeReceiptView>(`${this.api}/family/${encodeURIComponent(familyNo)}`);
   }
-  familyPdf(familyNo: string, format: ReceiptFormat): Observable<Blob> {
-    return this.http.get(`${this.api}/family/${encodeURIComponent(familyNo)}/pdf`, { params: new HttpParams().set('format', format), responseType: 'blob' });
+  familyPdf(familyNo: string, format: ReceiptFormat, duplicate = false): Observable<Blob> {
+    return this.http.get(`${this.api}/family/${encodeURIComponent(familyNo)}/pdf`, { params: new HttpParams().set('format', format).set('duplicate', duplicate), responseType: 'blob' });
   }
-  receiptPdf(id: number, format: ReceiptFormat): Observable<Blob> {
-    return this.http.get(`${this.api}/receipts/${id}/pdf`, { params: new HttpParams().set('format', format), responseType: 'blob' });
+  /** duplicate: a reprint, marked "DUPLICATE". */
+  receiptPdf(id: number, format: ReceiptFormat, duplicate = false): Observable<Blob> {
+    return this.http.get(`${this.api}/receipts/${id}/pdf`, { params: new HttpParams().set('format', format).set('duplicate', duplicate), responseType: 'blob' });
   }
 }

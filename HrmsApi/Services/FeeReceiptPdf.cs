@@ -30,10 +30,17 @@ public static class FeeReceiptPdf
 
     static FeeReceiptPdf() => QuestPDF.Settings.License = LicenseType.Community;
 
-    public static byte[] Generate(CompanySettings company, ReceiptData data, string format)
+    /// <param name="duplicate">A copy printed again later: marked "DUPLICATE".</param>
+    public static byte[] Generate(CompanySettings company, ReceiptData data, string format, bool duplicate = false)
     {
         var country = Countries.For(company.Country);
         string M(decimal v) => country.Money(v, forPdf: true);
+        var r0 = data.Receipt;
+        var x = new Extras(
+            r0.AmountReceived > 0 ? AmountInWords.For(country, r0.AmountReceived) : null,
+            CertificatesPdf.Qr($"{company.NameForDisplay}\nReceipt {r0.ReceiptNo}\nDate {r0.PaidOn:dd-MM-yyyy}\n{data.StudentName}\nReceived {M(r0.AmountReceived)}" +
+                               (r0.Status == FeeReceipt.Cancelled ? "\nCANCELLED" : "")),
+            duplicate);
 
         return format switch
         {
@@ -42,7 +49,7 @@ public static class FeeReceiptPdf
                 page.ContinuousSize(80, Unit.Millimetre);
                 page.Margin(4, Unit.Millimetre);
                 page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
-                page.Content().Element(c => Slip(c, company, data, M));
+                page.Content().Element(c => Slip(c, company, data, M, x));
             })).GeneratePdf(),
 
             "a5" => Document.Create(doc => doc.Page(page =>
@@ -50,7 +57,7 @@ public static class FeeReceiptPdf
                 page.Size(PageSizes.A5);
                 page.Margin(22);
                 page.DefaultTextStyle(x => x.FontSize(9).FontFamily("Arial"));
-                page.Content().Element(c => Copy(c, company, data, M, "Parent copy"));
+                page.Content().Element(c => Copy(c, company, data, M, "Parent copy", x));
             })).GeneratePdf(),
 
             _ => Document.Create(doc => doc.Page(page =>
@@ -61,21 +68,21 @@ public static class FeeReceiptPdf
                 page.DefaultTextStyle(x => x.FontSize(9).FontFamily("Arial"));
                 page.Content().Column(col =>
                 {
-                    col.Item().Element(c => Copy(c, company, data, M, "Office copy"));
+                    col.Item().Element(c => Copy(c, company, data, M, "Office copy", x));
                     col.Item().PaddingVertical(14).Row(r =>
                     {
                         r.RelativeItem().AlignMiddle().LineHorizontal(0.7f).LineColor(Colors.Grey.Medium);
                         r.AutoItem().PaddingHorizontal(6).Text("cut here").FontSize(7).FontColor(Colors.Grey.Darken1);
                         r.RelativeItem().AlignMiddle().LineHorizontal(0.7f).LineColor(Colors.Grey.Medium);
                     });
-                    col.Item().Element(c => Copy(c, company, data, M, "Parent copy"));
+                    col.Item().Element(c => Copy(c, company, data, M, "Parent copy", x));
                 });
             })).GeneratePdf()
         };
     }
 
     /// <summary>One full receipt (A4 half or A5).</summary>
-    private static void Copy(IContainer container, CompanySettings company, ReceiptData d, Func<decimal, string> m, string copyLabel)
+    private static void Copy(IContainer container, CompanySettings company, ReceiptData d, Func<decimal, string> m, string copyLabel, Extras x)
     {
         var r = d.Receipt;
         container.Column(col =>
@@ -95,6 +102,7 @@ public static class FeeReceiptPdf
                 {
                     c.Item().AlignRight().Text(Title(r, d)).FontSize(11).Bold();
                     c.Item().AlignRight().Text(copyLabel).FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                    if (x.Duplicate) c.Item().AlignRight().Text("DUPLICATE").FontSize(9).Bold().FontColor(Colors.Red.Darken2);
                 });
             });
             col.Item().PaddingTop(5).LineHorizontal(1.2f).LineColor(company.BrandColor);
@@ -134,13 +142,21 @@ public static class FeeReceiptPdf
                 }
             });
 
-            col.Item().PaddingTop(6).AlignRight().Width(250).Column(c =>
+            col.Item().PaddingTop(6).Row(row =>
             {
-                if (r.AdvanceUsed > 0) Total(c, "Paid from advance", m(r.AdvanceUsed));
-                Total(c, "Amount received", m(r.AmountReceived), bold: true, color: company.BrandColor);
-                if (r.AdvanceAdded > 0) Total(c, "Kept as advance", m(r.AdvanceAdded));
-                if (d.AdvanceBalance > 0) Total(c, "Advance balance now", m(d.AdvanceBalance));
+                // QR: the receipt's number, date, student and amount, for checking a receipt later
+                row.ConstantItem(58).Height(58).Image(x.Qr).FitArea();
+                row.RelativeItem();
+                row.ConstantItem(250).Column(c =>
+                {
+                    if (r.AdvanceUsed > 0) Total(c, "Paid from advance", m(r.AdvanceUsed));
+                    Total(c, "Amount received", m(r.AmountReceived), bold: true, color: company.BrandColor);
+                    if (r.AdvanceAdded > 0) Total(c, "Kept as advance", m(r.AdvanceAdded));
+                    if (d.AdvanceBalance > 0) Total(c, "Advance balance now", m(d.AdvanceBalance));
+                });
             });
+            if (x.Words != null)
+                col.Item().PaddingTop(4).Text(t => { t.Span("Amount in words: ").FontSize(8); t.Span(x.Words).FontSize(8.5f).Bold(); });
             col.Item().PaddingTop(4).Text($"Paid by: {PdfText(r.Methods)}").FontSize(8);
             if (!string.IsNullOrWhiteSpace(r.Note)) col.Item().Text($"Note: {r.Note}").FontSize(8);
             if (r.Status == FeeReceipt.Cancelled)
@@ -154,7 +170,7 @@ public static class FeeReceiptPdf
     }
 
     /// <summary>The 80 mm thermal slip: centred, one column.</summary>
-    private static void Slip(IContainer container, CompanySettings company, ReceiptData d, Func<decimal, string> m)
+    private static void Slip(IContainer container, CompanySettings company, ReceiptData d, Func<decimal, string> m, Extras x)
     {
         var r = d.Receipt;
         container.Column(col =>
@@ -164,6 +180,7 @@ public static class FeeReceiptPdf
             if (!string.IsNullOrWhiteSpace(company.Phone)) col.Item().AlignCenter().Text(company.Phone).FontSize(7);
             col.Item().PaddingVertical(4).LineHorizontal(0.5f);
             col.Item().AlignCenter().Text(Title(r, d)).Bold();
+            if (x.Duplicate) col.Item().AlignCenter().Text("DUPLICATE").Bold().FontColor(Colors.Red.Darken2);
             col.Item().Text($"No: {r.ReceiptNo}");
             col.Item().Text($"Date: {r.PaidOn.ToString("d MMM yyyy", Inv)}");
             col.Item().Text($"{(d.Family ? "Students" : "Student")}: {d.StudentName}");
@@ -182,7 +199,9 @@ public static class FeeReceiptPdf
             if (r.AdvanceUsed > 0) SlipRow(col, "From advance", m(r.AdvanceUsed));
             SlipRow(col, "RECEIVED", m(r.AmountReceived), bold: true);
             if (r.AdvanceAdded > 0) SlipRow(col, "Kept as advance", m(r.AdvanceAdded));
+            if (x.Words != null) col.Item().PaddingTop(2).Text($"({x.Words})").FontSize(7).Italic();
             col.Item().PaddingTop(3).Text(PdfText(r.Methods)).FontSize(7);
+            col.Item().PaddingTop(4).AlignCenter().Width(26, Unit.Millimetre).Image(x.Qr).FitWidth();
             col.Item().PaddingTop(4).Text($"By: {r.RecordedByName}").FontSize(7);
             col.Item().AlignCenter().PaddingTop(4).Text("Thank you").FontSize(8);
         });
@@ -227,3 +246,6 @@ public static class FeeReceiptPdf
             if (color != null) v.FontColor(color);
         });
 }
+
+/// <summary>What every copy of a receipt adds: the amount in words, the QR code, and the DUPLICATE mark on reprints.</summary>
+internal sealed record Extras(string? Words, byte[] Qr, bool Duplicate);

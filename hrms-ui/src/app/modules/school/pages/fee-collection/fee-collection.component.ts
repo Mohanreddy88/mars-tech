@@ -232,6 +232,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
       next: r => {
         this.collecting = false;
         this.receipt = { ...r, studentId: s.student.id };
+        this.duplicateCopy = false;
         this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
         this.loadDay();
         this.refreshResults();
@@ -254,14 +255,20 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   // ── receipts ──
 
-  /** A family payment prints as one family receipt. */
-  print(id: number, format: ReceiptFormat, familyNo?: string | null): void {
-    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format) : this.api.receiptPdf(id, format));
+  /**
+   * Print a receipt (a family payment prints as one family receipt); duplicate marks a reprint
+   * "DUPLICATE" — the copy given right after collecting is the original.
+   */
+  print(id: number, format: ReceiptFormat, familyNo?: string | null, duplicate = false): void {
+    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format, duplicate) : this.api.receiptPdf(id, format, duplicate));
   }
+
+  /** The receipt dialog prints duplicates, except right after collecting. */
+  duplicateCopy = false;
 
   viewReceipt(id: number, familyNo?: string | null): void {
     (familyNo ? this.api.familyReceipt(familyNo) : this.api.receipt(id)).subscribe({
-      next: r => { this.receipt = r; this.showDay = false; this.cdr.markForCheck(); },
+      next: r => { this.receipt = r; this.duplicateCopy = true; this.showDay = false; this.cdr.markForCheck(); },
       error: err => this.toast.error('Receipt', err?.error?.message ?? 'Could not open the receipt.')
     });
   }

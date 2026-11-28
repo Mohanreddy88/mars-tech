@@ -206,7 +206,7 @@
                     <td class="text-end">{{ r.amountReceived | money }}</td>
                     <td class="cell-sub">{{ r.methods }}</td>
                     <td class="actions-cell text-end">
-                      <button class="btn btn-sm btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo)"><i class="bi bi-printer"></i></button>
+                      <button class="btn btn-sm btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo, true)"><i class="bi bi-printer"></i></button>
                     </td>
                   </tr>
                 }
@@ -250,10 +250,11 @@
         @if (r.status === 'Cancelled') { <div class="note warn mt-2">Cancelled: {{ r.cancelReason }}</div> }
 
         <div class="section-title mt-3">Print</div>
+        <label class="check mb-2"><input type="checkbox" [(ngModel)]="duplicateCopy" /> Duplicate copy <small class="text-muted">(a reprint, marked DUPLICATE)</small></label>
         <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo)"><i class="bi bi-printer"></i> A4 (2 copies)</button>
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'a5', r.familyReceiptNo)"><i class="bi bi-printer"></i> A5</button>
-          <button class="btn btn-outline-primary" (click)="print(r.id, 'thermal', r.familyReceiptNo)"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'a4', r.familyReceiptNo, duplicateCopy)"><i class="bi bi-printer"></i> A4 (2 copies)</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'a5', r.familyReceiptNo, duplicateCopy)"><i class="bi bi-printer"></i> A5</button>
+          <button class="btn btn-outline-primary" (click)="print(r.id, 'thermal', r.familyReceiptNo, duplicateCopy)"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
         </div>
       </div>
       <div class="modal-footer-row">

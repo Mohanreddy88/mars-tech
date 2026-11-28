@@ -189,21 +189,23 @@ public class FeeCollectionController : ControllerBase
 
     /// <summary>GET /api/school/fee-collection/family/{familyNo}/pdf?format=a4|a5|thermal — one receipt for the whole family.</summary>
     [HttpGet("family/{familyNo}/pdf")]
-    public async Task<IActionResult> FamilyPdf(string familyNo, [FromQuery] string? format = "a4")
+    public async Task<IActionResult> FamilyPdf(string familyNo, [FromQuery] string? format = "a4", [FromQuery] bool duplicate = false)
     {
         var f = FeeReceiptPdf.Formats.Contains(format) ? format! : "a4";
         var data = await FamilyDataAsync(familyNo);
-        return File(FeeReceiptPdf.Generate(await _settings.GetAsync(), data, f), "application/pdf", $"{familyNo}.pdf");
+        if (duplicate) await Audit("Printed", data.Receipt.Id, $"Printed a duplicate of family receipt {familyNo}");
+        return File(FeeReceiptPdf.Generate(await _settings.GetAsync(), data, f, duplicate), "application/pdf", $"{familyNo}{(duplicate ? "-duplicate" : "")}.pdf");
     }
 
-    /// <summary>GET /api/school/fee-collection/receipts/{id}/pdf?format=a4|a5|thermal</summary>
+    /// <summary>GET /api/school/fee-collection/receipts/{id}/pdf?format=a4|a5|thermal&amp;duplicate= — duplicate marks a reprint "DUPLICATE".</summary>
     [HttpGet("receipts/{id:int}/pdf")]
-    public async Task<IActionResult> ReceiptPdf(int id, [FromQuery] string? format = "a4")
+    public async Task<IActionResult> ReceiptPdf(int id, [FromQuery] string? format = "a4", [FromQuery] bool duplicate = false)
     {
         var f = FeeReceiptPdf.Formats.Contains(format) ? format! : "a4";
         var company = await _settings.GetAsync();
         var data = await ReceiptDataAsync(id);
-        return File(FeeReceiptPdf.Generate(company, data, f), "application/pdf", $"{data.Receipt.ReceiptNo}.pdf");
+        if (duplicate) await Audit("Printed", id, $"Printed a duplicate of receipt {data.Receipt.ReceiptNo}");
+        return File(FeeReceiptPdf.Generate(company, data, f, duplicate), "application/pdf", $"{data.Receipt.ReceiptNo}{(duplicate ? "-duplicate" : "")}.pdf");
     }
 
     /// <summary>POST /api/school/fee-collection/receipts/{id}/cancel — undo a receipt made by mistake.</summary>

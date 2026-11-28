@@ -312,7 +312,7 @@ public static class CertificatesPdf
     internal static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
 
-    private static byte[] Qr(string text)
+    internal static byte[] Qr(string text)
     {
         using var gen = new QRCodeGenerator();
         using var data = gen.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
