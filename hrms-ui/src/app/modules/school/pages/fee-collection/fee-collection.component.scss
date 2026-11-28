@@ -1,0 +1,46 @@
+.modal-box.wide { max-width: 860px; width: 100%; }
+
+.counter { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .counter { grid-template-columns: 1fr; } }
+
+.search-col { position: sticky; top: 12px; }
+.search-box {
+  display: flex; align-items: center; gap: 8px; margin: 12px; padding: 8px 12px;
+  border: 1px solid #d1d5db; border-radius: 10px; background: #fff;
+  input { border: 0; outline: 0; flex: 1; min-width: 0; background: transparent; }
+  .bi { color: #6b7280; }
+}
+.result-list { max-height: 65vh; overflow: auto; border-top: 1px solid #f1f5f9; }
+.result {
+  width: 100%; display: flex; justify-content: space-between; gap: 8px; text-align: left;
+  padding: 10px 14px; border: 0; border-bottom: 1px solid #f1f5f9; background: #fff;
+  &:hover { background: #f8fafc; }
+  &.on { background: #eff6ff; box-shadow: inset 3px 0 0 #2563eb; }
+}
+.result-main { display: flex; flex-direction: column; min-width: 0; }
+.result-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.empty-mini { padding: 18px; color: #6b7280; font-size: 14px; }
+
+.pick-row { cursor: pointer; }
+.pick-row.picked { background: #f0f9ff; }
+
+.sum-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.sum-row.total { border-top: 1px solid #e5e7eb; margin-top: 4px; padding-top: 8px; font-size: 1.1rem; }
+
+.section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin-bottom: 6px; }
+.pay-row {
+  display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap;
+  select, input { border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; }
+  select { width: 140px; }
+  input[type='number'] { width: 140px; }
+  .ref { flex: 1; min-width: 160px; }
+}
+.note { font-size: 13px; padding: 6px 10px; border-radius: 8px; }
+.note.warn { background: #fff7ed; color: #9a3412; }
+.note.ok { background: #f0fdf4; color: #166534; }
+
+.form-grid-2 {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
+  input { border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 8px; font-weight: 400; }
+}

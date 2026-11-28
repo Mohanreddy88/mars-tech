@@ -1,0 +1,109 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+
+// ── Fee Collection (India schools): collect several months at once, split payments, advance ──
+
+export interface CollectionStudentRow {
+  id: number;
+  fullName: string;
+  admissionNo: string | null;
+  className: string | null;
+  parent: string | null;
+  phone: string | null;
+  /** Due up to this month. */
+  due: number;
+  advance: number;
+}
+
+export interface DueMonth {
+  id: number;
+  invoiceNo: string;
+  year: number;
+  month: number;
+  label: string;
+  lines: { description: string; amount: number }[];
+  total: number;
+  amountPaid: number;
+  balance: number;
+  isFuture: boolean;
+  isOverdue: boolean;
+}
+
+export interface CollectionStudent {
+  student: {
+    id: number; fullName: string; admissionNo: string | null; isActive: boolean; className: string | null;
+    parents: { fullName: string; relationship: string; phone: string | null }[];
+  };
+  months: DueMonth[];
+  advance: number;
+  advanceHistory: { createdAt: string; amount: number; description: string }[];
+  receipts: { id: number; receiptNo: string; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
+  today: string;
+  methods: string[];
+}
+
+export interface CollectPayment { method: string; amount: number; reference: string | null; }
+
+export interface CollectBody {
+  studentId: number;
+  invoiceIds: number[];
+  payments: CollectPayment[];
+  useAdvance: boolean;
+  paidOn: string | null;
+  note: string | null;
+}
+
+export interface FeeReceiptView {
+  id: number;
+  receiptNo: string;
+  studentId: number;
+  paidOn: string;
+  amountReceived: number;
+  advanceUsed: number;
+  advanceAdded: number;
+  methods: string;
+  note: string | null;
+  status: 'Active' | 'Cancelled';
+  cancelReason: string | null;
+  recordedByName: string;
+  studentName: string;
+  admissionNo: string | null;
+  className: string | null;
+  parentName: string | null;
+  advanceBalance: number;
+  months: { month: string; fees: string; paid: number; balanceLeft: number }[];
+}
+
+export interface CollectionDay {
+  date: string;
+  count: number;
+  total: number;
+  receipts: { id: number; receiptNo: string; studentId: number; studentName: string; className: string | null;
+              amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string; recordedByName: string }[];
+}
+
+export type ReceiptFormat = 'a4' | 'a5' | 'thermal';
+
+@Injectable({ providedIn: 'root' })
+export class FeeCollectionService {
+  private http = inject(HttpClient);
+  private api = `${environment.apiUrl}/school/fee-collection`;
+
+  search(q: string): Observable<CollectionStudentRow[]> {
+    return this.http.get<CollectionStudentRow[]>(`${this.api}/search`, { params: new HttpParams().set('q', q) });
+  }
+  student(id: number): Observable<CollectionStudent> { return this.http.get<CollectionStudent>(`${this.api}/students/${id}`); }
+  collect(body: CollectBody): Observable<FeeReceiptView> { return this.http.post<FeeReceiptView>(`${this.api}/collect`, body); }
+  receipt(id: number): Observable<FeeReceiptView> { return this.http.get<FeeReceiptView>(`${this.api}/receipts/${id}`); }
+  cancel(id: number, reason: string): Observable<FeeReceiptView> {
+    return this.http.post<FeeReceiptView>(`${this.api}/receipts/${id}/cancel`, { reason });
+  }
+  day(date?: string): Observable<CollectionDay> {
+    return this.http.get<CollectionDay>(`${this.api}/day`, { params: date ? new HttpParams().set('date', date) : undefined });
+  }
+  receiptPdf(id: number, format: ReceiptFormat): Observable<Blob> {
+    return this.http.get(`${this.api}/receipts/${id}/pdf`, { params: new HttpParams().set('format', format), responseType: 'blob' });
+  }
+}

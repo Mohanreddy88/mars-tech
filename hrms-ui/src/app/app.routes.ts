@@ -66,6 +66,7 @@ const schoolMessages      = () => import('./modules/school/pages/school-messages
 const schoolAttendance    = () => import('./modules/school/pages/school-attendance/school-attendance.component').then(m => m.SchoolAttendanceComponent);
 const schoolFees          = () => import('./modules/school/pages/school-fees/school-fees.component').then(m => m.SchoolFeesComponent);
 const feesMaster          = () => import('./modules/school/pages/fees-master/fees-master.component').then(m => m.FeesMasterComponent);
+const feeCollection       = () => import('./modules/school/pages/fee-collection/fee-collection.component').then(m => m.FeeCollectionComponent);
 const schoolTimetable     = () => import('./modules/school/pages/school-timetable/school-timetable.component').then(m => m.SchoolTimetableComponent);
 const myTimetable         = () => import('./modules/school/pages/my-timetable/my-timetable.component').then(m => m.MyTimetableComponent);
 const schoolStories       = () => import('./modules/school/pages/school-stories/school-stories.component').then(m => m.SchoolStoriesComponent);
@@ -178,6 +179,7 @@ const companyRoutes: Routes = [
       { path: 'school/attendance',    loadComponent: schoolAttendance,    title: 'Attendance & Daily Reports' },
       { path: 'school/fees',          loadComponent: schoolFees,          canActivate: [adminGuard], title: 'Fees' },
       { path: 'school/fees-master',   loadComponent: feesMaster,          canActivate: [adminGuard], title: 'Fees Master' },
+      { path: 'school/fee-collection', loadComponent: feeCollection,     canActivate: [adminGuard], title: 'Fee Collection' },
       { path: 'school/timetable',     loadComponent: schoolTimetable,     title: 'Timetable' },
       { path: 'school/my-timetable',  loadComponent: myTimetable,         title: 'My Timetable' },
       { path: 'school/stories',       loadComponent: schoolStories,       title: 'Stories' },

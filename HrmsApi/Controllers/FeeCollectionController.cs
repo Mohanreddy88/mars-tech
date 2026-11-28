@@ -1,0 +1,275 @@
+using System.Globalization;
+using HrmsApi.Data;
+using HrmsApi.Models;
+using HrmsApi.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsApi.Controllers;
+
+/// <summary>
+/// Fee Collection (India schools, School → Fee Collection): find a student (name, admission no.,
+/// parent's name or phone), see every month still due, collect several months at once — split
+/// across cash / UPI / card / cheque — keep extra money as advance, print the receipt (A4 two
+/// copies, A5, 80 mm thermal), see today's collection, cancel a receipt made by mistake.
+/// </summary>
+[ApiController]
+[Route("api/school/fee-collection")]
+[Authorize(Roles = UserAccess.Admin)]
+[RequiresSchoolFeatures]
+public class FeeCollectionController : ControllerBase
+{
+    private static readonly CultureInfo En = CultureInfo.InvariantCulture;
+    private readonly HrmsDbContext _db;
+    private readonly ICompanySettingsService _settings;
+    private readonly IAuditService _audit;
+
+    public FeeCollectionController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    {
+        _db = db; _settings = settings; _audit = audit;
+    }
+
+    /// <summary>
+    /// GET /api/school/fee-collection/search?q= — up to 30 active students matching the name,
+    /// admission no., a parent's name or phone; without q, the students with the most due.
+    /// </summary>
+    [HttpGet("search")]
+    public async Task<IActionResult> Search([FromQuery] string? q)
+    {
+        var (today, country) = await TodayAsync();
+        var thisMonth = today.Year * 12 + today.Month;
+        var term = (q ?? "").Trim().ToLower();
+        var digits = new string(term.Where(char.IsDigit).ToArray());
+
+        var students = _db.Students.AsNoTracking().Where(s => s.IsActive);
+        if (term.Length > 0)
+            students = students.Where(s =>
+                s.FullName.ToLower().Contains(term)
+                || (s.AdmissionNo != null && s.AdmissionNo.ToLower().Contains(term))
+                || s.Parents.Any(p => p.Parent.FullName.ToLower().Contains(term)
+                                      || (digits.Length >= 4 && p.Parent.Phone != null && p.Parent.Phone.Contains(digits))));
+
+        var rows = await students.Select(s => new
+        {
+            s.Id, s.FullName, s.AdmissionNo,
+            className = s.Class != null ? s.Class.Name : null,
+            classOrder = s.Class != null ? s.Class.SortOrder : int.MaxValue,
+            parent = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.FullName).FirstOrDefault(),
+            phone = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.Phone).FirstOrDefault(),
+            due = _db.FeeInvoices.Where(i => i.StudentId == s.Id && i.Status != FeeInvoice.Void
+                                             && (i.Year * 12 + i.Month) <= thisMonth)
+                .Sum(i => (decimal?)(i.Total - i.AmountPaid)) ?? 0,
+            advance = _db.StudentCredits.Where(c => c.StudentId == s.Id).Sum(c => (decimal?)c.Amount) ?? 0
+        }).ToListAsync();
+
+        var shown = term.Length > 0
+            ? rows.OrderBy(r => r.FullName).Take(30)
+            : rows.Where(r => r.due > 0).OrderByDescending(r => r.due).ThenBy(r => r.FullName).Take(30);
+        return Ok(shown.Select(r => new
+        {
+            r.Id, r.FullName, r.AdmissionNo, r.className, r.parent, r.phone,
+            due = Math.Max(0, r.due), r.advance
+        }));
+    }
+
+    /// <summary>GET /api/school/fee-collection/students/{id} — the student, every month still due (also months ahead already generated), advance, recent receipts.</summary>
+    [HttpGet("students/{id:int}")]
+    public async Task<IActionResult> Student(int id)
+    {
+        var (today, _) = await TodayAsync();
+        var s = await _db.Students.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id, x.FullName, x.AdmissionNo, x.IsActive,
+                className = x.Class != null ? x.Class.Name : null,
+                parents = x.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1)
+                    .Select(p => new { p.Parent.FullName, p.Parent.Relationship, p.Parent.Phone }).ToList()
+            }).FirstOrDefaultAsync() ?? throw new KeyNotFoundException("Student not found.");
+
+        var invoices = await _db.FeeInvoices.AsNoTracking().Include(i => i.Lines)
+            .Where(i => i.StudentId == id && i.Status != FeeInvoice.Void && i.Total > i.AmountPaid)
+            .OrderBy(i => i.Year).ThenBy(i => i.Month).ThenBy(i => i.Id).ToListAsync();
+        var thisMonth = today.Year * 12 + today.Month;
+
+        var credits = await _db.StudentCredits.AsNoTracking().Where(c => c.StudentId == id)
+            .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync();
+        var receipts = await _db.FeeReceipts.AsNoTracking().Where(r => r.StudentId == id)
+            .OrderByDescending(r => r.PaidOn).ThenByDescending(r => r.Id).Take(10)
+            .Select(r => new { r.Id, r.ReceiptNo, r.PaidOn, r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            student = s,
+            months = invoices.Select(i => new
+            {
+                i.Id, i.InvoiceNo, i.Year, i.Month,
+                label = new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En),
+                lines = i.Lines.OrderBy(l => l.SortOrder).Select(l => new { l.Description, l.Amount }),
+                i.Total, i.AmountPaid, balance = i.Total - i.AmountPaid,
+                isFuture = i.Year * 12 + i.Month > thisMonth,
+                isOverdue = i.DueDate < today
+            }),
+            advance = credits.Sum(c => c.Amount),
+            advanceHistory = credits.Take(10).Select(c => new { c.CreatedAt, c.Amount, c.Description }),
+            receipts,
+            today = today.ToString("yyyy-MM-dd"),
+            methods = FeeCollectionService.IndiaMethods
+        });
+    }
+
+    /// <summary>POST /api/school/fee-collection/collect — record the money for the months ticked; returns the receipt.</summary>
+    [HttpPost("collect")]
+    public async Task<IActionResult> Collect([FromBody] CollectRequest req)
+    {
+        var (today, country) = await TodayAsync();
+        var paidOn = (req.PaidOn ?? today).Date;
+        if (paidOn > today) return BadRequest(new { message = "The date can't be in the future." });
+        if (paidOn < today.AddYears(-1)) return BadRequest(new { message = "The date is more than a year ago." });
+
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office";
+        var money = (req.Payments ?? new()).Select(p => new CollectedMoney(p.Method ?? "", p.Amount, p.Reference)).ToList();
+        var (receipt, error) = await FeeCollectionService.CollectAsync(_db, req.StudentId, req.InvoiceIds ?? new(), money,
+            req.UseAdvance, paidOn, by, req.Note, country);
+        if (error != null) return BadRequest(new { message = error });
+
+        await Audit("Created", receipt!.Id, $"Fee receipt {receipt.ReceiptNo}: {country.Money(receipt.AmountReceived)} " +
+                                           $"({receipt.Methods}) for student #{receipt.StudentId}" +
+                                           (receipt.AdvanceUsed > 0 ? $", advance used {country.Money(receipt.AdvanceUsed)}" : "") +
+                                           (receipt.AdvanceAdded > 0 ? $", kept as advance {country.Money(receipt.AdvanceAdded)}" : ""));
+        return Ok(await ReceiptDtoAsync(receipt.Id));
+    }
+
+    [HttpGet("receipts/{id:int}")]
+    public async Task<IActionResult> Receipt(int id) => Ok(await ReceiptDtoAsync(id));
+
+    /// <summary>GET /api/school/fee-collection/receipts/{id}/pdf?format=a4|a5|thermal</summary>
+    [HttpGet("receipts/{id:int}/pdf")]
+    public async Task<IActionResult> ReceiptPdf(int id, [FromQuery] string? format = "a4")
+    {
+        var f = FeeReceiptPdf.Formats.Contains(format) ? format! : "a4";
+        var company = await _settings.GetAsync();
+        var data = await ReceiptDataAsync(id);
+        return File(FeeReceiptPdf.Generate(company, data, f), "application/pdf", $"{data.Receipt.ReceiptNo}.pdf");
+    }
+
+    /// <summary>POST /api/school/fee-collection/receipts/{id}/cancel — undo a receipt made by mistake.</summary>
+    [HttpPost("receipts/{id:int}/cancel")]
+    public async Task<IActionResult> Cancel(int id, [FromBody] CancelReceiptRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Reason)) return BadRequest(new { message = "Say why the receipt is cancelled." });
+        if (req.Reason.Trim().Length > 300) return BadRequest(new { message = "The reason can be at most 300 characters." });
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office";
+        var error = await FeeCollectionService.CancelAsync(_db, id, req.Reason, by);
+        if (error != null) return BadRequest(new { message = error });
+        var r = await _db.FeeReceipts.AsNoTracking().FirstAsync(x => x.Id == id);
+        await Audit("Updated", id, $"Cancelled fee receipt {r.ReceiptNo}: {req.Reason.Trim()}");
+        return Ok(await ReceiptDtoAsync(id));
+    }
+
+    /// <summary>GET /api/school/fee-collection/day?date=yyyy-MM-dd — the receipts of a day (default today) and their total.</summary>
+    [HttpGet("day")]
+    public async Task<IActionResult> Day([FromQuery] DateTime? date)
+    {
+        var (today, _) = await TodayAsync();
+        var day = (date ?? today).Date;
+        var list = await _db.FeeReceipts.AsNoTracking().Where(r => r.PaidOn == day)
+            .OrderByDescending(r => r.Id)
+            .Select(r => new
+            {
+                r.Id, r.ReceiptNo, r.StudentId, studentName = r.Student.FullName,
+                className = r.Student.Class != null ? r.Student.Class.Name : null,
+                r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status, r.RecordedByName, r.CreatedAt
+            }).ToListAsync();
+        var live = list.Where(r => r.Status == FeeReceipt.Active).ToList();
+        return Ok(new
+        {
+            date = day.ToString("yyyy-MM-dd"),
+            count = live.Count,
+            total = live.Sum(r => r.AmountReceived),
+            receipts = list
+        });
+    }
+
+    // ── helpers ──
+
+    private async Task<(DateTime today, CountryProfile country)> TodayAsync()
+    {
+        var country = Countries.For((await _settings.GetAsync()).Country);
+        return ((DateTime.UtcNow + country.UtcOffset).Date, country);
+    }
+
+    private async Task<object> ReceiptDtoAsync(int id)
+    {
+        var d = await ReceiptDataAsync(id);
+        var r = d.Receipt;
+        return new
+        {
+            r.Id, r.ReceiptNo, r.StudentId, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
+            r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
+            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance,
+            months = d.Months
+        };
+    }
+
+    private async Task<ReceiptData> ReceiptDataAsync(int id)
+    {
+        var r = await _db.FeeReceipts.AsNoTracking().Include(x => x.Payments).FirstOrDefaultAsync(x => x.Id == id)
+                ?? throw new KeyNotFoundException("Receipt not found.");
+        var student = await _db.Students.AsNoTracking().Where(s => s.Id == r.StudentId)
+            .Select(s => new
+            {
+                s.FullName, s.AdmissionNo, className = s.Class != null ? s.Class.Name : null,
+                parent = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.FullName).FirstOrDefault()
+            }).FirstAsync();
+
+        // A cancelled receipt's payments were removed, so it lists no months (its totals and methods remain)
+        var invoiceIds = r.Payments.Select(p => p.InvoiceId).Distinct().ToList();
+        var invoices = await _db.FeeInvoices.AsNoTracking().Include(i => i.Lines).Include(i => i.Payments)
+            .Where(i => invoiceIds.Contains(i.Id)).OrderBy(i => i.Year).ThenBy(i => i.Month).ToListAsync();
+        var months = invoices.Select(i =>
+        {
+            var mine = r.Payments.Where(p => p.InvoiceId == i.Id).ToList();
+            var lastId = mine.Max(p => p.Id);
+            var paidUpToHere = i.Payments.Where(p => p.Id <= lastId).Sum(p => p.Amount);
+            var label = new DateTime(i.Year, i.Month, 1).ToString("MMMM yyyy", En);
+            var fees = string.Join(", ", i.Lines.OrderBy(l => l.SortOrder)
+                .Select(l => l.Description.Replace($" — {label}", "")).Distinct());
+            return new ReceiptMonth(new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En), fees,
+                mine.Sum(p => p.Amount), Math.Max(0, i.Total - paidUpToHere));
+        }).ToList();
+
+        var advance = await FeeCollectionService.CreditBalanceAsync(_db, r.StudentId);
+        return new ReceiptData(r, student.FullName, student.AdmissionNo, student.className, student.parent, months, advance);
+    }
+
+    private Task Audit(string action, int id, string description) =>
+        _audit.LogAsync(action, "FeeReceipt", id.ToString(), description, User.Identity?.Name ?? "unknown",
+            int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null,
+            null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+}
+
+public class CollectRequest
+{
+    public int StudentId { get; set; }
+    /// <summary>The months (invoices) being paid; empty = everything received is kept as advance.</summary>
+    public List<int>? InvoiceIds { get; set; }
+    public List<CollectPaymentRequest>? Payments { get; set; }
+    /// <summary>Use the student's advance credit first (default yes).</summary>
+    public bool UseAdvance { get; set; } = true;
+    public DateTime? PaidOn { get; set; }
+    public string? Note { get; set; }
+}
+
+public class CollectPaymentRequest
+{
+    public string? Method { get; set; }
+    public decimal Amount { get; set; }
+    public string? Reference { get; set; }
+}
+
+public class CancelReceiptRequest
+{
+    public string Reason { get; set; } = "";
+}

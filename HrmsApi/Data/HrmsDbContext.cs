@@ -60,6 +60,8 @@ public class HrmsDbContext : DbContext
     public DbSet<FeePriceCharge>        FeePriceCharges       => Set<FeePriceCharge>();
     public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
     public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
+    public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
+    public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<TimetableSlot>         TimetableSlots        => Set<TimetableSlot>();
     public DbSet<TimetableLog>          TimetableLogs         => Set<TimetableLog>();
@@ -727,6 +729,38 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Note).HasMaxLength(300);
             e.HasIndex(x => new { x.StudentId, x.Status });
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Fee Collection (India)
+        modelBuilder.Entity<FeeReceipt>(e =>
+        {
+            e.ToTable("FeeReceipts");
+            e.Property(x => x.ReceiptNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.PaidOn).HasColumnType("date");
+            e.Property(x => x.AmountReceived).HasPrecision(12, 2);
+            e.Property(x => x.AdvanceUsed).HasPrecision(12, 2);
+            e.Property(x => x.AdvanceAdded).HasPrecision(12, 2);
+            e.Property(x => x.Methods).IsRequired().HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.CancelledByName).HasMaxLength(150);
+            e.Property(x => x.RecordedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.ReceiptNo).IsUnique();
+            e.HasIndex(x => new { x.StudentId, x.PaidOn });
+            e.HasIndex(x => x.PaidOn);
+            // Receipts are financial records: a child with receipts can't be deleted (mark inactive instead)
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Payments).WithOne().HasForeignKey(p => p.FeeReceiptId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<StudentCredit>(e =>
+        {
+            e.ToTable("StudentCredits");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Description).IsRequired().HasMaxLength(200);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Fees Master (India)

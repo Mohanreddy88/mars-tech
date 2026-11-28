@@ -13,10 +13,13 @@ public static class FeePdf
 
     static FeePdf() => QuestPDF.Settings.License = LicenseType.Community;
 
-    private static string Rm(decimal v) => (v < 0 ? "- " : "") + "RM " + Math.Abs(v).ToString("#,##0.00", Inv);
+    // The company's currency ("RM 1,234.00"; India "Rs. 12,34,567.00"), set by each public method for its document
+    [ThreadStatic] private static CountryProfile? _country;
+    private static string Rm(decimal v) => (_country ?? Countries.Malaysia).Money(v, forPdf: true);
 
     public static byte[] Invoice(CompanySettings company, FeeInvoice inv, IReadOnlyList<string> parents)
     {
+        _country = Countries.For(company.Country);
         var month = new DateTime(inv.Year, inv.Month, 1).ToString("MMMM yyyy", Inv);
         return Document.Create(doc => doc.Page(page =>
         {
@@ -230,6 +233,7 @@ public static class FeePdf
 
     public static byte[] Receipt(CompanySettings company, FeeInvoice inv, FeePayment payment, IReadOnlyList<string> parents)
     {
+        _country = Countries.For(company.Country);
         var month = new DateTime(inv.Year, inv.Month, 1).ToString("MMMM yyyy", Inv);
         var balanceAfter = Math.Max(0, inv.Total - inv.Payments.Where(p => p.PaidOn < payment.PaidOn
                                                                           || (p.PaidOn == payment.PaidOn && p.Id <= payment.Id)).Sum(p => p.Amount));

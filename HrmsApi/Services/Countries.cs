@@ -35,6 +35,28 @@ public static class Countries
 
     public static bool IsKnown(string? code) => All.Any(c => c.Code == code?.Trim().ToUpperInvariant());
 
+    private static readonly System.Globalization.NumberFormatInfo WesternGroups =
+        System.Globalization.CultureInfo.InvariantCulture.NumberFormat;
+    private static readonly System.Globalization.NumberFormatInfo IndianGroups = MakeIndianGroups();
+    private static System.Globalization.NumberFormatInfo MakeIndianGroups()
+    {
+        var f = (System.Globalization.NumberFormatInfo)System.Globalization.CultureInfo.InvariantCulture.NumberFormat.Clone();
+        f.NumberGroupSizes = new[] { 3, 2 };   // 12,34,567.00 (doesn't depend on the server's culture data)
+        return f;
+    }
+
+    /// <summary>
+    /// "RM 1,234.00" / "₹12,34,567.00". <paramref name="forPdf"/>: "Rs. 12,34,567.00", because PDF fonts on
+    /// the server may not have the ₹ sign. Negative amounts: "- RM 50.00".
+    /// </summary>
+    public static string Money(this CountryProfile c, decimal value, bool forPdf = false)
+    {
+        var digits = Math.Abs(value).ToString("#,##0.00", c.Code == IndiaCode ? IndianGroups : WesternGroups);
+        var symbol = forPdf && c.Code == IndiaCode ? "Rs." : c.CurrencySymbol;
+        var space = c.SymbolSpace || symbol == "Rs." ? " " : "";
+        return (value < 0 ? "- " : "") + symbol + space + digits;
+    }
+
     /// <summary>The profile for a stored code; anything unknown or empty is Malaysia.</summary>
     public static CountryProfile For(string? code) =>
         All.FirstOrDefault(c => c.Code == code?.Trim().ToUpperInvariant()) ?? Malaysia;

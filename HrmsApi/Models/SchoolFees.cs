@@ -113,6 +113,8 @@ public class FeePayment
     public string?  Reference      { get; set; }
     public string   RecordedByName { get; set; } = string.Empty;
     public DateTime CreatedAt      { get; set; } = DateTime.UtcNow;
+    /// <summary>The Fee Collection receipt this payment is part of (India: one receipt, several months).</summary>
+    public int?     FeeReceiptId   { get; set; }
 
     public FeeInvoice Invoice { get; set; } = null!;
 }
