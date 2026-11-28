@@ -97,7 +97,7 @@ td a.mono { color: var(--accent); text-decoration: none; &:hover { text-decorati
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 14px; max-width: 460px; }
 .field { display: grid; gap: 4px; min-width: 0; }
 .field label { font-size: 12.5px; font-weight: 600; }
-.field input:not([type='checkbox']):not([type='file']) {
+.field input:not([type='checkbox']):not([type='file']), .field select {
   border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; width: 100%;
   &:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
 }

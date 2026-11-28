@@ -8,11 +8,12 @@ import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { formatPhone, joinPhone } from '../../../../shared/phone';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-employee-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './employee-directory-component.html',
   styleUrl: './employee-directory-component.scss'
 })

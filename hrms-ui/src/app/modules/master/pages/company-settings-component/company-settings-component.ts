@@ -6,6 +6,7 @@ import {
 } from '../../../../core/services/company-settings.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
+import { CompanyType } from '../../../../core/country';
 
 /** Company Settings: the employer's name, logo and statutory numbers used on payslips, EA forms and emails. */
 @Component({
@@ -30,6 +31,13 @@ export class CompanySettingsComponent implements OnInit {
   /** School features (classes, children, parent logins, messages) for this company. */
   schoolEnabled = false;
   savingSchool = false;
+
+  /** Set by Mars HRMS support (Super Admin portal); shown read-only here. */
+  companyType: CompanyType = 'Both';
+  countryName = 'Malaysia';
+  currencyName = 'MYR (RM)';
+  /** Only "Both" companies switch school features themselves; the type fixes it otherwise. */
+  get schoolSwitchFixed(): boolean { return this.companyType !== 'Both'; }
 
   constructor(
     private settings: CompanySettingsService,
@@ -181,6 +189,9 @@ export class CompanySettingsComponent implements OnInit {
   }
 
   private apply(s: CompanySettings): void {
+    this.companyType = s.companyType ?? 'Both';
+    this.countryName = s.country?.name ?? 'Malaysia';
+    this.currencyName = s.country ? `${s.country.currencyCode} (${s.country.currencySymbol})` : 'MYR (RM)';
     this.form = {
       legalName: s.legalName ?? '',
       displayName: s.displayName ?? '',

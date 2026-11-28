@@ -4,6 +4,7 @@ import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../../../environments/environment';
 import { AuthService } from '../../../../core/services/auth.service';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 interface DashboardData {
   employee: {
@@ -69,7 +70,7 @@ interface DashboardData {
 @Component({
   selector: 'app-employee-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, MoneyPipe],
   templateUrl: './employee-dashboard-component.html',
   styleUrls: ['./employee-dashboard-component.scss']
 })

@@ -9,6 +9,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { LoadingService } from '../../../../core/services/loading.service';
 import { environment } from '../../../../../environments/environment';
 import { PayrollEligibility, PayrollCalculation } from '../../../../core/models/payroll.model';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 interface Employee {
   id: number;
@@ -22,7 +23,7 @@ interface Employee {
 @Component({
   selector: 'app-payroll-generate',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe],
   templateUrl: './payroll-generate-component.html',
   styleUrls: ['./payroll-generate-component.scss']
 })

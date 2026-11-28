@@ -22,7 +22,7 @@
       <div class="stat-card">
         <div class="stat-icon payroll-icon"><i class="bi bi-cash-stack"></i></div>
         <div class="stat-content">
-          <div class="stat-value">RM {{ summary.monthlyPayroll | number:'1.2-2' }}</div>
+          <div class="stat-value">{{ summary.monthlyPayroll | money }}</div>
           <div class="stat-label">Monthly Payroll</div>
         </div>
       </div>

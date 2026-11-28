@@ -7,11 +7,12 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary, EaForm } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-salary-release',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe],
   templateUrl: './salary-release-component.html',
   styleUrls: ['./salary-release-component.scss']
 })

@@ -5,11 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { ReportsService, DepartmentPayrollSummary } from '../../../../core/services/reports.service';
 import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-payroll-report',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './payroll-report-component.html',
   styleUrl: './payroll-report-component.scss'
 })

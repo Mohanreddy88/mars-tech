@@ -90,7 +90,7 @@
         </div>
         <div class="detail-row">
           <i class="bi bi-cash"></i>
-          <span>Salary: RM {{ employee.salary | number:'1.2-2' }}</span>
+          <span>Salary: {{ employee.salary | money }}</span>
         </div>
         <div class="detail-row" *ngIf="employee.bankName">
           <i class="bi bi-bank"></i>

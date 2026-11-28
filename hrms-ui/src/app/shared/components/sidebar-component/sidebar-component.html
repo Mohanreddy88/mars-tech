@@ -7,8 +7,13 @@
     @if (branding?.isConfigured) {
       <div class="brand-company">{{ branding!.displayName }}</div>
     }
-    <h2 class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</h2>
-    <p class="brand-subtitle">{{ isAdmin ? 'Manage Employees & Data' : isParent ? 'Your children at school' : 'Employee Self-Service' }}</p>
+    @if (isAdmin && branding?.companyType === 'School') {
+      <h2 class="brand-title">School Dashboard</h2>
+      <p class="brand-subtitle">Manage Students, Staff & Fees</p>
+    } @else {
+      <h2 class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</h2>
+      <p class="brand-subtitle">{{ isAdmin ? 'Manage Employees & Data' : isParent ? 'Your children at school' : 'Employee Self-Service' }}</p>
+    }
     @if (isAdmin && branding && !branding.isConfigured) {
       <a class="brand-setup" routerLink="/master/company-settings">
         <i class="bi bi-exclamation-triangle-fill"></i> Set up company details

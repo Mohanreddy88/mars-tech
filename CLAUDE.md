@@ -89,6 +89,10 @@ One app, **one PostgreSQL database per company**, chosen from the host name (`Hr
 portal (`/api/platform/*`, master DB `hrms_master`, `PlatformDbContext`). `HrmsDbContext` connects to the current
 company's database via `ITenantContext`; background work must set the company (see `BackgroundEmailService`).
 Login tokens carry a `tenant` claim and only work on the issuing company. Never query across companies.
+Country and type per company (`CompanySettings.Country` "MY"/"IN", `CompanyType` "Both"/"Company"/"School",
+`Services/Countries.cs`), set in the Super Admin portal; defaults MY + Both = the old behaviour. Web amounts use the
+`money` pipe / `money()` from `core/country.ts` (never a hard-coded "RM"). India work is on branch `india` (no upstream —
+push it explicitly; only `uat` deploys); Malaysian payroll/statutory code stays untouched, India rules go alongside it.
 
 ## Database changes = EF Core migrations (PostgreSQL)
 The API applies pending migrations on startup (`Program.cs`, `Data/DatabaseMigrator.cs`), so every database —

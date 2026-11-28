@@ -49,17 +49,17 @@
       <div class="card-body">
         <div class="salary-summary">
           <div class="salary-label">Net Salary</div>
-          <div class="salary-amount">RM {{ payslip.netSalary | number:'1.2-2' }}</div>
+          <div class="salary-amount">{{ payslip.netSalary | money }}</div>
         </div>
 
         <div class="salary-details">
           <div class="detail-row">
             <span class="label">Gross Income</span>
-            <span class="value">RM {{ payslip.grossIncome | number:'1.2-2' }}</span>
+            <span class="value">{{ payslip.grossIncome | money }}</span>
           </div>
           <div class="detail-row">
             <span class="label">Total Deductions</span>
-            <span class="value negative">-RM {{ (payslip.epfAmount + payslip.socsoAmount + (payslip.eisAmount || 0) + payslip.taxAmount + payslip.deductions) | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ (payslip.epfAmount + payslip.socsoAmount + (payslip.eisAmount || 0) + payslip.taxAmount + payslip.deductions) | money }}</span>
           </div>
         </div>
 
@@ -152,7 +152,7 @@
         <div class="header-right">
           <div class="net-salary-display">
             <div class="label">Net Salary</div>
-            <div class="amount">RM {{ selectedPayslip.netSalary | number:'1.2-2' }}</div>
+            <div class="amount">{{ selectedPayslip.netSalary | money }}</div>
           </div>
         </div>
       </div>
@@ -163,39 +163,39 @@
         <div class="breakdown-grid">
           <div class="breakdown-row">
             <span class="label">Basic Salary</span>
-            <span class="value">RM {{ selectedPayslip.basicSalary | number:'1.2-2' }}</span>
+            <span class="value">{{ selectedPayslip.basicSalary | money }}</span>
           </div>
           <div class="breakdown-row">
             <span class="label">Allowances</span>
-            <span class="value">RM {{ selectedPayslip.allowances | number:'1.2-2' }}</span>
+            <span class="value">{{ selectedPayslip.allowances | money }}</span>
           </div>
           <div class="breakdown-row total">
             <span class="label">Gross Income</span>
-            <span class="value">RM {{ selectedPayslip.grossIncome | number:'1.2-2' }}</span>
+            <span class="value">{{ selectedPayslip.grossIncome | money }}</span>
           </div>
           <div class="breakdown-row">
             <span class="label">EPF{{ selectedPayslip.epfEmployeeRate != null ? ' (' + selectedPayslip.epfEmployeeRate + '%)' : '' }}</span>
-            <span class="value negative">-RM {{ selectedPayslip.epfAmount | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ selectedPayslip.epfAmount | money }}</span>
           </div>
           <div class="breakdown-row">
             <span class="label">SOCSO</span>
-            <span class="value negative">-RM {{ selectedPayslip.socsoAmount | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ selectedPayslip.socsoAmount | money }}</span>
           </div>
           <div class="breakdown-row" *ngIf="selectedPayslip.eisAmount">
             <span class="label">EIS</span>
-            <span class="value negative">-RM {{ selectedPayslip.eisAmount | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ selectedPayslip.eisAmount | money }}</span>
           </div>
           <div class="breakdown-row">
             <span class="label">Tax (PCB)</span>
-            <span class="value negative">-RM {{ selectedPayslip.taxAmount | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ selectedPayslip.taxAmount | money }}</span>
           </div>
           <div class="breakdown-row" *ngIf="selectedPayslip.deductions > 0">
             <span class="label">Other Deductions</span>
-            <span class="value negative">-RM {{ selectedPayslip.deductions | number:'1.2-2' }}</span>
+            <span class="value negative">-{{ selectedPayslip.deductions | money }}</span>
           </div>
           <div class="breakdown-row net-total">
             <span class="label">Net Salary</span>
-            <span class="value">RM {{ selectedPayslip.netSalary | number:'1.2-2' }}</span>
+            <span class="value">{{ selectedPayslip.netSalary | money }}</span>
           </div>
         </div>
       </div>
@@ -261,7 +261,7 @@
               <span class="leave-days">{{ lr.leaveDays }} day(s)</span>
               <span *ngIf="lr.isPaid" class="badge badge-success">Paid</span>
               <span *ngIf="!lr.isPaid" class="badge badge-warning">
-                Unpaid (-RM {{ lr.deductionAmount | number:'1.2-2' }})
+                Unpaid (-{{ lr.deductionAmount | money }})
               </span>
             </div>
           </div>
@@ -277,7 +277,7 @@
               <div class="adjustment-type">{{ adj.adjustmentType }}</div>
               <div class="adjustment-desc">{{ adj.description }}</div>
             </div>
-            <div class="adjustment-amount">RM {{ adj.amount | number:'1.2-2' }}</div>
+            <div class="adjustment-amount">{{ adj.amount | money }}</div>
           </div>
         </div>
       </div>
@@ -324,25 +324,25 @@
       <div *ngIf="ytdLoading" class="text-center py-4"><div class="spinner"></div><p>Loading YTD data...</p></div>
       <ng-container *ngIf="!ytdLoading && ytdData">
         <div class="ytd-summary-grid">
-          <div class="ytd-card"><div class="ytd-label">YTD Gross</div><div class="ytd-value">RM {{ ytdData.ytdGrossIncome | number:'1.2-2' }}</div></div>
-          <div class="ytd-card"><div class="ytd-label">YTD Basic</div><div class="ytd-value">RM {{ ytdData.ytdBasicSalary | number:'1.2-2' }}</div></div>
-          <div class="ytd-card"><div class="ytd-label">YTD Allowances</div><div class="ytd-value">RM {{ ytdData.ytdAllowances | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD EPF</div><div class="ytd-value">-RM {{ ytdData.ytdEpf | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD SOCSO</div><div class="ytd-value">-RM {{ ytdData.ytdSocso | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD EIS</div><div class="ytd-value">-RM {{ ytdData.ytdEis | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD PCB</div><div class="ytd-value">-RM {{ ytdData.ytdTax | number:'1.2-2' }}</div></div>
-          <div class="ytd-card net"><div class="ytd-label">YTD Net</div><div class="ytd-value">RM {{ ytdData.ytdNetSalary | number:'1.2-2' }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Gross</div><div class="ytd-value">{{ ytdData.ytdGrossIncome | money }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Basic</div><div class="ytd-value">{{ ytdData.ytdBasicSalary | money }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Allowances</div><div class="ytd-value">{{ ytdData.ytdAllowances | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD EPF</div><div class="ytd-value">-{{ ytdData.ytdEpf | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD SOCSO</div><div class="ytd-value">-{{ ytdData.ytdSocso | money }}</div></div>
+          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD EIS</div><div class="ytd-value">-{{ ytdData.ytdEis | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD PCB</div><div class="ytd-value">-{{ ytdData.ytdTax | money }}</div></div>
+          <div class="ytd-card net"><div class="ytd-label">YTD Net</div><div class="ytd-value">{{ ytdData.ytdNetSalary | money }}</div></div>
         </div>
         <table class="ytd-table">
           <thead><tr><th>Month</th><th>Gross</th><th>EPF</th><th>SOCSO</th><th>PCB</th><th>Net</th></tr></thead>
           <tbody>
             <tr *ngFor="let m of ytdData.monthlyBreakdown">
               <td>{{ m.monthName }}<span class="prorated-mini" *ngIf="m.isProrated">&nbsp;<i class="bi bi-scissors"></i></span></td>
-              <td>RM {{ m.grossIncome | number:'1.2-2' }}</td>
-              <td>RM {{ m.epfAmount | number:'1.2-2' }}</td>
-              <td>RM {{ m.socsoAmount | number:'1.2-2' }}</td>
-              <td>RM {{ m.taxAmount | number:'1.2-2' }}</td>
-              <td class="net">RM {{ m.netSalary | number:'1.2-2' }}</td>
+              <td>{{ m.grossIncome | money }}</td>
+              <td>{{ m.epfAmount | money }}</td>
+              <td>{{ m.socsoAmount | money }}</td>
+              <td>{{ m.taxAmount | money }}</td>
+              <td class="net">{{ m.netSalary | money }}</td>
             </tr>
           </tbody>
         </table>

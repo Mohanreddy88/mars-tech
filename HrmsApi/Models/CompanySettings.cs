@@ -44,6 +44,15 @@ public class CompanySettings
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Country code ("MY", "IN") — currency, local time, phone prefix (HrmsApi.Services.Countries).
+    /// Set by the Super Admin portal. Defaults to Malaysia, so older companies are unchanged.
+    /// </summary>
+    [MaxLength(2)] public string Country { get; set; } = HrmsApi.Services.Countries.MalaysiaCode;
+
+    /// <summary>"Both" (default), "Company" or "School" — which menus show (HrmsApi.Services.CompanyTypes).</summary>
+    [MaxLength(10)] public string CompanyType { get; set; } = HrmsApi.Services.CompanyTypes.Both;
+
     /// <summary>Classes, children, parents, announcements and parent messages (schools only).</summary>
     public bool SchoolFeaturesEnabled { get; set; }
 

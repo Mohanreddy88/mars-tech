@@ -24,6 +24,8 @@ export class SidebarComponent implements OnInit {
   reportsMenuOpen = false;
   selfServiceMenuOpen = false;
   schoolMenuOpen = false;
+  /** The user opened/closed the School menu themselves (don't reopen it for them). */
+  private schoolMenuTouched = false;
 
   /** Parent login (school features): gets the parent portal menu only. */
   isParent = false;
@@ -58,7 +60,12 @@ export class SidebarComponent implements OnInit {
     this.schoolService.loadMe().subscribe();
 
     // Company name/logo for the sidebar header
-    this.companySettings.branding$.subscribe(b => { this.branding = b; this.cdr.markForCheck(); });
+    this.companySettings.branding$.subscribe(b => {
+      this.branding = b;
+      // A school's admin works in the School menu most: open it from the start
+      if (b?.companyType === 'School' && this.isAdmin && !this.schoolMenuTouched) this.schoolMenuOpen = true;
+      this.cdr.markForCheck();
+    });
     this.companySettings.loadBranding();
 
     // Load pending leave count for admin badge
@@ -164,6 +171,7 @@ export class SidebarComponent implements OnInit {
   }
 
   toggleSchoolMenu(event?: Event): void {
+    this.schoolMenuTouched = true;
     this.schoolMenuOpen = !this.schoolMenuOpen;
     this.revealSubmenu(event, this.schoolMenuOpen);
   }

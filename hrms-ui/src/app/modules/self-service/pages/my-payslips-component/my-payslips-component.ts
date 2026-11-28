@@ -7,11 +7,12 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-my-payslips',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './my-payslips-component.html',
   styleUrls: ['./my-payslips-component.scss']
 })

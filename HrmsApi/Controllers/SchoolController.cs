@@ -110,6 +110,11 @@ public class SchoolController : ControllerBase
     public async Task<IActionResult> UpdateSettings([FromBody] SchoolSettingsRequest req)
     {
         var settings = await _settings.GetAsync();
+        // "Company" / "School" companies have the switch fixed by their type (Super Admin portal)
+        if (!CompanyTypes.AdminControlsSchoolSwitch(settings.CompanyType) && settings.SchoolFeaturesEnabled != req.Enabled)
+            return BadRequest(new { message = settings.CompanyType == CompanyTypes.School
+                ? "School features are always on for a school. Ask Mars HRMS support to change the company type."
+                : "School features are off for this company type. Ask Mars HRMS support to change the company type." });
         if (settings.SchoolFeaturesEnabled != req.Enabled)
         {
             settings.SchoolFeaturesEnabled = req.Enabled;

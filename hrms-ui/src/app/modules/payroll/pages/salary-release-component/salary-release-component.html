@@ -36,7 +36,7 @@
     <div class="summary-card green">
       <div class="summary-icon"><i class="bi bi-cash-coin"></i></div>
       <div class="summary-info">
-        <div class="summary-value">RM {{ totalNetSalary | number:'1.2-2' }}</div>
+        <div class="summary-value">{{ totalNetSalary | money }}</div>
         <div class="summary-label">Total Net Payout</div>
       </div>
     </div>
@@ -131,9 +131,9 @@
           </td>
           <td class="bank-cell">{{ p.bankName || '—' }}</td>
           <td class="account-cell">{{ p.accountNumber || '—' }}</td>
-          <td class="amount">RM {{ p.grossIncome | number:'1.2-2' }}</td>
-          <td class="amount negative">-RM {{ p.epfAmount + p.socsoAmount + (p.eisAmount || 0) + p.taxAmount + p.deductions | number:'1.2-2' }}</td>
-          <td class="amount net">RM {{ p.netSalary | number:'1.2-2' }}</td>
+          <td class="amount">{{ p.grossIncome | money }}</td>
+          <td class="amount negative">-{{ p.epfAmount + p.socsoAmount + (p.eisAmount || 0) + p.taxAmount + p.deductions | money }}</td>
+          <td class="amount net">{{ p.netSalary | money }}</td>
           <td>
             <div class="action-buttons">
               <!-- Email payslip -->
@@ -152,7 +152,7 @@
       <tfoot>
         <tr class="total-row">
           <td colspan="7" class="total-label">Total Payout ({{ totalEmployees }} employees)</td>
-          <td class="amount net total-value">RM {{ totalNetSalary | number:'1.2-2' }}</td>
+          <td class="amount net total-value">{{ totalNetSalary | money }}</td>
           <td></td>
         </tr>
       </tfoot>
@@ -184,26 +184,26 @@
           </div>
         </div>
         <div class="ytd-summary-grid">
-          <div class="ytd-card"><div class="ytd-label">YTD Gross</div><div class="ytd-value">RM {{ ytdData.ytdGrossIncome | number:'1.2-2' }}</div></div>
-          <div class="ytd-card"><div class="ytd-label">YTD Basic</div><div class="ytd-value">RM {{ ytdData.ytdBasicSalary | number:'1.2-2' }}</div></div>
-          <div class="ytd-card"><div class="ytd-label">YTD Allowances</div><div class="ytd-value">RM {{ ytdData.ytdAllowances | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD EPF</div><div class="ytd-value">-RM {{ ytdData.ytdEpf | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD SOCSO</div><div class="ytd-value">-RM {{ ytdData.ytdSocso | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD EIS</div><div class="ytd-value">-RM {{ ytdData.ytdEis | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD PCB</div><div class="ytd-value">-RM {{ ytdData.ytdTax | number:'1.2-2' }}</div></div>
-          <div class="ytd-card negative"><div class="ytd-label">YTD Deductions</div><div class="ytd-value">-RM {{ ytdData.ytdDeductions | number:'1.2-2' }}</div></div>
-          <div class="ytd-card net"><div class="ytd-label">YTD Net Salary</div><div class="ytd-value">RM {{ ytdData.ytdNetSalary | number:'1.2-2' }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Gross</div><div class="ytd-value">{{ ytdData.ytdGrossIncome | money }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Basic</div><div class="ytd-value">{{ ytdData.ytdBasicSalary | money }}</div></div>
+          <div class="ytd-card"><div class="ytd-label">YTD Allowances</div><div class="ytd-value">{{ ytdData.ytdAllowances | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD EPF</div><div class="ytd-value">-{{ ytdData.ytdEpf | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD SOCSO</div><div class="ytd-value">-{{ ytdData.ytdSocso | money }}</div></div>
+          <div class="ytd-card negative" *ngIf="ytdData.ytdEis"><div class="ytd-label">YTD EIS</div><div class="ytd-value">-{{ ytdData.ytdEis | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD PCB</div><div class="ytd-value">-{{ ytdData.ytdTax | money }}</div></div>
+          <div class="ytd-card negative"><div class="ytd-label">YTD Deductions</div><div class="ytd-value">-{{ ytdData.ytdDeductions | money }}</div></div>
+          <div class="ytd-card net"><div class="ytd-label">YTD Net Salary</div><div class="ytd-value">{{ ytdData.ytdNetSalary | money }}</div></div>
         </div>
         <table class="ytd-table">
           <thead><tr><th>Month</th><th>Gross</th><th>EPF</th><th>SOCSO</th><th>PCB</th><th>Net</th><th>Status</th></tr></thead>
           <tbody>
             <tr *ngFor="let m of ytdData.monthlyBreakdown">
               <td>{{ m.monthName }}<span class="prorated-badge" *ngIf="m.isProrated">&nbsp;<i class="bi bi-scissors"></i></span></td>
-              <td>RM {{ m.grossIncome | number:'1.2-2' }}</td>
-              <td>-RM {{ m.epfAmount | number:'1.2-2' }}</td>
-              <td>-RM {{ m.socsoAmount | number:'1.2-2' }}</td>
-              <td>-RM {{ m.taxAmount | number:'1.2-2' }}</td>
-              <td class="net">RM {{ m.netSalary | number:'1.2-2' }}</td>
+              <td>{{ m.grossIncome | money }}</td>
+              <td>-{{ m.epfAmount | money }}</td>
+              <td>-{{ m.socsoAmount | money }}</td>
+              <td>-{{ m.taxAmount | money }}</td>
+              <td class="net">{{ m.netSalary | money }}</td>
               <td><span class="status-badge processed">{{ m.status }}</span></td>
             </tr>
           </tbody>
@@ -245,23 +245,23 @@
         <div class="ea-section">
           <div class="ea-section-title">Part B &mdash; Employment Income ({{ eaData.monthsCovered }} months)</div>
           <div class="ea-grid">
-            <div class="ea-row"><span class="ea-label">B1. Gross Salary</span><span class="ea-value amount">RM {{ eaData.totalBasicSalary | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">B2. Allowances &amp; Benefits</span><span class="ea-value amount">RM {{ eaData.totalAllowances | number:'1.2-2' }}</span></div>
-            <div class="ea-row total"><span class="ea-label">B. Total Gross Income</span><span class="ea-value amount">RM {{ eaData.totalGrossIncome | number:'1.2-2' }}</span></div>
+            <div class="ea-row"><span class="ea-label">B1. Gross Salary</span><span class="ea-value amount">{{ eaData.totalBasicSalary | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">B2. Allowances &amp; Benefits</span><span class="ea-value amount">{{ eaData.totalAllowances | money }}</span></div>
+            <div class="ea-row total"><span class="ea-label">B. Total Gross Income</span><span class="ea-value amount">{{ eaData.totalGrossIncome | money }}</span></div>
           </div>
         </div>
         <div class="ea-section">
           <div class="ea-section-title">Part C &mdash; Statutory Deductions</div>
           <div class="ea-grid">
-            <div class="ea-row"><span class="ea-label">C1. EPF (Employee)</span><span class="ea-value amount negative">RM {{ eaData.totalEpfEmployee | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C2. SOCSO{{ eaData.totalEisEmployee ? ' and EIS' : '' }} (Employee)</span><span class="ea-value amount negative">RM {{ eaData.totalSocsoEmployee + (eaData.totalEisEmployee || 0) | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C3. PCB / MTD</span><span class="ea-value amount negative">RM {{ eaData.totalPcbMtd | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C4. Other Deductions</span><span class="ea-value amount negative">RM {{ eaData.totalOtherDeductions | number:'1.2-2' }}</span></div>
+            <div class="ea-row"><span class="ea-label">C1. EPF (Employee)</span><span class="ea-value amount negative">{{ eaData.totalEpfEmployee | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C2. SOCSO{{ eaData.totalEisEmployee ? ' and EIS' : '' }} (Employee)</span><span class="ea-value amount negative">{{ eaData.totalSocsoEmployee + (eaData.totalEisEmployee || 0) | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C3. PCB / MTD</span><span class="ea-value amount negative">{{ eaData.totalPcbMtd | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C4. Other Deductions</span><span class="ea-value amount negative">{{ eaData.totalOtherDeductions | money }}</span></div>
           </div>
         </div>
         <div class="ea-section ea-summary">
-          <div class="ea-row total"><span class="ea-label">Taxable Income (Gross &minus; EPF)</span><span class="ea-value amount">RM {{ eaData.taxableIncome | number:'1.2-2' }}</span></div>
-          <div class="ea-row net"><span class="ea-label">Total Net Salary Paid</span><span class="ea-value amount">RM {{ eaData.totalNetSalary | number:'1.2-2' }}</span></div>
+          <div class="ea-row total"><span class="ea-label">Taxable Income (Gross &minus; EPF)</span><span class="ea-value amount">{{ eaData.taxableIncome | money }}</span></div>
+          <div class="ea-row net"><span class="ea-label">Total Net Salary Paid</span><span class="ea-value amount">{{ eaData.totalNetSalary | money }}</span></div>
         </div>
         <div class="ea-generated">Generated: {{ eaData.generatedOn }}</div>
       </ng-container>

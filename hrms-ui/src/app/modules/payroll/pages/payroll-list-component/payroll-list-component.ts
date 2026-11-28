@@ -7,11 +7,12 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-payroll-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoneyInputDirective, RouterLink],
+  imports: [CommonModule, FormsModule, MoneyInputDirective, RouterLink, MoneyPipe],
   templateUrl: './payroll-list-component.html',
   styleUrls: ['./payroll-list-component.scss']
 })

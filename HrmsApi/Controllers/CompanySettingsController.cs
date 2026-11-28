@@ -40,7 +40,9 @@ public class CompanySettingsController : ControllerBase
             legalName   = s.IsConfigured ? s.LegalName : null,
             s.BrandColor,
             logoUrl     = LogoUrl(s),
-            s.IsConfigured
+            s.IsConfigured,
+            companyType = CompanyTypes.Normalize(s.CompanyType),
+            country     = CountryDto(Countries.For(s.Country))
         });
     }
 
@@ -130,13 +132,25 @@ public class CompanySettingsController : ControllerBase
     private static string? LogoUrl(CompanySettings s) =>
         s.LogoData == null ? null : $"/api/company-settings/logo?v={s.UpdatedAt.Ticks}";
 
+    /// <summary>What clients need to show money, times and phone numbers the company's way.</summary>
+    internal static object CountryDto(CountryProfile c) => new
+    {
+        code = c.Code, name = c.Name,
+        currencyCode = c.CurrencyCode, currencySymbol = c.CurrencySymbol, symbolSpace = c.SymbolSpace,
+        numberLocale = c.NumberLocale, timeZone = c.TimeZone,
+        utcOffsetMinutes = (int)c.UtcOffset.TotalMinutes, phoneCode = c.PhoneCode
+    };
+
     private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
     private static object ToDto(CompanySettings s) => new
     {
         s.LegalName, s.DisplayName, s.RegistrationNo, s.EmployerTaxNo, s.TaxBranch,
         s.Address, s.Phone, s.Website, s.HrOfficerName, s.HrOfficerPosition,
-        s.BrandColor, logoUrl = LogoUrl(s), s.IsConfigured, s.UpdatedAt
+        s.BrandColor, logoUrl = LogoUrl(s), s.IsConfigured, s.UpdatedAt,
+        // Read-only here: set by the Super Admin portal
+        companyType = CompanyTypes.Normalize(s.CompanyType),
+        country     = CountryDto(Countries.For(s.Country))
     };
 
     private Task Audit(string action, string description, string? oldValues = null, string? newValues = null)

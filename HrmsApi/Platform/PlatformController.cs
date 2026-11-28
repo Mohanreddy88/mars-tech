@@ -158,6 +158,9 @@ public class PlatformController : ControllerBase
                     BrandColor     = req.BrandColor.ToUpperInvariant(),
                     HrOfficerName  = "HR DEPARTMENT",
                     HrOfficerPosition = "HR",
+                    Country        = req.Country,
+                    CompanyType    = req.CompanyType,
+                    SchoolFeaturesEnabled = CompanyTypes.ForcedSchoolFeatures(req.CompanyType) ?? false,
                 });
                 company.Users.Add(new User
                 {
@@ -203,7 +206,8 @@ public class PlatformController : ControllerBase
             emailQueued = true;
         }
 
-        await Audit("Created company", slug, $"{req.LegalName.Trim()} · database {database} · admin {req.AdminUsername.Trim()}");
+        await Audit("Created company", slug,
+            $"{req.LegalName.Trim()} · {Countries.For(req.Country).Name} · {req.CompanyType} · database {database} · admin {req.AdminUsername.Trim()}");
         return Ok(new
         {
             tenant = await Describe(tenant),
@@ -220,6 +224,7 @@ public class PlatformController : ControllerBase
         var tenant = await _db.Tenants.FirstOrDefaultAsync(t => t.Slug == slug);
         if (tenant == null) return NotFound(new { message = "Company not found." });
 
+        var changes = new List<string>();
         await using (var company = OpenCompany(tenant))
         {
             var s = await GetSettings(company);
@@ -228,6 +233,18 @@ public class PlatformController : ControllerBase
             s.RegistrationNo = Clean(req.RegistrationNo);
             s.EmployerTaxNo  = Clean(req.EmployerTaxNo);
             s.BrandColor     = req.BrandColor.ToUpperInvariant();
+            if (req.Country != null && req.Country != s.Country)
+            {
+                changes.Add($"country {Countries.For(s.Country).Name} → {Countries.For(req.Country).Name}");
+                s.Country = req.Country;
+            }
+            if (req.CompanyType != null && req.CompanyType != CompanyTypes.Normalize(s.CompanyType))
+            {
+                changes.Add($"type {CompanyTypes.Normalize(s.CompanyType)} → {req.CompanyType}");
+                s.CompanyType = req.CompanyType;
+                // School data is kept when switching to "Company"; only the menus and endpoints close
+                if (CompanyTypes.ForcedSchoolFeatures(req.CompanyType) is bool forced) s.SchoolFeaturesEnabled = forced;
+            }
             s.UpdatedAt      = DateTime.UtcNow;
             await company.SaveChangesAsync();
         }
@@ -237,7 +254,7 @@ public class PlatformController : ControllerBase
         await _db.SaveChangesAsync();
         _catalog.Invalidate();
 
-        await Audit("Edited company details", slug, null);
+        await Audit("Edited company details", slug, changes.Count == 0 ? null : string.Join(" · ", changes));
         return Ok(await Describe(tenant));
     }
 
@@ -354,6 +371,8 @@ public class PlatformController : ControllerBase
     private async Task<object> Describe(Tenant t)
     {
         string? legalName = null, registrationNo = null, employerTaxNo = null, brandColor = null, logoUrl = null;
+        string country = Countries.MalaysiaCode, companyType = CompanyTypes.Both;
+        bool schoolFeatures = false;
         int? employees = null, users = null;
         string? error = null;
 
@@ -363,8 +382,12 @@ public class PlatformController : ControllerBase
             {
                 await using var company = OpenCompany(t);
                 var s = await company.CompanySettings.AsNoTracking()
-                    .Select(c => new { c.LegalName, c.RegistrationNo, c.EmployerTaxNo, c.BrandColor, HasLogo = c.LogoData != null, c.UpdatedAt })
+                    .Select(c => new { c.LegalName, c.RegistrationNo, c.EmployerTaxNo, c.BrandColor, HasLogo = c.LogoData != null, c.UpdatedAt,
+                                       c.Country, c.CompanyType, c.SchoolFeaturesEnabled })
                     .FirstOrDefaultAsync();
+                country        = Countries.For(s?.Country).Code;
+                companyType    = CompanyTypes.Normalize(s?.CompanyType);
+                schoolFeatures = s?.SchoolFeaturesEnabled == true;
                 legalName      = string.IsNullOrWhiteSpace(s?.LegalName) ? null : s!.LegalName;
                 registrationNo = s?.RegistrationNo;
                 employerTaxNo  = s?.EmployerTaxNo;
@@ -386,6 +409,7 @@ public class PlatformController : ControllerBase
             url = _opts.UrlFor(t.Slug),
             isRoot = t.Slug == _opts.RootTenant,
             legalName, registrationNo, employerTaxNo, brandColor = brandColor ?? "#C62828", logoUrl,
+            country, companyType, schoolFeatures,
             employees, users, error
         };
     }
@@ -463,6 +487,14 @@ public class CreateTenantRequest
     public string AdminUsername { get; set; } = "admin";
 
     public bool SendWelcomeEmail { get; set; } = true;
+
+    /// <summary>"MY" (default) or "IN" — currency, local time, phone prefix.</summary>
+    [RegularExpression("^(MY|IN)$", ErrorMessage = "Choose Malaysia or India.")]
+    public string Country { get; set; } = Countries.MalaysiaCode;
+
+    /// <summary>"Both" (default), "Company" or "School" — which menus the company sees.</summary>
+    [RegularExpression("^(Both|Company|School)$", ErrorMessage = "Choose Company, School or Both.")]
+    public string CompanyType { get; set; } = CompanyTypes.Both;
 }
 
 public class UpdateTenantRequest
@@ -476,4 +508,12 @@ public class UpdateTenantRequest
     public string BrandColor { get; set; } = "#0E7490";
 
     [EmailAddress, StringLength(200)] public string? ContactEmail { get; set; }
+
+    /// <summary>Null = leave as it is.</summary>
+    [RegularExpression("^(MY|IN)$", ErrorMessage = "Choose Malaysia or India.")]
+    public string? Country { get; set; }
+
+    /// <summary>Null = leave as it is.</summary>
+    [RegularExpression("^(Both|Company|School)$", ErrorMessage = "Choose Company, School or Both.")]
+    public string? CompanyType { get; set; }
 }

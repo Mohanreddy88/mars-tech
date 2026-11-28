@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { CompanyType, CountryProfile, setCountry } from '../country';
 
 /** Branding shown before login (login page) and in the sidebar. */
 export interface CompanyBranding {
@@ -10,6 +11,10 @@ export interface CompanyBranding {
   brandColor: string;
   logoUrl: string | null;
   isConfigured: boolean;
+  /** Which menus show: "Both" (HR + School when switched on), "Company" (HR only), "School" (school first). */
+  companyType: CompanyType;
+  /** Currency, local time, phone code (Malaysia unless the company chose another country). */
+  country: CountryProfile | null;
 }
 
 /** All fields, for the Company Settings page (admin only). */
@@ -28,9 +33,12 @@ export interface CompanySettings {
   logoUrl: string | null;
   isConfigured: boolean;
   updatedAt: string;
+  /** Read-only here (set in the Super Admin portal). */
+  companyType: CompanyType;
+  country: CountryProfile;
 }
 
-export type CompanySettingsUpdate = Omit<CompanySettings, 'logoUrl' | 'isConfigured' | 'updatedAt'>;
+export type CompanySettingsUpdate = Omit<CompanySettings, 'logoUrl' | 'isConfigured' | 'updatedAt' | 'companyType' | 'country'>;
 
 @Injectable({ providedIn: 'root' })
 export class CompanySettingsService {
@@ -48,9 +56,30 @@ export class CompanySettingsService {
     if (this.loaded && !force) return;
     this.loaded = true;
     this.http.get<CompanyBranding>(`${this.apiUrl}/public`).subscribe({
-      next: b => this.brandingSubject.next({ ...b, logoUrl: this.absolute(b.logoUrl) }),
+      next: b => this.apply(b),
       error: () => { this.loaded = false; }
     });
+  }
+
+  /**
+   * At app start (app.config.ts): load branding and the company's country before the first page
+   * shows, so amounts appear in the right currency at once. Never blocks the app for long and
+   * never fails it: on error or after 5 s the app starts with Malaysian defaults.
+   */
+  init(): Promise<void> {
+    this.loaded = true;
+    return new Promise(resolve => {
+      const timer = setTimeout(resolve, 5000);
+      this.http.get<CompanyBranding>(`${this.apiUrl}/public`).subscribe({
+        next: b => { this.apply(b); clearTimeout(timer); resolve(); },
+        error: () => { this.loaded = false; clearTimeout(timer); resolve(); }
+      });
+    });
+  }
+
+  private apply(b: CompanyBranding): void {
+    setCountry(b.country);
+    this.brandingSubject.next({ ...b, companyType: b.companyType ?? 'Both', logoUrl: this.absolute(b.logoUrl) });
   }
 
   get(): Observable<CompanySettings> {

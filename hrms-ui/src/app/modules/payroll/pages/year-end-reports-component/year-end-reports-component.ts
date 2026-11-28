@@ -7,6 +7,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PayrollService } from '../../../../core/services/payroll.service';
 import { EaForm } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 interface YearEndEmployee {
   employeeId: number;
@@ -33,7 +34,7 @@ interface YearEndEmployee {
 @Component({
   selector: 'app-year-end-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, MoneyPipe],
   templateUrl: './year-end-reports-component.html',
   styleUrls: ['./year-end-reports-component.scss']
 })

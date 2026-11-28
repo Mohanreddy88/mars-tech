@@ -139,14 +139,27 @@
         </section>
 
         <section class="card-section">
+          <h4>Country and company type</h4>
+          <p class="mb-1"><strong>Country:</strong> {{ countryName }} · <strong>Currency:</strong> {{ currencyName }}</p>
+          <p class="mb-1"><strong>Type:</strong>
+            {{ companyType === 'School' ? 'School' : companyType === 'Company' ? 'Company (HR & payroll only)' : 'Company and school' }}</p>
+          <small class="d-block">Set by Mars HRMS support. Contact us to change it.</small>
+        </section>
+
+        <section class="card-section">
           <h4>School features</h4>
-          <label class="toggle-wrap">
-            <input type="checkbox" [ngModel]="schoolEnabled" (ngModelChange)="setSchool($event)" [disabled]="savingSchool" />
-            <span class="toggle-track" [class.on]="schoolEnabled"></span>
-            <span class="toggle-text">{{ schoolEnabled ? 'On' : 'Off' }}</span>
-          </label>
+          @if (schoolSwitchFixed) {
+            <p class="mb-1"><strong>{{ schoolEnabled ? 'On' : 'Off' }}</strong>
+              ({{ companyType === 'School' ? 'always on for a school' : 'not used by this company type' }})</p>
+          } @else {
+            <label class="toggle-wrap">
+              <input type="checkbox" [ngModel]="schoolEnabled" (ngModelChange)="setSchool($event)" [disabled]="savingSchool" />
+              <span class="toggle-track" [class.on]="schoolEnabled"></span>
+              <span class="toggle-text">{{ schoolEnabled ? 'On' : 'Off' }}</span>
+            </label>
+          }
           <small class="d-block mt-2">For schools and kindergartens: classes, children, parent logins, announcements and
-            parent ↔ teacher messages. Saved straight away.</small>
+            parent ↔ teacher messages.@if (!schoolSwitchFixed) { Saved straight away.}</small>
 
           @if (schoolEnabled && times) {
             <!-- School day timings: late arrivals, automatic absent / check-out, check-out time suggestion -->

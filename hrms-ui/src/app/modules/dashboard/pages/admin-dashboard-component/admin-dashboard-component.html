@@ -81,7 +81,7 @@
           <i class="bi bi-cash-stack"></i>
         </div>
         <div class="stat-content">
-          <h3>RM {{ dashboardData.stats.currentMonthPayrollAmount | number:'1.2-2' }}</h3>
+          <h3>{{ dashboardData.stats.currentMonthPayrollAmount | money }}</h3>
           <p>Current Month Payroll</p>
           <span class="stat-detail">{{ dashboardData.stats.currentMonthPayrolls }} payslips</span>
         </div>
@@ -429,7 +429,7 @@
               </div>
               <div class="payroll-stats">
                 <span class="count">{{ payroll.count }} payslips</span>
-                <span class="amount">RM {{ payroll.totalAmount | number:'1.2-2' }}</span>
+                <span class="amount">{{ payroll.totalAmount | money }}</span>
               </div>
             </div>
           </div>
