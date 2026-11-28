@@ -89,6 +89,46 @@ public class CountryAndCompanyTypeTests
             .Should().BeOfType<OkObjectResult>();
     }
 
+    [Theory]
+    [InlineData("MY")]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Malaysia_school_menu_is_exactly_the_old_menu(string? country)
+    {
+        SchoolMenu.ForAdmin(country).Select(i => $"{i.Key}:{i.Label}").Should().Equal(
+            "classes:Classes", "timetable:Timetable", "registrations:Registrations", "pickup-people:Pick-up People",
+            "attendance:Attendance & Reports", "announcements:Announcements", "stories:Stories", "banners:Banners",
+            "messages:Messages", "fees:Fees");
+        SchoolMenu.ForTeacher(country).Select(i => $"{i.Key}:{i.Label}").Should().Equal(
+            "my-class:My Class", "attendance:Attendance & Reports", "timetable:Class Timetable",
+            "messages:Messages", "announcements:Announcements", "stories:Stories");
+    }
+
+    [Fact]
+    public void India_school_menu_uses_indian_names()
+    {
+        var admin = SchoolMenu.ForAdmin("IN");
+        admin.Single(i => i.Key == "registrations").Label.Should().Be("Admission");
+        admin.Single(i => i.Key == "classes").Label.Should().Be("Classes & Sections");
+        admin.Should().NotContain(i => i.Key == "pickup-people");
+        SchoolMenu.ForTeacher("IN").Should().Contain(i => i.Key == "my-class");
+    }
+
+    [Theory]
+    [InlineData("MY", "Registrations")]
+    [InlineData("IN", "Admission")]
+    public async Task School_me_returns_the_country_menu(string country, string registrationsLabel)
+    {
+        var db = Db(CompanyTypes.School, true);
+        db.CompanySettings.Single().Country = country;
+        db.Users.Add(new User { Id = 1, Username = "admin", Email = "a@test", Role = "Admin" });
+        db.SaveChanges();
+
+        var ok = (await School(db).Me()).Should().BeOfType<OkObjectResult>().Subject;
+        var menu = (IEnumerable<SchoolMenuItem>)ok.Value!.GetType().GetProperty("menu")!.GetValue(ok.Value)!;
+        menu.Single(i => i.Key == "registrations").Label.Should().Be(registrationsLabel);
+    }
+
     private static HrmsDbContext Db(string type, bool school)
     {
         var db = new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>()

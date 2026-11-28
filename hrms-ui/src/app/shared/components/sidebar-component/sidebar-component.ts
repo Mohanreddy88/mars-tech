@@ -6,7 +6,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { filter } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
 import { CompanySettingsService, CompanyBranding } from '../../../core/services/company-settings.service';
-import { SchoolService, SchoolMe } from '../../../core/services/school.service';
+import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/school.service';
 
 @Component({
   selector: 'app-sidebar-component',
@@ -85,6 +85,51 @@ export class SidebarComponent implements OnInit {
         this.scrollActiveIntoView();
       });
   }
+
+  /**
+   * School menu entries for this login. The API decides which pages and names a country gets
+   * (school/me → menu); here each page key gets its address and icon. Unknown keys (a page this
+   * version of the web app doesn't have yet) are skipped. Without a menu from the API (older
+   * server) the Malaysian menu is used, as before.
+   */
+  schoolMenu(role: 'admin' | 'teacher'): { key: string; label: string; route: string; icon: string }[] {
+    const items = this.school?.menu?.length ? this.school.menu
+      : role === 'admin' ? SidebarComponent.defaultAdminMenu : SidebarComponent.defaultTeacherMenu;
+    return items.flatMap(i => {
+      const page = SidebarComponent.schoolPages[i.key];
+      if (!page) return [];
+      const icon = role === 'teacher' && i.key === 'timetable' ? 'bi-calendar3-week' : page.icon;
+      return [{ key: i.key, label: i.label, route: page.route, icon }];
+    });
+  }
+
+  private static readonly schoolPages: Record<string, { route: string; icon: string }> = {
+    'classes':       { route: '/school/classes',       icon: 'bi-easel2' },
+    'my-class':      { route: '/school/my-class',      icon: 'bi-easel2' },
+    'timetable':     { route: '/school/timetable',     icon: 'bi-clock-history' },
+    'registrations': { route: '/school/registrations', icon: 'bi-person-vcard' },
+    'pickup-people': { route: '/school/pickup-people', icon: 'bi-person-check' },
+    'attendance':    { route: '/school/attendance',    icon: 'bi-calendar2-check' },
+    'announcements': { route: '/school/announcements', icon: 'bi-megaphone' },
+    'stories':       { route: '/school/stories',       icon: 'bi-images' },
+    'banners':       { route: '/school/banners',       icon: 'bi-images' },
+    'messages':      { route: '/school/messages',      icon: 'bi-chat-dots' },
+    'fees':          { route: '/school/fees',          icon: 'bi-cash-coin' }
+  };
+
+  private static readonly defaultAdminMenu: SchoolMenuItem[] = [
+    { key: 'classes', label: 'Classes' }, { key: 'timetable', label: 'Timetable' },
+    { key: 'registrations', label: 'Registrations' }, { key: 'pickup-people', label: 'Pick-up People' },
+    { key: 'attendance', label: 'Attendance & Reports' }, { key: 'announcements', label: 'Announcements' },
+    { key: 'stories', label: 'Stories' }, { key: 'banners', label: 'Banners' },
+    { key: 'messages', label: 'Messages' }, { key: 'fees', label: 'Fees' }
+  ];
+
+  private static readonly defaultTeacherMenu: SchoolMenuItem[] = [
+    { key: 'my-class', label: 'My Class' }, { key: 'attendance', label: 'Attendance & Reports' },
+    { key: 'timetable', label: 'Class Timetable' }, { key: 'messages', label: 'Messages' },
+    { key: 'announcements', label: 'Announcements' }, { key: 'stories', label: 'Stories' }
+  ];
 
   /** The menu scrolls on its own; keep the item for the current page visible (e.g. Master → Departments). */
   private scrollActiveIntoView(): void {

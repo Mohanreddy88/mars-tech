@@ -52,47 +52,14 @@
         </li>
         @if (schoolMenuOpen) {
           <ul class="submenu">
-            <li routerLink="/school/classes" routerLinkActive="active-submenu">
-              <i class="bi bi-easel2"></i>
-              <span>Classes</span>
-            </li>
-            <li routerLink="/school/timetable" routerLinkActive="active-submenu">
-              <i class="bi bi-clock-history"></i>
-              <span>Timetable</span>
-            </li>
-            <li routerLink="/school/registrations" routerLinkActive="active-submenu">
-              <i class="bi bi-person-vcard"></i>
-              <span>Registrations</span>
-            </li>
-            <li routerLink="/school/pickup-people" routerLinkActive="active-submenu">
-              <i class="bi bi-person-check"></i>
-              <span>Pick-up People</span>
-            </li>
-            <li routerLink="/school/attendance" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar2-check"></i>
-              <span>Attendance &amp; Reports</span>
-            </li>
-            <li routerLink="/school/announcements" routerLinkActive="active-submenu">
-              <i class="bi bi-megaphone"></i>
-              <span>Announcements</span>
-            </li>
-            <li routerLink="/school/stories" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Stories</span>
-            </li>
-            <li routerLink="/school/banners" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Banners</span>
-            </li>
-            <li routerLink="/school/messages" routerLinkActive="active-submenu">
-              <i class="bi bi-chat-dots"></i>
-              <span>Messages</span>
-              @if (unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
-            </li>
-            <li routerLink="/school/fees" routerLinkActive="active-submenu">
-              <i class="bi bi-cash-coin"></i>
-              <span>Fees</span>
-            </li>
+            <!-- Pages and names come from the company's country (API: school/me → menu) -->
+            @for (item of schoolMenu('admin'); track item.key) {
+              <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                <i class="bi {{ item.icon }}"></i>
+                <span>{{ item.label }}</span>
+                @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              </li>
+            }
           </ul>
         }
       }
@@ -280,31 +247,14 @@
         </li>
         @if (schoolMenuOpen) {
           <ul class="submenu">
-            <li routerLink="/school/my-class" routerLinkActive="active-submenu">
-              <i class="bi bi-easel2"></i>
-              <span>My Class</span>
-            </li>
-            <li routerLink="/school/attendance" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar2-check"></i>
-              <span>Attendance &amp; Reports</span>
-            </li>
-            <li routerLink="/school/timetable" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar3-week"></i>
-              <span>Class Timetable</span>
-            </li>
-            <li routerLink="/school/messages" routerLinkActive="active-submenu">
-              <i class="bi bi-chat-dots"></i>
-              <span>Messages</span>
-              @if (unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
-            </li>
-            <li routerLink="/school/announcements" routerLinkActive="active-submenu">
-              <i class="bi bi-megaphone"></i>
-              <span>Announcements</span>
-            </li>
-            <li routerLink="/school/stories" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Stories</span>
-            </li>
+            <!-- Pages and names come from the company's country (API: school/me → menu) -->
+            @for (item of schoolMenu('teacher'); track item.key) {
+              <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                <i class="bi {{ item.icon }}"></i>
+                <span>{{ item.label }}</span>
+                @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              </li>
+            }
           </ul>
         }
       }

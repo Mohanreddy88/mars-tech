@@ -30,6 +30,14 @@ export interface SchoolMe {
   isParent: boolean;
   classes: { id: number; name: string }[];
   children: ChildSummary[] | null;
+  /** School menu for this company's country and this login (admin / class teacher); empty otherwise. */
+  menu?: SchoolMenuItem[];
+}
+
+/** A School menu entry: page key (mapped to a page by the client) and its name in this country. */
+export interface SchoolMenuItem {
+  key: string;
+  label: string;
 }
 
 export interface ChildSummary {

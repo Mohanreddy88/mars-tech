@@ -61,6 +61,11 @@ public class SchoolController : ControllerBase
             isParent  = me.IsParent,
             classes,
             children,
+            // The School menu for this company's country (empty when it doesn't apply to this login)
+            menu = !enabled ? Array.Empty<SchoolMenuItem>()
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country)
+                 : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country)
+                 : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),
             // The school's contact details (Company Settings), for the parent app's "School" page
             school = new
             {
