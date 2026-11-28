@@ -14,6 +14,7 @@
           @if (downloading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-spreadsheet"></i> }
           Admission Register
         </button>
+        <button class="btn btn-outline-primary" (click)="importing = true"><i class="bi bi-file-earmark-arrow-up"></i> Import from Excel</button>
         <button class="btn btn-outline-secondary" (click)="openSettings()" title="Admission numbers"><i class="bi bi-gear"></i> Settings</button>
       }
       <button class="btn btn-primary" (click)="wizard = true"><i class="bi bi-person-plus"></i> New registration</button>
@@ -39,6 +40,8 @@
 </div>
 
 @if (wizard) { <app-registration-wizard (closed)="wizardClosed($event)" /> }
+
+@if (importing) { <app-admission-import (closed)="importClosed($event)" /> }
 
 @if (settings; as s) {
   <div class="modal-overlay" (click)="settings = null">

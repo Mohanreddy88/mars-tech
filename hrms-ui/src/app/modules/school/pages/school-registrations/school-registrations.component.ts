@@ -9,6 +9,7 @@ import { SchoolStudentsComponent } from '../school-students/school-students.comp
 import { SchoolParentsComponent } from '../school-parents/school-parents.component';
 import { SchoolFamiliesComponent } from '../school-families/school-families.component';
 import { RegistrationWizardComponent } from '../../components/registration-wizard/registration-wizard.component';
+import { AdmissionImportComponent } from '../../components/admission-import/admission-import.component';
 
 export type RegistrationTab = 'children' | 'parents' | 'families';
 
@@ -20,7 +21,7 @@ export type RegistrationTab = 'children' | 'parents' | 'families';
 @Component({
   selector: 'app-school-registrations',
   standalone: true,
-  imports: [CommonModule, FormsModule, SchoolStudentsComponent, SchoolParentsComponent, SchoolFamiliesComponent, RegistrationWizardComponent],
+  imports: [CommonModule, FormsModule, SchoolStudentsComponent, SchoolParentsComponent, SchoolFamiliesComponent, RegistrationWizardComponent, AdmissionImportComponent],
   templateUrl: './school-registrations.component.html',
   styleUrls: ['../../school-shared.scss', './school-registrations.component.scss']
 })
@@ -62,6 +63,12 @@ export class SchoolRegistrationsComponent implements OnInit {
   // ── India: Admission Register and admission-number settings ──
 
   readonly isIndia = country().code === 'IN';
+  importing = false;
+
+  importClosed(added: boolean): void {
+    this.importing = false;
+    if (added) this.version++;
+  }
   downloading = false;
   settings: AdmissionSettings | null = null;
   settingsError = '';

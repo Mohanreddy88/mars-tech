@@ -457,6 +457,73 @@ public class AdmissionController : ControllerBase
         return (current, next, null);
     }
 
+    // ── Import from Excel ───────────────────────────────────────────
+
+    /// <summary>GET /api/school/admission/import/template — the Excel template with the school's classes in a drop-down.</summary>
+    [HttpGet("import/template")]
+    public async Task<IActionResult> ImportTemplate()
+    {
+        var company = await _settings.GetAsync();
+        var classes = await _db.SchoolClasses.AsNoTracking().Where(c => c.IsActive)
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).Select(c => c.Name).ToListAsync();
+        return File(AdmissionImport.Template(classes, company.NameForDisplay),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Admission-Import-Template.xlsx");
+    }
+
+    /// <summary>POST /api/school/admission/import/preview — multipart "file": every row checked, nothing saved.</summary>
+    [HttpPost("import/preview")]
+    [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
+    public async Task<IActionResult> ImportPreview(IFormFile? file)
+    {
+        var (rows, error) = await ReadImportAsync(file);
+        if (error != null) return BadRequest(new { message = error });
+        return Ok(new
+        {
+            total = rows.Count,
+            ok = rows.Count(r => r.Ok),
+            withErrors = rows.Count(r => !r.Ok),
+            rows = rows.Select(r => new
+            {
+                r.RowNo, r.FullName, r.ClassName, r.Gender, r.DateOfBirth, r.AdmissionNo,
+                father = r.Father == null ? null : new { r.Father.FullName, r.Father.Phone, linked = r.Father.ExistingId != null },
+                mother = r.Mother == null ? null : new { r.Mother.FullName, r.Mother.Phone, linked = r.Mother.ExistingId != null },
+                category = r.Admission.Category,
+                hasAadhaar = !string.IsNullOrWhiteSpace(r.Admission.Aadhaar),
+                r.Ok, r.Errors, r.Notes
+            })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/import — multipart "file": checks the file again and adds every row
+    /// without problems (rows with problems are skipped and listed).
+    /// </summary>
+    [HttpPost("import")]
+    [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file)
+    {
+        var (rows, error) = await ReadImportAsync(file);
+        if (error != null) return BadRequest(new { message = error });
+        if (!rows.Any(r => r.Ok)) return BadRequest(new { message = "No row can be added: correct the problems shown and try again." });
+
+        var company = await _settings.GetAsync();
+        var ids = await AdmissionImport.ImportAsync(_db, rows, company, _secret);
+        var skipped = rows.Where(r => !r.Ok).Select(r => r.RowNo).ToList();
+        await Audit("Created", "Student", "0",
+            $"Imported {ids.Count} child(ren) from Excel ({file!.FileName}){(skipped.Count > 0 ? $"; skipped rows {string.Join(", ", skipped.Take(30))}" : "")}");
+        return Ok(new { added = ids.Count, skipped = skipped.Count, skippedRows = skipped });
+    }
+
+    private async Task<(List<ImportRow> rows, string? error)> ReadImportAsync(IFormFile? file)
+    {
+        if (file == null || file.Length == 0) return (new(), "Choose the Excel file.");
+        if (file.Length > MaxDocumentBytes) return (new(), "The file is larger than 5 MB. Split it into smaller files.");
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer);
+        buffer.Position = 0;
+        return await AdmissionImport.ReadAsync(_db, buffer);
+    }
+
     // ── Admission Register ──────────────────────────────────────────
 
     /// <summary>GET /api/school/admission/register — every child ever admitted, in admission order, as an Excel file.</summary>

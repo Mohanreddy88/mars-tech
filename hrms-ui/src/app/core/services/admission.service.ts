@@ -69,6 +69,20 @@ export interface PromotionView {
 
 export type RollOrder = 'name' | 'admissionNo' | 'girlsFirst' | 'boysFirst';
 
+export interface ImportParentPreview { fullName: string; phone: string | null; linked: boolean; }
+
+/** Every row of an admission Excel file, checked (nothing saved yet). */
+export interface ImportPreview {
+  total: number;
+  ok: number;
+  withErrors: number;
+  rows: {
+    rowNo: number; fullName: string; className: string | null; gender: string | null; dateOfBirth: string | null;
+    admissionNo: string | null; father: ImportParentPreview | null; mother: ImportParentPreview | null;
+    category: string | null; hasAadhaar: boolean; ok: boolean; errors: string[]; notes: string[];
+  }[];
+}
+
 export function emptyAdmission(): AdmissionDetails {
   return {
     bloodGroup: null, religion: null, category: null, subCaste: null, isEws: false, motherTongue: null,
@@ -123,6 +137,19 @@ export class AdmissionService {
   deleteDocument(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/documents/${id}`); }
 
   register(): Observable<Blob> { return this.http.get(`${this.api}/register`, { responseType: 'blob' }); }
+
+  // Import from Excel
+  importTemplate(): Observable<Blob> { return this.http.get(`${this.api}/import/template`, { responseType: 'blob' }); }
+  importPreview(file: File): Observable<ImportPreview> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<ImportPreview>(`${this.api}/import/preview`, form);
+  }
+  importFile(file: File): Observable<{ added: number; skipped: number; skippedRows: number[] }> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<{ added: number; skipped: number; skippedRows: number[] }>(`${this.api}/import`, form);
+  }
 
   // Academic years
   years(): Observable<AcademicYearsResponse> { return this.http.get<AcademicYearsResponse>(`${this.api}/years`); }
