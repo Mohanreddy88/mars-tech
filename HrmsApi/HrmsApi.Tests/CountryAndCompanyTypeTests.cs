@@ -129,6 +129,16 @@ public class CountryAndCompanyTypeTests
         menu.Single(i => i.Key == "registrations").Label.Should().Be(registrationsLabel);
     }
 
+    [Fact]
+    public void Standard_indian_classes_in_order_with_sections()
+    {
+        StandardClasses.Names("UKG", "2nd", new[] { "B", "A" })
+            .Should().Equal("UKG-A", "UKG-B", "1st-A", "1st-B", "2nd-A", "2nd-B");
+        StandardClasses.Names("1st", "3rd", Array.Empty<string>()).Should().Equal("1st", "2nd", "3rd");
+        StandardClasses.Names("5th", "1st", new[] { "A" }).Should().BeEmpty();
+        StandardClasses.Names("Grade 1", "3rd", new[] { "A" }).Should().BeEmpty();
+    }
+
     private static HrmsDbContext Db(string type, bool school)
     {
         var db = new HrmsDbContext(new DbContextOptionsBuilder<HrmsDbContext>()

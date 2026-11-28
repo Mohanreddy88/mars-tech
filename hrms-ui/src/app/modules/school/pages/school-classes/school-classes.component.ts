@@ -6,6 +6,7 @@ import { SchoolService, SchoolClass } from '../../../../core/services/school.ser
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { country } from '../../../../core/country';
 
 /** School → Classes (admin): PG, N1, N2, K1, K2 … and each class's teacher. */
 @Component({
@@ -32,6 +33,43 @@ export class SchoolClassesComponent implements OnInit {
   form = this.blank();
 
   confirmDelete: SchoolClass | null = null;
+
+  /** India schools: "Set up standard classes" (Play … 12th with sections, as Indian schools name them). */
+  readonly isIndia = country().code === 'IN';
+  readonly standardLevels = ['Play', 'Nursery', 'LKG', 'UKG', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
+  readonly standardSections = ['A', 'B', 'C', 'D', 'E'];
+  standard: { from: string; to: string; sections: Set<string>; busy: boolean } | null = null;
+
+  openStandard(): void { this.standard = { from: 'Play', to: '12th', sections: new Set(['A']), busy: false }; }
+
+  toggleSection(s: string): void {
+    const set = this.standard!.sections;
+    set.has(s) ? set.delete(s) : set.add(s);
+  }
+
+  /** How many classes the choice makes (shown on the button). */
+  standardCount(): number {
+    const st = this.standard;
+    if (!st) return 0;
+    const a = this.standardLevels.indexOf(st.from), b = this.standardLevels.indexOf(st.to);
+    return b < a ? 0 : (b - a + 1) * Math.max(1, st.sections.size);
+  }
+
+  createStandard(): void {
+    const st = this.standard;
+    if (!st || this.standardCount() === 0) return;
+    st.busy = true;
+    this.school.createStandardClasses(st.from, st.to, [...st.sections]).subscribe({
+      next: r => {
+        this.standard = null;
+        this.toast.success('Classes', r.added
+          ? `${r.added} class${r.added === 1 ? '' : 'es'} added${r.skipped ? `, ${r.skipped} already there` : ''}.`
+          : 'Those classes are already there.');
+        this.load();
+      },
+      error: err => { st.busy = false; this.toast.error('Classes', err?.error?.message ?? 'Could not add the classes.'); this.cdr.markForCheck(); }
+    });
+  }
 
   ngOnInit(): void {
     this.load();

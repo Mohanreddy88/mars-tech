@@ -7,6 +7,16 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "applicationUrl": "https://localhost:64558;http://localhost:64559"
+    },
+    "HrmsApi (India test school)": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__DefaultConnection": "Server=localhost\\SQLEXPRESS;Database=HrmsDb_India;Trusted_Connection=True;TrustServerCertificate=True;",
+        "DB_AUTO_CREATE": "true"
+      },
+      "applicationUrl": "https://localhost:64558;http://localhost:64559"
     }
   }
 }

@@ -417,6 +417,10 @@ export class SchoolService {
 
   getClasses(): Observable<SchoolClass[]> { return this.http.get<SchoolClass[]>(`${this.api}/classes`); }
   createClass(c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/classes`, c); }
+  /** India: add the usual classes (Play … 12th) from one to another, with sections ("1st-A"); existing names are skipped. */
+  createStandardClasses(from: string, to: string, sections: string[]): Observable<{ added: number; skipped: number }> {
+    return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections });
+  }
   updateClass(id: number, c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/classes/${id}`, c); }
   deleteClass(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/classes/${id}`); }
 

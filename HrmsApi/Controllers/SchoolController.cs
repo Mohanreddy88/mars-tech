@@ -230,6 +230,34 @@ public class SchoolController : ControllerBase
         return Ok(new { c.Id });
     }
 
+    /// <summary>
+    /// POST /api/school/classes/standard — add the usual Indian classes (Play … 12th) from one class
+    /// to another, with sections ("1st-A", "1st-B"). Classes that already exist (same name) are left
+    /// as they are, so it can be run again to add more.
+    /// </summary>
+    [HttpPost("classes/standard")]
+    [Authorize(Roles = UserAccess.Admin)]
+    [RequiresSchoolFeatures]
+    public async Task<IActionResult> CreateStandardClasses([FromBody] StandardClassesRequest req)
+    {
+        var names = StandardClasses.Names(req.From ?? "", req.To ?? "", req.Sections ?? new());
+        if (names.Count == 0) return BadRequest(new { message = "Choose the first and last class (the last can't come before the first)." });
+
+        var existing = (await _db.SchoolClasses.Select(c => c.Name).ToListAsync())
+            .Select(n => n.Trim().ToLowerInvariant()).ToHashSet();
+        var order = (await _db.SchoolClasses.MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1;
+        var added = new List<string>();
+        foreach (var name in names.Where(n => !existing.Contains(n.ToLowerInvariant())))
+        {
+            _db.SchoolClasses.Add(new SchoolClass { Name = name, SortOrder = order++ });
+            added.Add(name);
+        }
+        await _db.SaveChangesAsync();
+        if (added.Count > 0)
+            await Audit("Created", "SchoolClass", "0", $"Set up {added.Count} standard class(es): {string.Join(", ", added.Take(20))}{(added.Count > 20 ? " …" : "")}");
+        return Ok(new { added = added.Count, skipped = names.Count - added.Count });
+    }
+
     [HttpPut("classes/{id:int}")]
     [Authorize(Roles = UserAccess.Admin)]
     [RequiresSchoolFeatures]
@@ -586,6 +614,16 @@ public class SchoolTimesRequest
 public class SchoolSettingsRequest
 {
     public bool Enabled { get; set; }
+}
+
+public class StandardClassesRequest
+{
+    /// <summary>First class, e.g. "Play" or "1st" (StandardClasses.India).</summary>
+    public string? From { get; set; }
+    /// <summary>Last class, e.g. "8th".</summary>
+    public string? To { get; set; }
+    /// <summary>Sections, e.g. ["A", "B"]; empty = one class per level without a section.</summary>
+    public List<string>? Sections { get; set; }
 }
 
 public class SchoolClassRequest
