@@ -203,7 +203,8 @@ export class CompanySettingsComponent implements OnInit {
       website: s.website,
       hrOfficerName: s.hrOfficerName,
       hrOfficerPosition: s.hrOfficerPosition,
-      brandColor: s.brandColor || '#C62828'
+      brandColor: s.brandColor || '#C62828',
+      workWeek: s.workWeek ?? 'MonFri'
     };
     this.isConfigured = s.isConfigured;
     this.logoUrl = this.settings.absolute(s.logoUrl);
@@ -213,7 +214,7 @@ export class CompanySettingsComponent implements OnInit {
     return {
       legalName: '', displayName: '', registrationNo: null, employerTaxNo: null, taxBranch: null,
       address: null, phone: null, website: null, hrOfficerName: null, hrOfficerPosition: null,
-      brandColor: '#C62828'
+      brandColor: '#C62828', workWeek: 'MonFri'
     };
   }
 

@@ -207,9 +207,9 @@ export class SalaryReleaseComponent implements OnInit {
   }
 
   // ── YTD ───────────────────────────────────────────────────────────────────────
-  openYtd(employeeId: number, year: number): void {
+  openYtd(employeeId: number, year: number, month?: number): void {
     this.ytdYear = year; this.ytdData = null; this.showYtdModal = true; this.ytdLoading = true;
-    this.payrollService.getYtd(employeeId, year).subscribe({
+    this.payrollService.getYtd(employeeId, year, month).subscribe({
       next: (data) => { this.ytdData = data; this.ytdLoading = false; },
       error: (err) => { this.ytdLoading = false; this.toast.error('YTD Error', err?.error?.message || 'Could not load YTD.'); this.showYtdModal = false; }
     });

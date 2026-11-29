@@ -43,7 +43,8 @@ public record EmployeeRequest(
     string?  Uan              = null,   // India: PF UAN (12 digits)
     string?  EsiNumber        = null,   // India: ESI IP number (10 digits)
     decimal? PfBasicDa        = null,   // India: monthly Basic + DA (null = whole salary)
-    bool     PfOptOut         = false   // India: not a PF member
+    bool?    PfOptOut         = null    // India: not a PF member. Left out (older clients, e.g. the
+                                        // mobile app) = Uan / EsiNumber / PfBasicDa / PfOptOut kept on update
 );
 
 // ── Attendance ────────────────────────────────────────────────────────────────

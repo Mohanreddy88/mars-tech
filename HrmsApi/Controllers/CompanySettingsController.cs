@@ -42,6 +42,7 @@ public class CompanySettingsController : ControllerBase
             logoUrl     = LogoUrl(s),
             s.IsConfigured,
             companyType = CompanyTypes.Normalize(s.CompanyType),
+            workWeek    = WorkWeek.Code(s),
             country     = CountryDto(Countries.For(s.Country))
         });
     }
@@ -79,6 +80,8 @@ public class CompanySettingsController : ControllerBase
         s.HrOfficerName     = Clean(req.HrOfficerName);
         s.HrOfficerPosition = Clean(req.HrOfficerPosition);
         s.BrandColor        = req.BrandColor.ToUpperInvariant();
+        if (req.WorkWeek is WorkWeek.MonFri or WorkWeek.MonSat)
+            s.SaturdayWorkday = req.WorkWeek == WorkWeek.MonSat;
         s.UpdatedAt         = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
@@ -148,6 +151,7 @@ public class CompanySettingsController : ControllerBase
         s.LegalName, s.DisplayName, s.RegistrationNo, s.EmployerTaxNo, s.TaxBranch,
         s.Address, s.Phone, s.Website, s.HrOfficerName, s.HrOfficerPosition,
         s.BrandColor, logoUrl = LogoUrl(s), s.IsConfigured, s.UpdatedAt,
+        workWeek = WorkWeek.Code(s),
         // Read-only here: set by the Super Admin portal
         companyType = CompanyTypes.Normalize(s.CompanyType),
         country     = CountryDto(Countries.For(s.Country))
@@ -181,4 +185,7 @@ public class UpdateCompanySettingsRequest
     [Required]
     [RegularExpression("^#[0-9A-Fa-f]{6}$", ErrorMessage = "Brand colour must look like #C62828.")]
     public string BrandColor { get; set; } = "#C62828";
+
+    /// <summary>"MonFri" or "MonSat"; left out = unchanged (older clients, e.g. the mobile app).</summary>
+    [RegularExpression("^(MonFri|MonSat)$")] public string? WorkWeek { get; set; }
 }

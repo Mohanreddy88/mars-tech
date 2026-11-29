@@ -131,13 +131,11 @@ export class MyPayslipsComponent implements OnInit {
   }
 
   // ── YTD ───────────────────────────────────────────────────────────────────────
-  openYtd(year: number): void {
-    const empId = this.authService.getEmployeeId();
-    if (!empId) return;
+  openYtd(year: number, month?: number): void {
     this.ytdData = null;
     this.showYtdModal = true;
     this.ytdLoading = true;
-    this.payrollService.getYtd(empId, year).subscribe({
+    this.http.get<YtdSummary>(`${environment.apiUrl}/selfservice/my-ytd/${year}`, { params: month ? { month } : {} }).subscribe({
       next: (data) => { this.ytdData = data; this.ytdLoading = false; },
       error: (err) => {
         this.ytdLoading = false;

@@ -62,3 +62,23 @@ export function statLabels(): StatLabels {
     ? { epf: 'PF', socso: 'ESI', eis: 'Prof. Tax', tax: 'TDS', epfEmployer: 'Employer PF', socsoEmployer: 'Employer ESI', eisEmployer: '—', all: 'PF / ESI / Prof. Tax / TDS' }
     : { epf: 'EPF', socso: 'SOCSO', eis: 'EIS', tax: 'PCB', epfEmployer: 'Employer EPF', socsoEmployer: 'Employer SOCSO', eisEmployer: 'Employer EIS', all: 'EPF / SOCSO / EIS / PCB' };
 }
+
+// ── Staff work week (Company Settings → Work week; India default Mon–Sat, Malaysia Mon–Fri) ──
+
+export type WorkWeek = 'MonFri' | 'MonSat';
+
+let workWeek: WorkWeek = 'MonFri';
+
+/** Called when the company's public settings load. */
+export function setWorkWeek(value: WorkWeek | null | undefined): void {
+  workWeek = value === 'MonSat' ? 'MonSat' : 'MonFri';
+}
+
+export function currentWorkWeek(): WorkWeek { return workWeek; }
+
+/** Not a staff working day: Sunday, and Saturday unless the company works Monday–Saturday. */
+export function isWeekendDay(date: Date): boolean {
+  const d = date.getDay();
+  return d === 0 || (d === 6 && workWeek !== 'MonSat');
+}
+

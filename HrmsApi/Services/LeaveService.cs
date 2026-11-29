@@ -341,6 +341,7 @@ public class LeaveService : ILeaveService
             .Where(d => !covering.Any(r => d.Date.Date >= r.StartDate.Date && d.Date.Date <= r.EndDate.Date))
             .ToList();
 
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
         // Consecutive days with the same code become one leave request (a weekend in between doesn't break it)
         var runs = new List<List<AttendancePeriodDay>>();
         foreach (var day in uncovered)
@@ -350,7 +351,7 @@ public class LeaveService : ILeaveService
             var joins = prev != null && prev.Note == day.Note &&
                         Enumerable.Range(1, Math.Max(0, (day.Date.Date - prev.Date.Date).Days - 1))
                             .Select(i => prev.Date.Date.AddDays(i))
-                            .All(x => x.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+                            .All(x => WorkWeek.IsWeekend(x, saturdayWorks));
             if (joins) last!.Add(day); else runs.Add(new List<AttendancePeriodDay> { day });
         }
 
@@ -441,11 +442,12 @@ public class LeaveService : ILeaveService
         }
 
         decimal days = 0;
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
 
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
             // Skip weekends
-            if (date.DayOfWeek == DayOfWeek.Saturday || date.DayOfWeek == DayOfWeek.Sunday)
+            if (WorkWeek.IsWeekend(date, saturdayWorks))
                 continue;
 
             // Skip public holidays

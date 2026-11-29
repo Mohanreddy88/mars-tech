@@ -749,7 +749,7 @@ public class PayrollController : ControllerBase
     /// Returns cumulative payroll totals for the employee for the given year.
     /// </summary>
     [HttpGet("ytd/{employeeId:int}/{year:int}")]
-    public async Task<IActionResult> GetYtd(int employeeId, int year)
+    public async Task<IActionResult> GetYtd(int employeeId, int year, [FromQuery] int? month = null)
     {
         var employee = await _db.Employees
             .Include(e => e.Department)
@@ -758,53 +758,8 @@ public class PayrollController : ControllerBase
         if (employee == null)
             return NotFound(new { message = "Employee not found." });
 
-        var payrolls = await _db.Payrolls
-            .Where(p => p.EmployeeId == employeeId && p.Year == year)
-            .OrderBy(p => p.Month)
-            .ToListAsync();
-
-        var ytd = new
-        {
-            employeeId,
-            employeeName     = employee.Name,
-            employeeCode     = employee.EmployeeCode,
-            designation      = employee.Designation,
-            departmentName   = employee.Department?.Name ?? "",
-            year,
-            monthsProcessed  = payrolls.Count,
-            ytdGrossIncome   = payrolls.Sum(p => p.GrossIncome),
-            ytdBasicSalary   = payrolls.Sum(p => p.BasicSalary),
-            ytdAllowances    = payrolls.Sum(p => p.Allowances),
-            ytdDeductions    = payrolls.Sum(p => p.Deductions),
-            ytdEpf           = payrolls.Sum(p => p.EpfAmount),
-            ytdSocso         = payrolls.Sum(p => p.SocsoAmount),
-            ytdEis           = payrolls.Sum(p => p.EisAmount),
-            ytdTax           = payrolls.Sum(p => p.TaxAmount),
-            ytdNetSalary     = payrolls.Sum(p => p.NetSalary),
-            ytdPaidLeaveDays = payrolls.Sum(p => p.PaidLeaveDays ?? 0),
-            ytdUnpaidLeaveDays = payrolls.Sum(p => p.UnpaidLeaveDays ?? 0),
-            monthlyBreakdown = payrolls.Select(p => new
-            {
-                p.Id,
-                p.Month,
-                monthName    = new DateTime(p.Year, p.Month, 1).ToString("MMMM"),
-                p.GrossIncome,
-                p.BasicSalary,
-                p.Allowances,
-                p.Deductions,
-                p.EpfAmount,
-                p.SocsoAmount,
-                p.EisAmount,
-                p.TaxAmount,
-                p.NetSalary,
-                p.Status,
-                p.IsProrated,
-                p.ProratedDays,
-                p.TotalMonthDays
-            }).ToList()
-        };
-
-        return Ok(ytd);
+        // India: the financial year (April–March) containing ?month
+        return Ok(await PayrollYtd.BuildAsync(_db, employee, year, month));
     }
 
     // ─────────────────────────────────────────────────────────────────────────────

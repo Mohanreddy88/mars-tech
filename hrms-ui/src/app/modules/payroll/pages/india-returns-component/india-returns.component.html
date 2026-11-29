@@ -1,0 +1,162 @@
+<div class="returns-page">
+  <div class="page-header">
+    <div>
+      <h3>India Returns</h3>
+      <p>The month's PF ECR file, ESI contribution sheet and professional tax summary, taken from the saved payrolls.</p>
+    </div>
+    <div class="month-pick">
+      <select class="form-select" [(ngModel)]="month" (ngModelChange)="load()" aria-label="Month">
+        @for (m of months; track m; let i = $index) { <option [ngValue]="i + 1">{{ m }}</option> }
+      </select>
+      <select class="form-select" [(ngModel)]="year" (ngModelChange)="load()" aria-label="Year">
+        @for (y of years; track y) { <option [ngValue]="y">{{ y }}</option> }
+      </select>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+  } @else if (error) {
+    <div class="alert alert-danger py-2">{{ error }}</div>
+  } @else if (data) {
+
+    @if (data.payrollCount === 0) {
+      <div class="panel empty">
+        <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+        No payrolls for {{ monthLabel }} yet. Generate the month's payroll first.
+      </div>
+    } @else {
+      @for (w of data.warnings; track w) {
+        <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle"></i> {{ w }}</div>
+      }
+
+      <div class="tabs">
+        <button [class.active]="tab === 'pf'" (click)="tab = 'pf'">PF ECR ({{ data.pf.rows.length }})</button>
+        <button [class.active]="tab === 'esi'" (click)="tab = 'esi'">ESI ({{ data.esi.rows.length }})</button>
+        <button [class.active]="tab === 'pt'" (click)="tab = 'pt'">Professional Tax ({{ data.pt.rows.length }})</button>
+      </div>
+
+      @if (tab === 'pf') {
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h5>PF — {{ monthLabel }}</h5>
+              <p>Upload the text file on the EPFO Unified Portal (ECR upload). Amounts are whole rupees; NCP days = unpaid leave days.</p>
+            </div>
+            <button class="btn btn-primary" (click)="downloadPf()" [disabled]="downloading === 'pf' || data.pf.rows.length === uanMissing">
+              @if (downloading === 'pf') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-download"></i> }
+              Download ECR file
+            </button>
+          </div>
+          <div class="totals">
+            <div><small>EPF (employee)</small><strong>{{ data.pf.totals.epfEmployee | money }}</strong></div>
+            <div><small>EPS (pension)</small><strong>{{ data.pf.totals.epsEmployer | money }}</strong></div>
+            <div><small>EPF – EPS (employer)</small><strong>{{ data.pf.totals.epfEmployerDiff | money }}</strong></div>
+            <div><small>Total to remit</small><strong>{{ data.pf.totals.epfEmployee + data.pf.totals.epsEmployer + data.pf.totals.epfEmployerDiff | money }}</strong></div>
+            <div><small>EDLI wages</small><strong>{{ data.pf.totals.edliWages | money }}</strong></div>
+          </div>
+          <small class="text-muted d-block mb-2">Admin charges and EDLI contribution are worked out by the EPFO portal from the wages in the file.</small>
+          @if (data.pf.rows.length === 0) {
+            <div class="empty">No PF members in this month's payrolls.</div>
+          } @else {
+            <div class="table-wrap">
+              <table class="table table-sm align-middle">
+                <thead><tr>
+                  <th>Code</th><th>Name</th><th>UAN</th><th class="num">Gross</th><th class="num">EPF wages</th><th class="num">EPS wages</th>
+                  <th class="num">EDLI wages</th><th class="num">EPF (EE)</th><th class="num">EPS</th><th class="num">EPF–EPS</th><th class="num">NCP days</th><th>Payroll</th>
+                </tr></thead>
+                <tbody>
+                  @for (r of data.pf.rows; track r.employeeId) {
+                    <tr [class.missing]="!hasUan(r.uan)">
+                      <td>{{ r.employeeCode }}</td><td>{{ r.name }}</td>
+                      <td>@if (hasUan(r.uan)) { {{ r.uan }} } @else { <span class="text-danger">Missing — not in file</span> }</td>
+                      <td class="num">{{ r.grossWages | money:0 }}</td><td class="num">{{ r.epfWages | money:0 }}</td>
+                      <td class="num">{{ r.epsWages | money:0 }}</td><td class="num">{{ r.edliWages | money:0 }}</td>
+                      <td class="num">{{ r.epfEmployee | money:0 }}</td><td class="num">{{ r.epsEmployer | money:0 }}</td>
+                      <td class="num">{{ r.epfEmployerDiff | money:0 }}</td><td class="num">{{ r.ncpDays }}</td><td>{{ r.status }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      @if (tab === 'esi') {
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h5>ESI — {{ monthLabel }}</h5>
+              <p>Excel in the ESIC "monthly contribution" upload layout (first sheet). If the portal asks for .xls, open it in Excel and save as "Excel 97-2003".</p>
+            </div>
+            <button class="btn btn-primary" (click)="downloadEsi()" [disabled]="downloading === 'esi' || data.esi.rows.length === 0">
+              @if (downloading === 'esi') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-excel"></i> }
+              Download ESI sheet
+            </button>
+          </div>
+          <div class="totals">
+            <div><small>Wages</small><strong>{{ data.esi.totals.wages | money }}</strong></div>
+            <div><small>Employee share</small><strong>{{ data.esi.totals.employeeShare | money }}</strong></div>
+            <div><small>Employer share</small><strong>{{ data.esi.totals.employerShare | money }}</strong></div>
+            <div><small>Total to pay</small><strong>{{ data.esi.totals.employeeShare + data.esi.totals.employerShare | money }}</strong></div>
+          </div>
+          @if (data.esi.rows.length === 0) {
+            <div class="empty">No employees covered by ESI this month (gross above the ESI limit, and no IP numbers saved).</div>
+          } @else {
+            <div class="table-wrap">
+              <table class="table table-sm align-middle">
+                <thead><tr>
+                  <th>Code</th><th>Name</th><th>IP number</th><th class="num">Days paid</th><th class="num">Wages</th>
+                  <th class="num">Employee</th><th class="num">Employer</th><th>Note</th><th>Payroll</th>
+                </tr></thead>
+                <tbody>
+                  @for (r of data.esi.rows; track r.employeeId) {
+                    <tr [class.missing]="!hasIp(r.ipNumber)">
+                      <td>{{ r.employeeCode }}</td><td>{{ r.name }}</td>
+                      <td>@if (hasIp(r.ipNumber)) { {{ r.ipNumber }} } @else { <span class="text-danger">Missing</span> }</td>
+                      <td class="num">{{ r.daysPaid }}</td><td class="num">{{ r.wages | money:0 }}</td>
+                      <td class="num">{{ r.employeeShare | money:0 }}</td><td class="num">{{ r.employerShare | money:0 }}</td>
+                      <td>@if (r.reason) { <small>{{ r.reason }} (code {{ r.reasonCode }})</small> }</td><td>{{ r.status }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      @if (tab === 'pt') {
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h5>Professional Tax ({{ data.state }}) — {{ monthLabel }}</h5>
+              <p>Employees by slab, for the monthly PT payment and your records.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline-primary" (click)="downloadPt('xlsx')" [disabled]="downloading === 'pt-xlsx'">
+                @if (downloading === 'pt-xlsx') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-excel"></i> } Excel
+              </button>
+              <button class="btn btn-primary" (click)="downloadPt('pdf')" [disabled]="downloading === 'pt-pdf'">
+                @if (downloading === 'pt-pdf') { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> } PDF
+              </button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table-sm align-middle">
+              <thead><tr><th>Monthly gross</th><th class="num">Tax / month</th><th class="num">Employees</th><th class="num">Gross wages</th><th class="num">Tax</th></tr></thead>
+              <tbody>
+                @for (s of data.pt.slabs; track s.range) {
+                  <tr><td>{{ s.range }}</td><td class="num">{{ s.rate | money:0 }}</td><td class="num">{{ s.employees }}</td>
+                    <td class="num">{{ s.gross | money }}</td><td class="num">{{ s.total | money:0 }}</td></tr>
+                }
+                <tr class="fw-bold"><td>Total</td><td></td><td class="num">{{ data.pt.rows.length }}</td><td></td><td class="num">{{ data.pt.total | money:0 }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>

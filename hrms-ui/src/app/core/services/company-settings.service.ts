@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CompanyType, CountryProfile, setCountry } from '../country';
+import { CompanyType, CountryProfile, WorkWeek, setCountry, setWorkWeek } from '../country';
 
 /** Branding shown before login (login page) and in the sidebar. */
 export interface CompanyBranding {
@@ -15,6 +15,8 @@ export interface CompanyBranding {
   companyType: CompanyType;
   /** Currency, local time, phone code (Malaysia unless the company chose another country). */
   country: CountryProfile | null;
+  /** Staff work week: "MonFri" or "MonSat". */
+  workWeek?: WorkWeek;
 }
 
 /** All fields, for the Company Settings page (admin only). */
@@ -36,6 +38,8 @@ export interface CompanySettings {
   /** Read-only here (set in the Super Admin portal). */
   companyType: CompanyType;
   country: CountryProfile;
+  /** Staff work week (editable): "MonFri" or "MonSat". */
+  workWeek: WorkWeek;
 }
 
 export type CompanySettingsUpdate = Omit<CompanySettings, 'logoUrl' | 'isConfigured' | 'updatedAt' | 'companyType' | 'country'>;
@@ -79,6 +83,7 @@ export class CompanySettingsService {
 
   private apply(b: CompanyBranding): void {
     setCountry(b.country);
+    setWorkWeek(b.workWeek);
     this.brandingSubject.next({ ...b, companyType: b.companyType ?? 'Both', logoUrl: this.absolute(b.logoUrl) });
   }
 

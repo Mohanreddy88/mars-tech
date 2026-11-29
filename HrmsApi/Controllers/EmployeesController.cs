@@ -255,7 +255,7 @@ public class EmployeesController : ControllerBase
             Uan            = Digits(req.Uan),
             EsiNumber      = Digits(req.EsiNumber),
             PfBasicDa      = req.PfBasicDa,
-            PfOptOut       = req.PfOptOut
+            PfOptOut       = req.PfOptOut ?? false
         };
 
         _db.Employees.Add(emp);
@@ -444,10 +444,15 @@ public class EmployeesController : ControllerBase
         emp.Gender         = req.Gender ?? string.Empty;
         emp.EpfEmployeeRateOverride = req.EpfEmployeeRateOverride;
         emp.EpfEmployerRateOverride = req.EpfEmployerRateOverride;
-        emp.Uan            = Digits(req.Uan);
-        emp.EsiNumber      = Digits(req.EsiNumber);
-        emp.PfBasicDa      = req.PfBasicDa;
-        emp.PfOptOut       = req.PfOptOut;
+        // India fields: only clients that know them (they always send pfOptOut) may change them, so an
+        // older client — the mobile app — editing an employee doesn't blank the UAN / ESI number.
+        if (req.PfOptOut is { } pfOptOut)
+        {
+            emp.Uan       = Digits(req.Uan);
+            emp.EsiNumber = Digits(req.EsiNumber);
+            emp.PfBasicDa = req.PfBasicDa;
+            emp.PfOptOut  = pfOptOut;
+        }
 
         await _db.SaveChangesAsync();
 

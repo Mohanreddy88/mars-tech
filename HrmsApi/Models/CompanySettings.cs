@@ -50,6 +50,12 @@ public class CompanySettings
     /// </summary>
     [MaxLength(2)] public string Country { get; set; } = HrmsApi.Services.Countries.MalaysiaCode;
 
+    /// <summary>
+    /// Staff work Saturdays (Monday–Saturday week) for payroll working days, leave, timesheets and
+    /// attendance. Null = the country's default (India Mon–Sat, Malaysia Mon–Fri) — see WorkWeek.
+    /// </summary>
+    public bool? SaturdayWorkday { get; set; }
+
     /// <summary>The day the automatic Fees Master step last ran (once a day).</summary>
     public DateTime? FeeHeadsAutoRunOn { get; set; }
 

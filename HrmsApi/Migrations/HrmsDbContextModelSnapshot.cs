@@ -655,6 +655,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<bool?>("SaturdayWorkday")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("SchoolAbsentAfter")
                         .IsRequired()
                         .HasMaxLength(5)

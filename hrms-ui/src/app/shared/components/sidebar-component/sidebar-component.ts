@@ -7,6 +7,7 @@ import { filter } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
 import { CompanySettingsService, CompanyBranding } from '../../../core/services/company-settings.service';
 import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/school.service';
+import { country } from '../../../core/country';
 
 @Component({
   selector: 'app-sidebar-component',
@@ -16,6 +17,9 @@ import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/
   styleUrl: './sidebar-component.scss'
 })
 export class SidebarComponent implements OnInit {
+  /** India companies see Payroll → India Returns (PF / ESI / PT). */
+  get isIndia(): boolean { return country().code === 'IN'; }
+
   isAdmin = false;
   masterMenuOpen = false;
   payrollMenuOpen = false;

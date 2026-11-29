@@ -22,6 +22,7 @@ import { PayrollGenerateComponent } from './modules/payroll/pages/payroll-genera
 import { PayrollListComponent } from './modules/payroll/pages/payroll-list-component/payroll-list-component';
 import { SalaryReleaseComponent } from './modules/payroll/pages/salary-release-component/salary-release-component';
 import { YearEndReportsComponent } from './modules/payroll/pages/year-end-reports-component/year-end-reports-component';
+import { IndiaReturnsComponent } from './modules/payroll/pages/india-returns-component/india-returns.component';
 import { UserListComponent } from './modules/users/pages/user-list-component/user-list-component';
 import { DepartmentListComponent } from './modules/master/pages/department-list-component/department-list-component';
 import { BankListComponent } from './modules/master/pages/bank-list-component/bank-list-component';
@@ -129,6 +130,7 @@ const companyRoutes: Routes = [
       { path: 'payroll/list',           component: PayrollListComponent },
       { path: 'payroll/salary-release',   component: SalaryReleaseComponent },
       { path: 'payroll/year-end-reports',  component: YearEndReportsComponent },
+      { path: 'payroll/india-returns',     component: IndiaReturnsComponent, canActivate: [adminGuard] },
       { path: 'payroll',                   redirectTo: 'payroll/generate', pathMatch: 'full' },
       
       // Timesheets

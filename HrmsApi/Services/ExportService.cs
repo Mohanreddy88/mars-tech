@@ -340,11 +340,13 @@ public class ExportService : IExportService
         int dataStartRow = exampleRow + 1;
         int currentRow = dataStartRow;
 
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
+
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
             var dayOfWeek = date.DayOfWeek;
             var dayName = date.ToString("dddd");
-            var isWeekend = dayOfWeek == DayOfWeek.Saturday || dayOfWeek == DayOfWeek.Sunday;
+            var isWeekend = WorkWeek.IsWeekend(date, saturdayWorks);
             var holiday = holidays.FirstOrDefault(h => h.Date.Date == date.Date);
             var attendance = attendances.FirstOrDefault(a => a.Date.Date == date.Date);
 

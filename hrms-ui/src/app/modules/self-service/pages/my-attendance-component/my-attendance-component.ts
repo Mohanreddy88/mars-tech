@@ -10,6 +10,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { CompanySettingsService } from '../../../../core/services/company-settings.service';
 import { environment } from '../../../../../environments/environment';
+import { isWeekendDay } from '../../../../core/country';
 
 interface DayEntry {
   date: Date;
@@ -432,7 +433,7 @@ export class MyAttendanceComponent implements OnInit {
     while (currentDate <= endDate) {
       const dateStr = this.formatDateToString(currentDate);
       const isPublicHoliday = this.publicHolidays.includes(dateStr);
-      const isWeekend = currentDate.getDay() === 0 || currentDate.getDay() === 6;
+      const isWeekend = isWeekendDay(currentDate);
       // Mark days that fall before the employee's join date as non-enterable
       const isBeforeJoinDate = this.employeeJoinDate != null
         && new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate()) < this.employeeJoinDate;
@@ -562,7 +563,7 @@ export class MyAttendanceComponent implements OnInit {
   }
 
   isWeekend(date: Date): boolean {
-    return date.getDay() === 0 || date.getDay() === 6;
+    return isWeekendDay(date);
   }
 
   onInputFocus(dayIndex: number): void {

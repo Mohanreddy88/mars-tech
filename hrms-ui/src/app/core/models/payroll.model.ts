@@ -49,6 +49,8 @@ export interface YtdSummary {
   designation: string;
   departmentName: string;
   year: number;
+  /** "2026" (calendar year) or "FY 2026-27" (India, April–March). */
+  periodLabel?: string;
   monthsProcessed: number;
   ytdGrossIncome: number;
   ytdBasicSalary: number;

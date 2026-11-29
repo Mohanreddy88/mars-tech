@@ -141,6 +141,12 @@
             <i class="bi bi-file-earmark-ruled-fill"></i>
             <span>Year-End Reports</span>
           </li>
+          @if (isIndia) {
+            <li routerLink="/payroll/india-returns" routerLinkActive="active-submenu">
+              <i class="bi bi-bank"></i>
+              <span>India Returns</span>
+            </li>
+          }
         </ul>
       }
 

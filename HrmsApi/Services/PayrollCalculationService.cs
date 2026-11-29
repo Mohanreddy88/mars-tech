@@ -27,9 +27,9 @@ public class PayrollCalculationService : IPayrollCalculationService
     private async Task<bool> IsIndiaAsync() =>
         _india ??= Countries.For((await _db.CompanySettings.AsNoTracking().FirstOrDefaultAsync())?.Country).Code == Countries.IndiaCode;
 
-    /// <summary>A working day of the week: Monday–Friday (Malaysia), Monday–Saturday (India).</summary>
+    /// <summary>A working day of the company's work week (Company Settings; India default Mon–Sat).</summary>
     private bool IsWorkday(DateTime date) =>
-        date.DayOfWeek != DayOfWeek.Sunday && (date.DayOfWeek != DayOfWeek.Saturday || _saturdayWorks);
+        WorkWeek.IsWorkday(date, _saturdayWorks);
 
     /// <summary>
     /// India: the statutory deductions on the earned gross (after unpaid leave), stored in the
@@ -230,8 +230,7 @@ public class PayrollCalculationService : IPayrollCalculationService
 
         // Working days = weekdays excluding public holidays (for attendance tracking / ExpectedHours);
         // India: Monday to Saturday
-        var india = await IsIndiaAsync();
-        _saturdayWorks = india;
+        _saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
         var workingDays = 0;
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
@@ -339,7 +338,7 @@ public class PayrollCalculationService : IPayrollCalculationService
         result.ManualDeductions = 0; // Can be added manually via adjustments
         result.GrossIncome = result.BasicSalary + result.Allowances;
 
-        if (india)
+        if (await IsIndiaAsync())
         {
             await ApplyIndiaAsync(result, employee, month, year);
             return result;

@@ -141,7 +141,7 @@
                 <i class="bi bi-envelope"></i>
               </button>
               <!-- YTD -->
-              <button class="btn-icon btn-ytd" (click)="openYtd(p.employeeId, p.year)" title="Year-to-Date Summary">
+              <button class="btn-icon btn-ytd" (click)="openYtd(p.employeeId, p.year, p.month)" title="Year-to-Date Summary">
                 <i class="bi bi-bar-chart-line"></i>
               </button>
             </div>
@@ -170,7 +170,7 @@
   <div class="modal-backdrop" (click)="closeYtdModal()"></div>
   <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
     <div class="modal-header">
-      <h3><i class="bi bi-bar-chart-line"></i> Year-to-Date Summary {{ ytdYear }}</h3>
+      <h3><i class="bi bi-bar-chart-line"></i> Year-to-Date Summary {{ ytdData?.periodLabel ?? ytdYear }}</h3>
       <button class="btn-close" (click)="closeYtdModal()"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">

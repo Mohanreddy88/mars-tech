@@ -83,6 +83,20 @@
         </section>
 
         <section class="card-section">
+          <h4>Work week</h4>
+          <div class="d-flex flex-wrap gap-4">
+            <label class="d-flex align-items-center gap-2 mb-0">
+              <input type="radio" name="cs-workweek" value="MonFri" [(ngModel)]="form.workWeek" /> Monday – Friday
+            </label>
+            <label class="d-flex align-items-center gap-2 mb-0">
+              <input type="radio" name="cs-workweek" value="MonSat" [(ngModel)]="form.workWeek" /> Monday – Saturday
+            </label>
+          </div>
+          <small class="d-block mt-2">The days staff work. Used for payroll working days, leave days, timesheets and
+            attendance. Sunday is always off; public holidays are skipped as before.</small>
+        </section>
+
+        <section class="card-section">
           <h4>Contact</h4>
           <div class="grid">
             <div class="form-group span-2">
