@@ -37,9 +37,11 @@ public class CountryClockTests
         var db = Db("IN");
         TimeSpan? seen = null;
         var mw = new SchoolClockMiddleware(_ => { seen = SchoolClock.Offset; return Task.CompletedTask; });
-        var ctx = new DefaultHttpContext();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<ICompanySettingsService>(services, new Settings(db));
+        var ctx = new DefaultHttpContext { RequestServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services) };
         ctx.Request.Path = "/api/school/me";
-        await mw.InvokeAsync(ctx, new Settings(db), NullLogger<SchoolClockMiddleware>.Instance);
+        await mw.InvokeAsync(ctx, NullLogger<SchoolClockMiddleware>.Instance);
         seen.Should().Be(new TimeSpan(5, 30, 0));
     }
 

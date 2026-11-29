@@ -11,12 +11,14 @@ public class SchoolClockMiddleware
 
     public SchoolClockMiddleware(RequestDelegate next) => _next = next;
 
-    public async Task InvokeAsync(HttpContext context, ICompanySettingsService settings, ILogger<SchoolClockMiddleware> logger)
+    public async Task InvokeAsync(HttpContext context, ILogger<SchoolClockMiddleware> logger)
     {
         var path = context.Request.Path;
         if (path.StartsWithSegments("/api") && !path.StartsWithSegments("/api/platform"))
         {
-            try { SchoolClock.UseCountry((await settings.GetAsync()).Country); }
+            // Resolved here, not as a parameter: creating it opens the company's database, which the
+            // Super Admin portal (admin.<domain>, no company) doesn't have — that would fail every request there.
+            try { SchoolClock.UseCountry((await context.RequestServices.GetRequiredService<ICompanySettingsService>().GetAsync()).Country); }
             catch (Exception ex) { logger.LogDebug(ex, "Company clock not set for {Path}", path); }
         }
         await _next(context);
