@@ -247,14 +247,19 @@ public static class IndiaSchool
     /// The next free admission number (prefix + number, skipping numbers already used) and moves the
     /// counter past it. The caller saves the change.
     /// </summary>
-    public static async Task<string> TakeAdmissionNoAsync(HrmsDbContext db, CompanySettings settings)
+    public static async Task<string> TakeAdmissionNoAsync(HrmsDbContext db, CompanySettings settings, int? branchId = null)
     {
-        var prefix = settings.AdmissionNoPrefix ?? "";
-        var n = Math.Max(1, settings.AdmissionNoNext);
-        var used = (await db.Students.Where(s => s.AdmissionNo != null && s.AdmissionNo.StartsWith(prefix))
+        // School groups: a branch with a short code counts its own numbers ("HYD-" + prefix + number)
+        var branch = branchId == null ? null : await db.Branches.FirstOrDefaultAsync(b => b.Id == branchId);
+        var code = BranchNumbers.Code(branch);
+        var prefix = code + (settings.AdmissionNoPrefix ?? "");
+        var n = Math.Max(1, code.Length > 0 ? branch!.AdmissionNoNext : settings.AdmissionNoNext);
+        // Every branch's numbers count (the request may be limited to one branch)
+        var used = (await db.Students.IgnoreQueryFilters().Where(s => s.AdmissionNo != null && s.AdmissionNo.StartsWith(prefix))
             .Select(s => s.AdmissionNo!).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         while (used.Contains(prefix + n)) n++;
-        settings.AdmissionNoNext = n + 1;
+        if (code.Length > 0) branch!.AdmissionNoNext = n + 1;
+        else settings.AdmissionNoNext = n + 1;
         return prefix + n;
     }
 }

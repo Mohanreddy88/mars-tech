@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../profile/data/profile_repository.dart' show banksProvider;
 import '../../../core/utils/phone.dart';
+import '../../../core/utils/branches.dart';
 import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
@@ -35,6 +36,12 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     final departments = ref.watch(departmentsProvider).valueOrNull ?? const <Department>[];
     final banks = ref.watch(banksProvider).valueOrNull ?? const [];
     final noun = ref.watch(schoolOnProvider) ? 'teacher/staff' : 'employee';
+    final branches = ref.watch(branchInfoProvider).valueOrNull;
+    // New staff start in the branch picked at the top
+    if (_isNew && !_d.branchChosen && BranchChoice.id != null && _d.branchId == null) {
+      _d.branchId = BranchChoice.id;
+      _d.branchChosen = true;
+    }
     // A new employee in an Indian company starts at +91
     if (_isNew && ref.watch(indiaPhonesProvider) && _d.phone.isEmpty && _d.phoneCountryCode == '+60') {
       _d.phoneCountryCode = '+91';
@@ -109,6 +116,23 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             _text('Designation', _d.designation, (v) => _d.designation = v,
                 caps: TextCapitalization.words),
             _gap,
+            // School groups: the head office chooses the branch (a branch admin's staff are in their branch)
+            if (branches != null && branches.hasBranches && !branches.isBranchAdmin) ...[
+              DropdownButtonFormField<int?>(
+                initialValue: branches.active.any((b) => b.id == _d.branchId) ? _d.branchId : null,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Branch', helperText: 'Teachers work in one branch'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Head office (no branch)')),
+                  for (final b in branches.active) DropdownMenuItem<int?>(value: b.id, child: Text(b.name)),
+                ],
+                onChanged: (v) => setState(() {
+                  _d.branchId = v;
+                  _d.branchChosen = true;
+                }),
+              ),
+              _gap,
+            ],
             _dateField('Join date', _d.joinDate, (v) => setState(() => _d.joinDate = v),
                 first: DateTime(1980), last: DateTime(DateTime.now().year + 1, 12, 31)),
             _gap,

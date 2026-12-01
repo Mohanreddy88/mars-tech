@@ -487,6 +487,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<int>("AdmissionNoNext")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Code")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");

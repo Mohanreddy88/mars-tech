@@ -195,7 +195,8 @@ public class FeeCollectionController : ControllerBase
         var f = FeeReceiptPdf.Formats.Contains(format) ? format! : "a4";
         var data = await FamilyDataAsync(familyNo);
         if (duplicate) await Audit("Printed", data.Receipt.Id, $"Printed a duplicate of family receipt {familyNo}");
-        return File(FeeReceiptPdf.Generate(await _settings.GetAsync(), data, f, duplicate), "application/pdf", $"{familyNo}{(duplicate ? "-duplicate" : "")}.pdf");
+        var header = await BranchNumbers.DocumentHeaderAsync(_db, await _settings.GetAsync(), data.Receipt.StudentId);   // school groups: the branch
+        return File(FeeReceiptPdf.Generate(header, data, f, duplicate), "application/pdf", $"{familyNo}{(duplicate ? "-duplicate" : "")}.pdf");
     }
 
     /// <summary>GET /api/school/fee-collection/receipts/{id}/pdf?format=a4|a5|thermal&amp;duplicate= — duplicate marks a reprint "DUPLICATE".</summary>
@@ -206,6 +207,7 @@ public class FeeCollectionController : ControllerBase
         var company = await _settings.GetAsync();
         var data = await ReceiptDataAsync(id);
         if (duplicate) await Audit("Printed", id, $"Printed a duplicate of receipt {data.Receipt.ReceiptNo}");
+        company = await BranchNumbers.DocumentHeaderAsync(_db, company, data.Receipt.StudentId);   // school groups: the branch
         return File(FeeReceiptPdf.Generate(company, data, f, duplicate), "application/pdf", $"{data.Receipt.ReceiptNo}{(duplicate ? "-duplicate" : "")}.pdf");
     }
 

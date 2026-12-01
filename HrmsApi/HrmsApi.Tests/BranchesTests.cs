@@ -166,6 +166,60 @@ public class BranchesTests
     }
 
     [Fact]
+    public async Task Each_branch_with_a_code_numbers_its_own_invoices()
+    {
+        SeedTwoBranches();
+        using (var db = Db())
+        {
+            db.FeeInvoices.RemoveRange(db.FeeInvoices);
+            db.Branches.Find(1)!.Code = "HYD";   // Warangal has no code: plain numbers
+            db.Students.Add(new Student { Id = 3, FullName = "Meena", ClassId = 1, BranchId = 1 });
+            db.FeeHeads.Add(new FeeHead { Id = 1, Name = "Tuition", Amount = 1000 });
+            db.SaveChanges();
+        }
+        // Run from a Warangal-only request: numbering must still see Hyderabad's invoices
+        using (var wgl = Db(branchFilter: 2))
+            await FeeHeadGenerator.GenerateAsync(wgl, new[] { (2026, 6) }, new DateTime(2026, 6, 1), "test");
+        using (var hyd = Db(branchFilter: 1))
+            await FeeHeadGenerator.GenerateAsync(hyd, new[] { (2026, 6) }, new DateTime(2026, 6, 1), "test");
+
+        using var all = Db();
+        all.FeeInvoices.OrderBy(i => i.InvoiceNo).Select(i => i.InvoiceNo)
+            .Should().Equal("HYD-INV-202606-0001", "HYD-INV-202606-0002", "INV-202606-0001");
+    }
+
+    [Fact]
+    public async Task Admission_numbers_count_per_branch_with_a_code()
+    {
+        using var db = Db();
+        db.Branches.AddRange(new Branch { Id = 1, Name = "Hyderabad", Code = "HYD", AdmissionNoNext = 5 }, new Branch { Id = 2, Name = "Warangal" });
+        db.Students.Add(new Student { Id = 1, FullName = "Old", AdmissionNo = "HYD-A5", BranchId = 1 });   // already used
+        var settings = new CompanySettings { Id = 1, LegalName = "Group", AdmissionNoPrefix = "A", AdmissionNoNext = 40 };
+        db.CompanySettings.Add(settings);
+        db.SaveChanges();
+
+        (await IndiaSchool.TakeAdmissionNoAsync(db, settings, 1)).Should().Be("HYD-A6");
+        (await IndiaSchool.TakeAdmissionNoAsync(db, settings, 2)).Should().Be("A40");   // no code: the school's counter
+        db.Branches.Find(1)!.AdmissionNoNext.Should().Be(7);
+        settings.AdmissionNoNext.Should().Be(41);
+    }
+
+    [Fact]
+    public async Task Invoices_and_receipts_show_the_childs_branch()
+    {
+        SeedTwoBranches();
+        using var db = Db();
+        db.Branches.Find(2)!.Address = "Station Road, Warangal";
+        db.SaveChanges();
+        var company = new CompanySettings { LegalName = "Demo Public School", Address = "Head office, Hyderabad", Phone = "040-1" };
+        var header = await BranchNumbers.DocumentHeaderAsync(db, company, 2);
+        header.LegalName.Should().Be("Demo Public School — Warangal");
+        header.Address.Should().Be("Station Road, Warangal");
+        header.Phone.Should().Be("040-1");   // the branch has no phone: the school's
+        company.LegalName.Should().Be("Demo Public School");   // the saved settings are untouched
+    }
+
+    [Fact]
     public async Task The_head_office_sees_the_branches_side_by_side()
     {
         SeedTwoBranches();

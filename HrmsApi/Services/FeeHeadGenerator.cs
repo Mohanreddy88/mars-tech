@@ -44,6 +44,7 @@ public static class FeeHeadGenerator
         var dueDay = settings?.FeeDueDay is int d and >= 1 and <= 28 ? d : 10;
         var children = await db.Students.AsNoTracking().Where(s => s.IsActive)
             .Select(s => new { s.Id, s.ClassId, s.JoinedOn, s.BranchId }).ToListAsync();
+        var codes = await BranchNumbers.CodesAsync(db, children.Select(c => c.Id));
 
         foreach (var (year, month) in months.Distinct().OrderBy(m => m.Year).ThenBy(m => m.Month))
         {
@@ -57,10 +58,9 @@ public static class FeeHeadGenerator
                 .ToListAsync();
             var byChild = invoices.GroupBy(i => i.StudentId).ToDictionary(g => g.Key, g => g.OrderBy(i => i.Id).First());
 
+            // Numbers per branch ("HYD-INV-…"), counted across every branch
             var prefix = $"INV-{year}{month:00}-";
-            var last = await db.FeeInvoices.Where(i => i.InvoiceNo.StartsWith(prefix))
-                .OrderByDescending(i => i.InvoiceNo).Select(i => i.InvoiceNo).FirstOrDefaultAsync();
-            var next = last != null && int.TryParse(last[prefix.Length..], out var n) ? n + 1 : 1;
+            var numbers = new BranchNumbers.Counter(db.FeeInvoices.IgnoreQueryFilters().Select(i => i.InvoiceNo));
             var dueDate = new DateTime(year, month, Math.Min(dueDay, DateTime.DaysInMonth(year, month)));
             if (dueDate < today && monthStart <= today && today < monthStart.AddMonths(1)) dueDate = today.AddDays(7);
 
@@ -81,7 +81,7 @@ public static class FeeHeadGenerator
                 {
                     inv = new FeeInvoice
                     {
-                        InvoiceNo = prefix + (next++).ToString("0000"), StudentId = child.Id, Year = year, Month = month,
+                        InvoiceNo = await numbers.TakeAsync(codes[child.Id] + prefix), StudentId = child.Id, Year = year, Month = month,
                         IssueDate = today, DueDate = dueDate, CreatedByName = byName
                     };
                     db.FeeInvoices.Add(inv);

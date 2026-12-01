@@ -510,7 +510,13 @@ public class SchoolController : ControllerBase
 
         // India: the next admission number when the office left it empty (School → Admission → Settings)
         if (india && company.AdmissionNoAuto && string.IsNullOrWhiteSpace(req.AdmissionNo))
-            req.AdmissionNo = await IndiaSchool.TakeAdmissionNoAsync(_db, company);
+        {
+            // School groups: the child's branch (from the class, or the branch picked) numbers it
+            var branchId = req.ClassId != null
+                ? await _db.SchoolClasses.Where(c => c.Id == req.ClassId).Select(c => c.BranchId).FirstOrDefaultAsync()
+                : _db.BranchFilter;
+            req.AdmissionNo = await IndiaSchool.TakeAdmissionNoAsync(_db, company, branchId);
+        }
 
         var s = new Student();
         ApplyStudent(s, req);

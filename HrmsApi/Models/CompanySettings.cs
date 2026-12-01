@@ -131,6 +131,20 @@ public class CompanySettings
       : null;
 
     /// <summary>Name for the UI and email signatures.</summary>
+    /// <summary>
+    /// School groups: a copy for one branch's invoices and receipts — the school's name with the
+    /// branch, and the branch's own address and phone when it has them. Never saved.
+    /// </summary>
+    public CompanySettings ForBranch(Branch? branch)
+    {
+        if (branch == null) return this;
+        var copy = (CompanySettings)MemberwiseClone();
+        if (IsConfigured) copy.LegalName = $"{LegalName} — {branch.Name}";
+        if (!string.IsNullOrWhiteSpace(branch.Address)) copy.Address = branch.Address;
+        if (!string.IsNullOrWhiteSpace(branch.Phone)) copy.Phone = branch.Phone;
+        return copy;
+    }
+
     public string NameForDisplay =>
         !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName : IsConfigured ? LegalName : "HR & Payroll";
 }

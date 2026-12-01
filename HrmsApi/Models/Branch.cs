@@ -21,5 +21,7 @@ public class Branch
     public string?  Phone     { get; set; }
     public bool     IsActive  { get; set; } = true;
     public int      SortOrder { get; set; }
+    /// <summary>The next admission number of this branch (used when the branch has a short code: "HYD-…").</summary>
+    public int      AdmissionNoNext { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

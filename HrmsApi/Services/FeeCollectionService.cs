@@ -53,10 +53,9 @@ public static class FeeCollectionService
         if (credit > 0 && due > 0) pools.Add((AdvanceMethod, null, Math.Min(credit, due)));
         pools.AddRange(given.Select(m => (m.Method, m.Method == "Cash" || string.IsNullOrWhiteSpace(m.Reference) ? null : m.Reference!.Trim(), m.Amount)));
 
-        var prefix = $"RCT-{paidOn:yyyyMM}-";
-        var last = await db.FeeReceipts.Where(r => r.ReceiptNo.StartsWith(prefix))
-            .OrderByDescending(r => r.ReceiptNo).Select(r => r.ReceiptNo).FirstOrDefaultAsync();
-        var receiptNo = prefix + ((last != null && int.TryParse(last[prefix.Length..], out var n) ? n + 1 : 1)).ToString("0000");
+        // Receipt numbers per branch ("HYD-RCT-…"), counted across every branch
+        var prefix = BranchNumbers.Code(await BranchNumbers.OfStudentAsync(db, studentId)) + $"RCT-{paidOn:yyyyMM}-";
+        var receiptNo = await new BranchNumbers.Counter(db.FeeReceipts.IgnoreQueryFilters().Select(r => r.ReceiptNo)).TakeAsync(prefix);
 
         var receipt = new FeeReceipt
         {
@@ -192,21 +191,21 @@ public static class FeeCollectionService
         for (var i = 0; i < pools.Count; i++) share[keeper][i] += pools[i].left;
 
         // Receipt numbers: the next RCT- numbers this month, and the next FAM- number
+        // School groups: each child's receipt carries their branch ("HYD-RCT-…"); the family number the
+        // branch of the child who keeps any advance. Counted across every branch.
         var prefix = $"RCT-{paidOn:yyyyMM}-";
-        var last = await db.FeeReceipts.Where(r => r.ReceiptNo.StartsWith(prefix))
-            .OrderByDescending(r => r.ReceiptNo).Select(r => r.ReceiptNo).FirstOrDefaultAsync();
-        var next = last != null && int.TryParse(last[prefix.Length..], out var n) ? n + 1 : 1;
-        var famPrefix = $"FAM-{paidOn:yyyyMM}-";
-        var lastFam = await db.FeeReceipts.Where(r => r.FamilyReceiptNo != null && r.FamilyReceiptNo.StartsWith(famPrefix))
-            .OrderByDescending(r => r.FamilyReceiptNo).Select(r => r.FamilyReceiptNo).FirstOrDefaultAsync();
-        var familyNo = famPrefix + ((lastFam != null && int.TryParse(lastFam[famPrefix.Length..], out var f) ? f + 1 : 1)).ToString("0000");
+        var codes = await BranchNumbers.CodesAsync(db, ids);
+        var numbers = new BranchNumbers.Counter(db.FeeReceipts.IgnoreQueryFilters().Select(r => r.ReceiptNo));
+        var familyNo = await new BranchNumbers.Counter(db.FeeReceipts.IgnoreQueryFilters()
+                .Where(r => r.FamilyReceiptNo != null).Select(r => r.FamilyReceiptNo!))
+            .TakeAsync(codes[keeper] + $"FAM-{paidOn:yyyyMM}-");
 
         var receipts = new List<FeeReceipt>();
         foreach (var sid in ids)
         {
             var added = sid == keeper ? leftover : 0;
             if (payments[sid].Count == 0 && added <= 0) continue;
-            var receiptNo = prefix + (next++).ToString("0000");
+            var receiptNo = await numbers.TakeAsync(codes[sid] + prefix);
             var methods = string.Join("; ", pools.Select((pool, i) => (pool, amount: share[sid][i])).Where(x => x.amount > 0)
                 .Select(x => $"{x.pool.method} {country.Money(x.amount)}" + (x.pool.reference != null ? $" (ref {x.pool.reference})" : "")));
             var receipt = new FeeReceipt

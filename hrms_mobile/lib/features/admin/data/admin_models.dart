@@ -248,6 +248,7 @@ class EmployeeSummary {
     this.profilePicture,
     this.epfEmployeeRateOverride,
     this.epfEmployerRateOverride,
+    this.branchId,
   });
 
   final int id;
@@ -276,6 +277,8 @@ class EmployeeSummary {
   /// EPF % overriding the company rate (null = company rate).
   final double? epfEmployeeRateOverride;
   final double? epfEmployerRateOverride;
+  /// School groups: the branch this person works in (null: head office).
+  final int? branchId;
 
   String get phoneDisplay {
     if (phone == null || phone!.isEmpty) return '';
@@ -316,6 +319,7 @@ class EmployeeSummary {
         profilePicture: json['profilePicture'] as String?,
         epfEmployeeRateOverride: (json['epfEmployeeRateOverride'] as num?)?.toDouble(),
         epfEmployerRateOverride: (json['epfEmployerRateOverride'] as num?)?.toDouble(),
+        branchId: (json['branchId'] as num?)?.toInt(),
       );
 }
 
@@ -382,7 +386,8 @@ class EmployeeDraft {
     ..taxNumber = e.taxNumber ?? ''
     ..profilePicture = e.profilePicture ?? ''
     ..epfEmployeeRateOverride = e.epfEmployeeRateOverride
-    ..epfEmployerRateOverride = e.epfEmployerRateOverride;
+    ..epfEmployerRateOverride = e.epfEmployerRateOverride
+    ..branchId = e.branchId;
 
   static const idNric = 'NRIC';
   static const idPassport = 'Passport';
@@ -398,6 +403,9 @@ class EmployeeDraft {
   String idType = idNric;
   String idNumber = '';
   String idCountry = '';
+  /// School groups: the branch (sent only when the head office set it on the form; 0 = none).
+  int? branchId;
+  bool branchChosen = false;
   int? departmentId;
   String designation = '';
   DateTime? joinDate;
@@ -474,6 +482,7 @@ class EmployeeDraft {
         'dateOfBirth': _date(dateOfBirth!),
         'epfEmployeeRateOverride': epfEmployeeRateOverride,
         'epfEmployerRateOverride': epfEmployerRateOverride,
+        if (branchChosen) 'branchId': branchId ?? 0,
       };
 }
 

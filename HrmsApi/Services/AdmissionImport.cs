@@ -373,11 +373,14 @@ public static class AdmissionImport
         if (good.Count == 0) return new();
 
         // Automatic admission numbers: the next free ones, counting numbers in this file too
-        var prefix = settings.AdmissionNoPrefix ?? "";
-        var next = Math.Max(1, settings.AdmissionNoNext);
+        // School groups: a branch with a short code counts its own numbers ("HYD-…")
+        var branch = db.BranchFilter == null ? null : await db.Branches.FirstOrDefaultAsync(b => b.Id == db.BranchFilter);
+        var code = BranchNumbers.Code(branch);
+        var prefix = code + (settings.AdmissionNoPrefix ?? "");
+        var next = Math.Max(1, code.Length > 0 ? branch!.AdmissionNoNext : settings.AdmissionNoNext);
         var auto = settings.AdmissionNoAuto && Countries.For(settings.Country).Code == Countries.IndiaCode;
         var used = auto
-            ? (await db.Students.Where(s => s.AdmissionNo != null).Select(s => s.AdmissionNo!).ToListAsync())
+            ? (await db.Students.IgnoreQueryFilters().Where(s => s.AdmissionNo != null).Select(s => s.AdmissionNo!).ToListAsync())
                 .Concat(good.Where(r => r.AdmissionNo != null).Select(r => r.AdmissionNo!)).ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>();
 
@@ -424,7 +427,8 @@ public static class AdmissionImport
             }
             students.Add(s);
         }
-        if (auto) settings.AdmissionNoNext = next;
+        if (auto && code.Length > 0) branch!.AdmissionNoNext = next;
+        else if (auto) settings.AdmissionNoNext = next;
         await db.SaveChangesAsync();
 
         var ids = students.Select(s => s.Id).ToList();
