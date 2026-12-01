@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/phone.dart';
 import '../data/profile_models.dart';
 import '../data/profile_repository.dart';
 
@@ -34,7 +35,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final banks = ref.watch(banksProvider);
-    final code = widget.profile.phoneCountryCode ?? '';
+    final stored = widget.profile.phoneCountryCode ?? '';
+    // No code saved yet: the company's own (+91 in an Indian company)
+    final code = stored.isNotEmpty ? stored : (ref.watch(indiaPhonesProvider) ? '+91' : '');
+    final india = code == '+91';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Edit details')),
@@ -47,17 +51,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               controller: _phone,
               enabled: !_saving,
               keyboardType: TextInputType.phone,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                if (india) LengthLimitingTextInputFormatter(10),
+              ],
               decoration: InputDecoration(
                 labelText: 'Mobile number',
                 prefixIcon: const Icon(Icons.phone_outlined),
                 prefixText: code.isEmpty ? null : '$code ',
-                helperText: '7–12 digits, without the country code',
+                helperText: india ? '10 digits, e.g. 9876543210' : '7–12 digits, without the country code',
               ),
-              // Same rule as the API.
-              validator: (v) => v == null || v.isEmpty || RegExp(r'^\d{7,12}$').hasMatch(v)
+              // Same rule as the API (India: exactly 10 digits).
+              validator: (v) => v == null || v.isEmpty
                   ? null
-                  : 'Mobile number must be 7–12 digits.',
+                  : india
+                      ? (RegExp(r'^[1-9]\d{9}$').hasMatch(v) ? null : 'Indian mobile numbers have 10 digits.')
+                      : (RegExp(r'^\d{7,12}$').hasMatch(v) ? null : 'Mobile number must be 7–12 digits.'),
             ),
             const SizedBox(height: 16),
             banks.when(

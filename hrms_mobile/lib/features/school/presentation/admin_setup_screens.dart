@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/phone.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_admin.dart';
 import '../data/school_models.dart' show ymdToDate, schoolToday;
@@ -555,8 +556,10 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
               decoration: boxDecoration('Allergies / medical notes', hint: 'Shown to the class teacher', icon: Icons.medical_information_outlined)),
           TextField(controller: _ecName, maxLength: 150, textCapitalization: TextCapitalization.words,
               decoration: boxDecoration('Emergency contact name', icon: Icons.contact_emergency_outlined)),
-          TextField(controller: _ecPhone, maxLength: 20, keyboardType: TextInputType.phone,
-              decoration: boxDecoration('Emergency contact phone', hint: '012-345 6789', icon: Icons.phone_outlined)),
+          TextField(controller: _ecPhone, maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)), keyboardType: TextInputType.phone,
+              inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+              decoration: phoneDecoration(boxDecoration('Emergency contact phone', hint: '012-345 6789', icon: Icons.phone_outlined),
+                  ref.watch(indiaPhonesProvider))),
           TextField(controller: _notes, maxLength: 1000, maxLines: 3, minLines: 2,
               decoration: boxDecoration('Other notes (optional)', icon: Icons.notes_outlined)),
         ]),
@@ -775,8 +778,10 @@ class _ParentFormScreenState extends ConsumerState<ParentFormScreen> {
           TextField(controller: _email, maxLength: 150, keyboardType: TextInputType.emailAddress, autocorrect: false,
               decoration: boxDecoration('Email', icon: Icons.email_outlined,
                   helper: hasLogin ? 'The login (${p!.username}) uses this email.' : 'Needed for the parent app login.')),
-          TextField(controller: _phone, maxLength: 20, keyboardType: TextInputType.phone,
-              decoration: boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined)),
+          TextField(controller: _phone, maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)), keyboardType: TextInputType.phone,
+              inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+              decoration: phoneDecoration(boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined),
+                  ref.watch(indiaPhonesProvider))),
         ]),
         if (p != null) ...[
           const SectionTitle('Children', subtitle: 'Linked on the child\'s screen or under Families.'),

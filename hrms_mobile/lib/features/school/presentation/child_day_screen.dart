@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/phone.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_models.dart';
 import '../data/school_repository.dart';
@@ -632,8 +633,11 @@ class _ParentNoteSheetState extends ConsumerState<ParentNoteSheet> {
           else ...[
             TextField(controller: _name, maxLength: 150,
                 decoration: const InputDecoration(labelText: 'Who will pick up', hintText: 'e.g. Grandma Lim')),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, maxLength: 20,
-                decoration: const InputDecoration(labelText: 'Their phone (optional)', hintText: '012-345 6789')),
+            TextField(controller: _phone, keyboardType: TextInputType.phone,
+                maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)),
+                inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+                decoration: phoneDecoration(const InputDecoration(labelText: 'Their phone (optional)', hintText: '012-345 6789'),
+                    ref.watch(indiaPhonesProvider))),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.schedule),

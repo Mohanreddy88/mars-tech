@@ -28,18 +28,17 @@ public static class PhoneNumbers
         var international = text.StartsWith('+') || text.StartsWith("00");
         if (text.StartsWith("00")) digits = digits[2..];
 
+        // An Indian company: numbers typed without a code are Indian (98765 43210, 098765 43210, 91 98765 43210)
+        if (!international && SchoolClock.Country.Code == Countries.IndiaCode)
+        {
+            var n = digits.Length == 12 && digits.StartsWith(India) ? digits[India.Length..] : digits;
+            return Indian("+" + India + n);
+        }
+
         string national;
         if (international)
         {
-            if (digits.StartsWith(India))
-            {
-                // India: 10 digits after +91 (a trunk 0 typed after the code is dropped)
-                var n = digits[India.Length..];
-                if (n.StartsWith('0')) n = n[1..];
-                return n.Length == 10 && n[0] != '0'
-                    ? ("+" + India + n, null)
-                    : (null, "Indian numbers have 10 digits, e.g. +91 98765 43210.");
-            }
+            if (digits.StartsWith(India)) return Indian("+" + digits);
             if (!digits.StartsWith(Malaysia))
             {
                 // Another country: only the length can be checked (E.164 allows up to 15 digits)
@@ -59,6 +58,16 @@ public static class PhoneNumbers
         // People often write "+60 012-…": the trunk 0 is not part of the number
         if (national.StartsWith('0')) national = national[1..];
         return IsMalaysian(national) ? ("+" + Malaysia + national, null) : (null, MalaysianHint);
+    }
+
+    /// <summary>India: "+91" and 10 digits (a trunk 0 typed after the code is dropped).</summary>
+    private static (string? Value, string? Error) Indian(string plusDigits)
+    {
+        var n = plusDigits[(1 + India.Length)..];
+        if (n.StartsWith('0')) n = n[1..];
+        return n.Length == 10 && n[0] != '0'
+            ? ("+" + India + n, null)
+            : (null, "Indian numbers have 10 digits, e.g. 98765 43210.");
     }
 
     /// <summary>
@@ -83,7 +92,8 @@ public static class PhoneNumbers
     /// </summary>
     public static (string? Code, string? Number, string? Error) Split(string? countryCode, string? number)
     {
-        var code = string.IsNullOrWhiteSpace(countryCode) ? "+" + Malaysia : countryCode.Trim();
+        // No code sent: the company's own country (+60 Malaysia, +91 India)
+        var code = string.IsNullOrWhiteSpace(countryCode) ? "+" + SchoolClock.Country.PhoneCode : countryCode.Trim();
         if (!code.StartsWith('+')) code = "+" + code;
         if (code.Length < 2 || code.Length > 5 || code[1..].Any(c => !char.IsDigit(c)))
             return (null, null, "Select a valid country code.");

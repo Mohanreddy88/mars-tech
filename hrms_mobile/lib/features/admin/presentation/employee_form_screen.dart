@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../profile/data/profile_repository.dart' show banksProvider;
+import '../../../core/utils/phone.dart';
 import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
@@ -34,6 +35,10 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     final departments = ref.watch(departmentsProvider).valueOrNull ?? const <Department>[];
     final banks = ref.watch(banksProvider).valueOrNull ?? const [];
     final noun = ref.watch(schoolOnProvider) ? 'teacher/staff' : 'employee';
+    // A new employee in an Indian company starts at +91
+    if (_isNew && ref.watch(indiaPhonesProvider) && _d.phone.isEmpty && _d.phoneCountryCode == '+60') {
+      _d.phoneCountryCode = '+91';
+    }
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -81,6 +86,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                 SizedBox(
                   width: 110,
                   child: DropdownButtonFormField<String>(
+                    key: ValueKey(_d.phoneCountryCode),   // shows +91 once the company's country is known
                     initialValue: _dialCodes.contains(_d.phoneCountryCode) ? _d.phoneCountryCode : '+60',
                     decoration: const InputDecoration(labelText: 'Code'),
                     items: [for (final c in _dialCodes) DropdownMenuItem(value: c, child: Text(c))],
@@ -90,7 +96,8 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _text('Mobile number', _d.phone, (v) => _d.phone = v,
-                      keyboard: TextInputType.phone, digitsOnly: true),
+                      keyboard: TextInputType.phone, digitsOnly: true,
+                      maxDigits: _d.phoneCountryCode == '+91' ? 10 : null),   // India: 10 digits
                 ),
               ],
             ),
@@ -188,6 +195,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     String? prefix,
     bool digitsOnly = false,
     bool decimal = false,
+    int? maxDigits,
   }) =>
       TextFormField(
         key: key,
@@ -196,6 +204,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
         textCapitalization: caps,
         inputFormatters: [
           if (digitsOnly) FilteringTextInputFormatter.digitsOnly,
+          if (maxDigits != null) LengthLimitingTextInputFormatter(maxDigits),
           if (decimal) FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
         ],
         decoration: InputDecoration(labelText: label, prefixText: prefix),

@@ -43,6 +43,37 @@ public class PhoneNumbersTests
         error.Should().NotBeNull();
     }
 
+    // An Indian company: numbers without a code are Indian, 10 digits
+    [Theory]
+    [InlineData("98765 43210",     "+919876543210")]
+    [InlineData("098765 43210",    "+919876543210")]   // trunk 0
+    [InlineData("91 98765 43210",  "+919876543210")]   // + forgotten
+    [InlineData("+65 8123 4567",   "+6581234567")]     // foreign numbers still work
+    public void Indian_company_numbers_without_a_code_are_indian(string typed, string stored)
+    {
+        SchoolClock.UseCountry("IN");
+        try
+        {
+            var (value, error) = PhoneNumbers.Normalize(typed);
+            error.Should().BeNull();
+            value.Should().Be(stored);
+            // Employees: no code sent → +91 (a number that repeats the 91 belongs in Normalize only)
+            if (!typed.StartsWith("91"))
+                PhoneNumbers.Split(null, typed).Code.Should().Be(stored.StartsWith("+91") ? "+91" : "+65");
+        }
+        finally { SchoolClock.UseCountry("MY"); }
+    }
+
+    [Theory]
+    [InlineData("98765 4321")]       // 9 digits
+    [InlineData("012-345 6789")]     // a Malaysian-style number (9 digits after the 0)
+    public void Indian_company_refuses_numbers_that_are_not_10_digits(string typed)
+    {
+        SchoolClock.UseCountry("IN");
+        try { PhoneNumbers.Normalize(typed).Value.Should().BeNull(); }
+        finally { SchoolClock.UseCountry("MY"); }
+    }
+
     [Fact]
     public void Empty_is_allowed()
     {
