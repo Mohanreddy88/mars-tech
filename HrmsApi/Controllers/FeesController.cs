@@ -21,6 +21,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/fees")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class FeesController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -54,6 +55,7 @@ public class FeesController : ControllerBase
             }).ToListAsync());
 
     [HttpPost("items")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> CreateItem([FromBody] FeeItemRequest req)
     {
@@ -68,6 +70,7 @@ public class FeesController : ControllerBase
     }
 
     [HttpPut("items/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateItem(int id, [FromBody] FeeItemRequest req)
     {
@@ -83,6 +86,7 @@ public class FeesController : ControllerBase
 
     /// <summary>DELETE /api/school/fees/items/{id} — invoices already made keep their lines.</summary>
     [HttpDelete("items/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> DeleteItem(int id)
     {
@@ -142,6 +146,7 @@ public class FeesController : ControllerBase
     }
 
     [HttpPut("settings")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> SaveSettings([FromBody] FeeSettingsRequest req)
     {

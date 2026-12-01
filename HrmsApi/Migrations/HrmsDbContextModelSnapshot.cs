@@ -82,6 +82,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("ClassId")
                         .HasColumnType("integer");
 
@@ -102,6 +105,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("ClassId");
 
@@ -468,6 +473,48 @@ namespace HrmsApi.Migrations
                     b.HasIndex("AskedAt");
 
                     b.ToTable("BotUnanswered", (string)null);
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.Branch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Branches", (string)null);
                 });
 
             modelBuilder.Entity("HrmsApi.Models.ChatAttachment", b =>
@@ -994,6 +1041,9 @@ namespace HrmsApi.Migrations
                     b.Property<int?>("BankId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -1088,6 +1138,8 @@ namespace HrmsApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BankId");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("DepartmentId");
 
@@ -1294,6 +1346,9 @@ namespace HrmsApi.Migrations
                     b.Property<bool>("AutoGenerate")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -1320,6 +1375,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.ToTable("FeeHeads", (string)null);
                 });
@@ -2173,6 +2230,9 @@ namespace HrmsApi.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -2212,6 +2272,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("UserId")
                         .IsUnique();
@@ -2706,6 +2768,9 @@ namespace HrmsApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ButtonText")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -2766,6 +2831,8 @@ namespace HrmsApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BranchId");
+
                     b.HasIndex("ClassId");
 
                     b.HasIndex("IsActive", "SortOrder");
@@ -2780,6 +2847,9 @@ namespace HrmsApi.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("ClassTeacherId")
                         .HasColumnType("integer");
@@ -2818,7 +2888,9 @@ namespace HrmsApi.Migrations
 
                     b.HasIndex("ClassTeacherId");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("Name");
+
+                    b.HasIndex("BranchId", "Name")
                         .IsUnique();
 
                     b.ToTable("SchoolClasses");
@@ -2921,6 +2993,9 @@ namespace HrmsApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Caption")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -2943,6 +3018,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("CreatedAt");
 
@@ -3010,6 +3087,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("ClassId")
                         .HasColumnType("integer");
 
@@ -3065,6 +3145,8 @@ namespace HrmsApi.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
 
                     b.HasIndex("ClassId");
 
@@ -3756,6 +3838,9 @@ namespace HrmsApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BranchId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -3801,6 +3886,8 @@ namespace HrmsApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BranchId");
+
                     b.HasIndex("Email")
                         .IsUnique()
                         .HasFilter("\"Email\" IS NOT NULL AND \"Email\" <> ''");
@@ -3810,6 +3897,11 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.Announcement", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.SchoolClass", "Class")
                         .WithMany()
                         .HasForeignKey("ClassId")
@@ -3965,6 +4057,11 @@ namespace HrmsApi.Migrations
                         .HasForeignKey("BankId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.Department", "Department")
                         .WithMany("Employees")
                         .HasForeignKey("DepartmentId")
@@ -4068,6 +4165,14 @@ namespace HrmsApi.Migrations
                     b.Navigation("Exam");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.FeeHead", b =>
+                {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("HrmsApi.Models.FeeHeadClass", b =>
@@ -4214,6 +4319,11 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.Parent", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -4345,6 +4455,11 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.SchoolBanner", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.SchoolClass", "Class")
                         .WithMany()
                         .HasForeignKey("ClassId")
@@ -4355,10 +4470,17 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.SchoolClass", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.Employee", "ClassTeacher")
                         .WithMany()
                         .HasForeignKey("ClassTeacherId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Branch");
 
                     b.Navigation("ClassTeacher");
                 });
@@ -4384,6 +4506,11 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.Story", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.SchoolClass", "Class")
                         .WithMany()
                         .HasForeignKey("ClassId")
@@ -4405,6 +4532,11 @@ namespace HrmsApi.Migrations
 
             modelBuilder.Entity("HrmsApi.Models.Student", b =>
                 {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HrmsApi.Models.SchoolClass", "Class")
                         .WithMany("Students")
                         .HasForeignKey("ClassId")
@@ -4580,6 +4712,14 @@ namespace HrmsApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.User", b =>
+                {
+                    b.HasOne("HrmsApi.Models.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("HrmsApi.Models.AcademicYear", b =>

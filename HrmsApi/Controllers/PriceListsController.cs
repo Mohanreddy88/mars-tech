@@ -21,6 +21,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/fees")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class PriceListsController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -76,6 +77,7 @@ public class PriceListsController : ControllerBase
     /// it starts with Half day 8:00–12:00, Full day 7:30–18:30 and (not offered) Daycare.
     /// </summary>
     [HttpPost("price-lists")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> Create([FromBody] NewPriceListRequest req)
     {
@@ -115,6 +117,7 @@ public class PriceListsController : ControllerBase
 
     /// <summary>PUT /api/school/fees/price-lists/{id} — the whole price list: name, start date, twice-a-year months, terms, sessions and charges.</summary>
     [HttpPut("price-lists/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> Update(int id, [FromBody] PriceListRequest req)
     {
@@ -149,6 +152,7 @@ public class PriceListsController : ControllerBase
 
     /// <summary>DELETE /api/school/fees/price-lists/{id} — only one that hasn't started yet.</summary>
     [HttpDelete("price-lists/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> Delete(int id)
     {

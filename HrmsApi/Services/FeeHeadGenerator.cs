@@ -43,7 +43,7 @@ public static class FeeHeadGenerator
         var settings = await db.CompanySettings.AsNoTracking().FirstOrDefaultAsync();
         var dueDay = settings?.FeeDueDay is int d and >= 1 and <= 28 ? d : 10;
         var children = await db.Students.AsNoTracking().Where(s => s.IsActive)
-            .Select(s => new { s.Id, s.ClassId, s.JoinedOn }).ToListAsync();
+            .Select(s => new { s.Id, s.ClassId, s.JoinedOn, s.BranchId }).ToListAsync();
 
         foreach (var (year, month) in months.Distinct().OrderBy(m => m.Year).ThenBy(m => m.Month))
         {
@@ -71,7 +71,9 @@ public static class FeeHeadGenerator
                 // Not before the month the child joined
                 if (child.JoinedOn is { } joined && new DateTime(joined.Year, joined.Month, 1) > monthStart) continue;
 
-                var toAdd = due.Select(h => (head: h, amount: h.AmountFor(child.ClassId)))
+                // School groups: heads for every branch, or for the child's own branch
+                var toAdd = due.Where(h => h.BranchId == null || h.BranchId == child.BranchId)
+                    .Select(h => (head: h, amount: h.AmountFor(child.ClassId)))
                     .Where(x => x.amount is > 0).ToList();
                 if (toAdd.Count == 0) continue;
 

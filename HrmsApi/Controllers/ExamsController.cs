@@ -20,6 +20,7 @@ namespace HrmsApi.Controllers;
 [Authorize]
 [RequiresSchoolFeatures]
 [RequiresIndia]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class ExamsController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -52,6 +53,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPost("subjects")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> CreateSubject([FromBody] SubjectRequest req)
     {
@@ -67,6 +69,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPut("subjects/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateSubject(int id, [FromBody] SubjectRequest req)
     {
@@ -83,6 +86,7 @@ public class ExamsController : ControllerBase
 
     /// <summary>DELETE /api/school/exams/subjects/{id} — only a subject without marks (otherwise mark it inactive).</summary>
     [HttpDelete("subjects/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> DeleteSubject(int id)
     {
@@ -97,6 +101,7 @@ public class ExamsController : ControllerBase
 
     /// <summary>POST /api/school/exams/subjects/standard — adds the usual subjects (names already there are skipped), for every active class.</summary>
     [HttpPost("subjects/standard")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> StandardSubjects([FromBody] StandardSubjectsRequest req)
     {
@@ -151,6 +156,7 @@ public class ExamsController : ControllerBase
     // ── Exams (admin) ───────────────────────────────────────────────
 
     [HttpPost]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> CreateExam([FromBody] ExamRequest req)
     {
@@ -168,6 +174,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateExam(int id, [FromBody] ExamRequest req)
     {
@@ -188,6 +195,7 @@ public class ExamsController : ControllerBase
 
     /// <summary>DELETE /api/school/exams/{id} — only an exam without marks.</summary>
     [HttpDelete("{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> DeleteExam(int id)
     {
@@ -202,6 +210,7 @@ public class ExamsController : ControllerBase
 
     /// <summary>POST /api/school/exams/standard — FA-1 … FA-4 and SA-1, SA-2 for the current year, for every class that has subjects.</summary>
     [HttpPost("standard")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> StandardExams()
     {
@@ -264,6 +273,7 @@ public class ExamsController : ControllerBase
 
     /// <summary>PUT /api/school/exams/grades — replaces the grade scale (e.g. A1 from 91% = 10 points …).</summary>
     [HttpPut("grades")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> SaveGrades([FromBody] List<GradeBandRequest> req)
     {

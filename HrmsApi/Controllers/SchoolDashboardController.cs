@@ -16,6 +16,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/dashboard")]
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class SchoolDashboardController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -74,9 +75,11 @@ public class SchoolDashboardController : ControllerBase
         }).Where(c => c.total > 0).ToList();
 
         // ── Today: staff ──
-        var activeStaff = await _db.Employees.CountAsync(e => e.IsActive);
-        var staffPresent = await _db.Attendances.CountAsync(a => a.Date == today && (a.Status == "Present" || a.Status == "HalfDay"));
-        var staffOnLeave = await _db.LeaveRequests.CountAsync(l => l.Status == "Approved" && l.StartDate <= today && l.EndDate >= today);
+        // School groups: staff of the branch picked at the top (or every branch)
+        var branch = _db.BranchFilter;
+        var activeStaff = await _db.Employees.CountAsync(e => e.IsActive && (branch == null || e.BranchId == branch));
+        var staffPresent = await _db.Attendances.CountAsync(a => a.Date == today && (a.Status == "Present" || a.Status == "HalfDay") && (branch == null || a.Employee.BranchId == branch));
+        var staffOnLeave = await _db.LeaveRequests.CountAsync(l => l.Status == "Approved" && l.StartDate <= today && l.EndDate >= today && (branch == null || l.Employee.BranchId == branch));
 
         // ── Fees ──
         var invoices = _db.FeeInvoices.AsNoTracking().Where(i => i.Status != FeeInvoice.Void);
@@ -149,7 +152,7 @@ public class SchoolDashboardController : ControllerBase
         {
             feeClaims = await _db.FeePaymentClaims.CountAsync(c => c.Status == FeePaymentClaim.Pending),
             pickupPeople = await _db.PickupPeople.CountAsync(p => p.Status == PickupPerson.Pending),
-            leaveRequests = await _db.LeaveRequests.CountAsync(l => l.Status == "Pending"),
+            leaveRequests = await _db.LeaveRequests.CountAsync(l => l.Status == "Pending" && (branch == null || l.Employee.BranchId == branch)),
             absenceNotesUnseen = absenceNotes.Count(n => n.SeenAt == null),
             absenceNotesToday = absenceNotes.Count
         };
@@ -157,7 +160,7 @@ public class SchoolDashboardController : ControllerBase
         // ── Side panel ──
         bool BirthdayToday(DateTime? dob) => dob != null && dob.Value.Month == today.Month &&
             (dob.Value.Day == today.Day || (dob.Value.Day == 29 && dob.Value.Month == 2 && today.Day == 28 && !DateTime.IsLeapYear(today.Year)));
-        var staffBirthdays = (await _db.Employees.AsNoTracking().Where(e => e.IsActive && e.DateOfBirth != null)
+        var staffBirthdays = (await _db.Employees.AsNoTracking().Where(e => e.IsActive && e.DateOfBirth != null && (branch == null || e.BranchId == branch))
                 .Select(e => new { e.Name, e.DateOfBirth }).ToListAsync())
             .Where(e => BirthdayToday(e.DateOfBirth)).Select(e => new { name = e.Name, kind = "Staff" });
         var birthdays = students.Where(s => BirthdayToday(s.DateOfBirth))

@@ -84,6 +84,7 @@ public class HrmsDbContext : DbContext
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
+    public DbSet<Branch>                Branches              => Set<Branch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -433,6 +434,7 @@ public class HrmsDbContext : DbContext
         });
 
         ConfigureSchool(modelBuilder);
+        ConfigureBranches(modelBuilder);   // after the school tables: branch filters and keys
     }
 
     /// <summary>School features: classes, children, parents, announcements, messages.</summary>
@@ -1070,5 +1072,161 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.Status);
             e.HasOne(x => x.Invoice).WithMany(i => i.Claims).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
+    }
+
+    // ── Branches ─────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The branch this request is limited to (set by BranchScopeMiddleware for admins); null = every
+    /// branch — also for teachers, parents, employees and background work. The query filters below
+    /// read it, so every school query of a branch admin (or of an admin who picked a branch) only
+    /// returns that branch's classes, children and everything that hangs off them.
+    /// </summary>
+    public int? BranchFilter { get; set; }
+
+    private void ConfigureBranches(ModelBuilder b)
+    {
+        b.Entity<Branch>(e =>
+        {
+            e.ToTable("Branches");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        // A branch with classes, children, staff or logins can't be deleted (Restrict)
+        b.Entity<SchoolClass>(e =>
+        {
+            e.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            // Class names are unique within a branch (both branches can have "LKG-A")
+            e.HasIndex(x => x.Name).IsUnique(false);
+            e.HasIndex(x => new { x.BranchId, x.Name }).IsUnique();
+        });
+        b.Entity<Student>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Employee>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<User>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeeHead>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Announcement>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SchoolBanner>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Story>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Parent>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+
+        // ── What a branch-limited request sees ──
+        // Classes and children of the branch
+        b.Entity<SchoolClass>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<Student>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Everything kept per child
+        b.Entity<StudentParent>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentAttendance>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ParentNote>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<PickupPerson>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<DailyReport>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<Conversation>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ChatMessage>().HasQueryFilter(x => BranchFilter == null || x.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<FeeInvoice>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<FeeInvoiceLine>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeePayment>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeePaymentClaim>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentCredit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentDeposit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentFeeAddOn>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentAdmission>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentDocument>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentEnrolment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<TransferCertificate>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamMark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        // Everything kept per class
+        b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<ClassSubject>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<ExamClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<FeeHeadClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        // Parents with a child in the branch (Children is already limited to the branch), or added in it
+        b.Entity<Parent>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter || x.Children.Any());
+        // Fees for every branch or this one; notices, banners and stories of this branch
+        b.Entity<FeeHead>().HasQueryFilter(x => BranchFilter == null || x.BranchId == null || x.BranchId == BranchFilter);
+        b.Entity<Announcement>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<SchoolBanner>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<Story>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Rows that hang off the filtered ones follow them (no orphans in a branch view)
+        b.Entity<AnnouncementRead>().HasQueryFilter(x => BranchFilter == null || x.Announcement.BranchId == BranchFilter);
+        b.Entity<ConversationRead>().HasQueryFilter(x => BranchFilter == null || x.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<ChatAttachment>().HasQueryFilter(x => BranchFilter == null || x.Message.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<DailyReportPhoto>().HasQueryFilter(x => BranchFilter == null || x.Report.Student.BranchId == BranchFilter);
+        b.Entity<StoryMedia>().HasQueryFilter(x => BranchFilter == null || x.Story.BranchId == BranchFilter);
+        b.Entity<TimetableLog>().HasQueryFilter(x => BranchFilter == null || x.Slot.Class.BranchId == BranchFilter);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampBranches();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampBranches();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Keeps branch tags right on every save, in one place:
+    ///   • a child's branch follows their class;
+    ///   • notices, banners and stories for a class get the class's branch;
+    ///   • a branch-limited request (branch admin, or a branch picked in the header) can only add to,
+    ///     or move things into, its own branch — whatever the client sent.
+    /// </summary>
+    private void StampBranches()
+    {
+        var entries = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .ToList();
+        if (entries.Count == 0) return;
+
+        // The class's branch: a class saved in this same call is only in memory yet
+        (bool Found, int? BranchId) ClassBranchOf(int classId)
+        {
+            var local = SchoolClasses.Local.FirstOrDefault(c => c.Id == classId);
+            if (local != null) return (true, local.BranchId);
+            var row = SchoolClasses.IgnoreQueryFilters().Where(c => c.Id == classId).Select(c => new { c.BranchId }).FirstOrDefault();
+            return row == null ? (false, null) : (true, row.BranchId);
+        }
+        // Unknown class: keep what is there
+        int? ClassBranch(int? classId, int? keep) =>
+            classId is { } id && ClassBranchOf(id) is { Found: true } c ? c.BranchId : keep;
+
+        foreach (var entry in entries)
+        {
+            switch (entry.Entity)
+            {
+                case Student s:
+                    if (entry.State == EntityState.Added || entry.Property(nameof(Student.ClassId)).IsModified)
+                        s.BranchId = s.ClassId != null ? ClassBranch(s.ClassId, s.BranchId) : s.BranchId ?? BranchFilter;
+                    break;
+                case Announcement a when a.ClassId != null:
+                    a.BranchId = ClassBranch(a.ClassId, a.BranchId);
+                    break;
+                case SchoolBanner bn when bn.ClassId != null:
+                    bn.BranchId = ClassBranch(bn.ClassId, bn.BranchId);
+                    break;
+                case Story st when st.ClassId != null:
+                    st.BranchId = ClassBranch(st.ClassId, st.BranchId);
+                    break;
+            }
+
+            if (BranchFilter == null) continue;
+            // Branch-limited: new things go into this branch; nothing is moved to another one
+            var prop = entry.Metadata.FindProperty("BranchId");
+            if (prop == null || entry.Entity is User || entry.Entity is Branch) continue;
+            var p = entry.Property("BranchId");
+            if (entry.State == EntityState.Added && (p.CurrentValue == null || !Equals(p.CurrentValue, BranchFilter)))
+                p.CurrentValue = BranchFilter;
+            else if (entry.State == EntityState.Modified && p.IsModified && !Equals(p.CurrentValue, BranchFilter))
+                p.CurrentValue = p.OriginalValue;
+        }
     }
 }

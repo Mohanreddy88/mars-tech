@@ -18,6 +18,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/fee-heads")]
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class FeeHeadsController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -87,6 +88,7 @@ public class FeeHeadsController : ControllerBase
     {
         var head = await _db.FeeHeads.Include(h => h.Classes).FirstOrDefaultAsync(h => h.Id == id)
                    ?? throw new KeyNotFoundException("Fee head not found.");
+        if (NotThisBranch(head) is { } refused) return refused;
         var error = await ValidateAsync(req, id);
         if (error != null) return BadRequest(error);
         var before = Describe(head);
@@ -105,6 +107,7 @@ public class FeeHeadsController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var head = await _db.FeeHeads.FindAsync(id) ?? throw new KeyNotFoundException("Fee head not found.");
+        if (NotThisBranch(head) is { } refused) return refused;
         if (await _db.FeeInvoiceLines.AnyAsync(l => l.FeeHeadId == id))
         {
             head.IsActive = false;
@@ -158,10 +161,19 @@ public class FeeHeadsController : ControllerBase
         return ((DateTime.UtcNow + country.UtcOffset).Date, country);
     }
 
+    /// <summary>
+    /// School groups: a branch-limited request sees the fees for every branch too, but only the head
+    /// office ("All branches") may change them.
+    /// </summary>
+    private IActionResult? NotThisBranch(FeeHead head) =>
+        _db.BranchFilter != null && head.BranchId != _db.BranchFilter
+            ? BadRequest(new { message = $"{head.Name} is for every branch. The head office changes it (with All branches picked at the top)." })
+            : null;
+
     private static object ToDto(FeeHead h) => new
     {
         h.Id, h.Name, h.Frequency, dueDate = h.DueDate?.ToString("yyyy-MM-dd"), h.AllClasses, h.Amount,
-        h.AutoGenerate, h.IsActive, h.SortOrder,
+        h.AutoGenerate, h.IsActive, h.SortOrder, h.BranchId,
         classes = h.Classes.Select(c => new { c.ClassId, c.Amount })
     };
 
@@ -187,6 +199,7 @@ public class FeeHeadsController : ControllerBase
         head.Amount = req.AllClasses ? Math.Round(req.Amount, 2) : 0;
         head.AutoGenerate = req.AutoGenerate;
         head.IsActive = req.IsActive;
+        head.BranchId = _db.BranchFilter ?? (req.BranchId is > 0 ? req.BranchId : null);
 
         var wanted = req.AllClasses ? new List<FeeHeadClassRequest>()
             : (req.Classes ?? new()).Where(c => c.Amount > 0).GroupBy(c => c.ClassId).Select(g => g.First()).ToList();
@@ -205,7 +218,9 @@ public class FeeHeadsController : ControllerBase
         if (name.Length == 0) return new { message = "Enter the fee name, e.g. Tuition fee.", field = "name" };
         if (name.Length > 100) return new { message = "The name can be at most 100 characters.", field = "name" };
         var lower = name.ToLower();
-        if (await _db.FeeHeads.AnyAsync(h => h.Id != id && h.Name.ToLower() == lower))
+        // Unique among the fees of the same branch (each branch can have its own "Tuition fee")
+        var branchId = _db.BranchFilter ?? req.BranchId;
+        if (await _db.FeeHeads.IgnoreQueryFilters().AnyAsync(h => h.Id != id && h.BranchId == branchId && h.Name.ToLower() == lower))
             return new { message = $"There is already a fee called {name}.", field = "name" };
         if (!FeeHead.Frequencies.Contains(req.Frequency))
             return new { message = "Choose monthly, yearly or one-time.", field = "frequency" };
@@ -244,6 +259,8 @@ public class FeeHeadRequest
     public bool AutoGenerate { get; set; } = true;
     public bool IsActive { get; set; } = true;
     public List<FeeHeadClassRequest>? Classes { get; set; }
+    /// <summary>School groups: the branch this fee is for (null = every branch; a branch admin's fees are their branch's).</summary>
+    public int? BranchId { get; set; }
 }
 
 public class FeeHeadClassRequest

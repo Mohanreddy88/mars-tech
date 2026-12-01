@@ -29,6 +29,8 @@ public class FeeHead
     /// <summary>Added to invoices by itself (monthly: on the 1st; yearly / one-time: in its month).</summary>
     public bool      AutoGenerate { get; set; } = true;
     public bool      IsActive    { get; set; } = true;
+    /// <summary>Null = every branch; otherwise only children of that branch.</summary>
+    public int?      BranchId    { get; set; }
     public int       SortOrder   { get; set; }
     public DateTime  CreatedAt   { get; set; } = DateTime.UtcNow;
     public DateTime  UpdatedAt   { get; set; } = DateTime.UtcNow;

@@ -18,6 +18,8 @@ public class Employee
     public DateTime JoinDate      { get; set; }
     public decimal  Salary        { get; set; }
     public bool     IsActive      { get; set; } = true;
+    /// <summary>The branch this person works in (null: head office / company without branches).</summary>
+    public int?     BranchId      { get; set; }
     public DateTime CreatedAt     { get; set; } = DateTime.UtcNow;
     
     /// <summary>Profile picture URL or path</summary>

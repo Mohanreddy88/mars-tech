@@ -15,6 +15,7 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class EmployeesController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -39,6 +40,16 @@ public class EmployeesController : ControllerBase
 
     private string CurrentUser() => User.FindFirst(ClaimTypes.Name)?.Value ?? "system";
     private int?   CurrentUserId() { var v = User.FindFirst(ClaimTypes.NameIdentifier)?.Value; return int.TryParse(v, out var id) ? id : null; }
+
+    /// <summary>
+    /// School groups: staff of the branch the request is limited to (branch admin, or a branch picked
+    /// at the top); everyone otherwise. Payroll and HR pages stay company-wide (one payroll).
+    /// </summary>
+    private IQueryable<Employee> InBranch(IQueryable<Employee> q) =>
+        _db.BranchFilter is { } branch ? q.Where(e => e.BranchId == branch) : q;
+
+    /// <summary>An employee the request may see (another branch's staff: not found).</summary>
+    private Task<Employee?> FindInBranchAsync(int id) => InBranch(_db.Employees).FirstOrDefaultAsync(e => e.Id == id);
 
     /// <summary>Digits only (spaces / dashes removed); null when empty.</summary>
     private static string? Digits(string? v) { var d = new string((v ?? "").Where(char.IsDigit).ToArray()); return d.Length == 0 ? null : d; }
@@ -65,7 +76,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetAll()
     {
-        var employees = await _db.Employees
+        var employees = await InBranch(_db.Employees)
             .Include(e => e.Department)
             .Include(e => e.Bank)
             .OrderBy(e => e.Name)
@@ -80,7 +91,8 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut,
+                e.BranchId, BranchName = _db.Branches.Where(b => b.Id == e.BranchId).Select(b => b.Name).FirstOrDefault()
             })
             .ToListAsync();
 
@@ -101,7 +113,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetActive()
     {
-        var employees = await _db.Employees
+        var employees = await InBranch(_db.Employees)
             .Where(e => e.IsActive)
             .Include(e => e.Department)
             .Include(e => e.Bank)
@@ -117,7 +129,8 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut,
+                e.BranchId, BranchName = _db.Branches.Where(b => b.Id == e.BranchId).Select(b => b.Name).FirstOrDefault()
             })
             .ToListAsync();
 
@@ -141,7 +154,7 @@ public class EmployeesController : ControllerBase
         if (!User.IsInRole("Admin") && await _db.CurrentEmployeeIdAsync(User) != id)
             return Forbid();
 
-        var emp = await _db.Employees
+        var emp = await InBranch(_db.Employees)
             .Include(e => e.Department)
             .Include(e => e.Bank)
             .Where(e => e.Id == id)
@@ -156,7 +169,8 @@ public class EmployeesController : ControllerBase
                 BankName = e.Bank != null ? e.Bank.Name : null,
                 e.Gender,
                 e.PhoneCountryCode, e.IdType, e.IcPassport, e.IdCountry, e.TaxNumber, e.ProfilePicture, e.DateOfBirth,
-                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut
+                e.EpfEmployeeRateOverride, e.EpfEmployerRateOverride, e.Uan, e.EsiNumber, e.PfBasicDa, e.PfOptOut,
+                e.BranchId, BranchName = _db.Branches.Where(b => b.Id == e.BranchId).Select(b => b.Name).FirstOrDefault()
             })
             .FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
@@ -255,7 +269,8 @@ public class EmployeesController : ControllerBase
             Uan            = Digits(req.Uan),
             EsiNumber      = Digits(req.EsiNumber),
             PfBasicDa      = req.PfBasicDa,
-            PfOptOut       = req.PfOptOut ?? false
+            PfOptOut       = req.PfOptOut ?? false,
+            BranchId       = req.BranchId is > 0 ? req.BranchId : null
         };
 
         _db.Employees.Add(emp);
@@ -340,7 +355,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> SendWelcome(int id)
     {
-        var emp = await _db.Employees.FindAsync(id)
+        var emp = await FindInBranchAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
         if (string.IsNullOrWhiteSpace(emp.Email) || !emp.Email.Contains('@'))
             return BadRequest(new { message = "This employee has no valid email address." });
@@ -387,7 +402,7 @@ public class EmployeesController : ControllerBase
         if (ident == null) return BadRequest(new { message = idError, field = idField });
         if (EpfOverrideError(req) is { } epfErr) return BadRequest(new { message = epfErr, field = "epf" });
 
-        var emp = await _db.Employees.FindAsync(id)
+        var emp = await FindInBranchAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
 
         // Validate department if changed
@@ -453,6 +468,11 @@ public class EmployeesController : ControllerBase
             emp.PfBasicDa = req.PfBasicDa;
             emp.PfOptOut  = pfOptOut;
         }
+        // School groups: the head office moves staff between branches (a branch admin can't: see HrmsDbContext)
+        if (req.BranchId is { } branchId)
+        {
+            emp.BranchId = branchId > 0 ? branchId : null;
+        }
 
         await _db.SaveChangesAsync();
 
@@ -481,7 +501,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
-        var emp = await _db.Employees.FindAsync(id)
+        var emp = await FindInBranchAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
 
         var empName = emp.Name;

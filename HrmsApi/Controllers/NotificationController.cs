@@ -1,3 +1,4 @@
+using HrmsApi.Services;
 using HrmsApi.Data;
 using HrmsApi.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -10,6 +11,7 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class NotificationController : ControllerBase
 {
     private readonly HrmsDbContext _db;

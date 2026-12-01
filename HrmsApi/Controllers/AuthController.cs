@@ -10,6 +10,7 @@ namespace HrmsApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class AuthController : ControllerBase
 {
     private readonly HrmsDbContext _db;

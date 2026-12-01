@@ -22,6 +22,7 @@ namespace HrmsApi.Controllers;
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
 [RequiresIndia]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class AdmissionController : ControllerBase
 {
     private const long MaxDocumentBytes = 5 * 1024 * 1024;
@@ -60,6 +61,7 @@ public class AdmissionController : ControllerBase
 
     /// <summary>PUT /api/school/admission/settings — automatic admission numbers: on/off, prefix, next number.</summary>
     [HttpPut("settings")]
+    [HeadOfficeOnly]   // shared by every branch
     public async Task<IActionResult> UpdateSettings([FromBody] AdmissionSettingsRequest req)
     {
         var prefix = string.IsNullOrWhiteSpace(req.Prefix) ? null : req.Prefix.Trim();
@@ -215,6 +217,7 @@ public class AdmissionController : ControllerBase
     /// every active child is put on it in their class now.
     /// </summary>
     [HttpPost("years")]
+    [HeadOfficeOnly]   // shared by every branch
     public async Task<IActionResult> CreateYear([FromBody] AcademicYearRequest req)
     {
         var error = await ValidateYearAsync(req, null);
@@ -231,6 +234,7 @@ public class AdmissionController : ControllerBase
     }
 
     [HttpPut("years/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     public async Task<IActionResult> UpdateYear(int id, [FromBody] AcademicYearRequest req)
     {
         var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
@@ -246,6 +250,7 @@ public class AdmissionController : ControllerBase
 
     /// <summary>DELETE /api/school/admission/years/{id} — only a year after the current one (e.g. added by mistake); its promotions go with it.</summary>
     [HttpDelete("years/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     public async Task<IActionResult> DeleteYear(int id)
     {
         var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");
@@ -266,6 +271,7 @@ public class AdmissionController : ControllerBase
     /// their class and are put on the new year as they are.
     /// </summary>
     [HttpPost("years/{id:int}/make-current")]
+    [HeadOfficeOnly]   // shared by every branch
     public async Task<IActionResult> MakeCurrent(int id)
     {
         var year = await _db.AcademicYears.FindAsync(id) ?? throw new KeyNotFoundException("Academic year not found.");

@@ -18,6 +18,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/fee-collection")]
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class FeeCollectionController : ControllerBase
 {
     private static readonly CultureInfo En = CultureInfo.InvariantCulture;

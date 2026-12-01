@@ -10,6 +10,8 @@ public class User
     public string    Email                    { get; set; } = string.Empty;
     public string    PasswordHash             { get; set; } = string.Empty;
     public string    Role                     { get; set; } = "Admin";
+    /// <summary>Admins only: a branch admin sees just this branch (null = every branch).</summary>
+    public int?      BranchId                 { get; set; }
     public bool      IsActive                 { get; set; } = true;
     public DateTime  CreatedAt                { get; set; } = DateTime.UtcNow;
 

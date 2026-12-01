@@ -18,6 +18,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/parents")]
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class ParentsController : ControllerBase
 {
     private readonly HrmsDbContext _db;

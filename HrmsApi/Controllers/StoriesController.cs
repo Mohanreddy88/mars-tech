@@ -21,6 +21,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/stories")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class StoriesController : ControllerBase
 {
     private const string MediaKind = "story";
@@ -254,11 +255,12 @@ public class StoriesController : ControllerBase
         if (me.IsParent)
         {
             var classIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.ClassId != null).Select(s => s.ClassId!.Value);
-            return q.Where(s => s.PublishedAt != null && (s.ClassId == null || classIds.Contains(s.ClassId.Value)));
+            var branchIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.BranchId != null).Select(s => s.BranchId!.Value);
+            return q.Where(s => s.PublishedAt != null && ((s.ClassId == null && (s.BranchId == null || branchIds.Contains(s.BranchId.Value))) || (s.ClassId != null && classIds.Contains(s.ClassId.Value))));
         }
         if (me.IsTeacher)
             return q.Where(s => (s.PublishedAt != null || s.CreatedByUserId == me.UserId)
-                                && (s.ClassId == null || me.TeacherClassIds.Contains(s.ClassId.Value)));
+                                && ((s.ClassId == null && (s.BranchId == null || s.BranchId == me.BranchId)) || (s.ClassId != null && me.TeacherClassIds.Contains(s.ClassId.Value))));
         return q.Where(_ => false);
     }
 

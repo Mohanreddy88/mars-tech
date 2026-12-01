@@ -1,3 +1,4 @@
+using HrmsApi.Services;
 using HrmsApi.Data;
 using HrmsApi.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -20,6 +21,7 @@ public class BanksController : ControllerBase
     /// Returns all active banks for use in dropdowns.
     /// </summary>
     [HttpGet]
+    [BranchAdminAllowed]
     public async Task<IActionResult> GetAll()
     {
         var banks = await _db.BankMasters
@@ -36,6 +38,7 @@ public class BanksController : ControllerBase
     /// Returns ALL banks including inactive (Admin management view).
     /// </summary>
     [HttpGet("all")]
+    [BranchAdminAllowed]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetAllIncludingInactive()
     {
