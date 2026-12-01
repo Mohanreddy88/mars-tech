@@ -50,6 +50,55 @@
     </a>
   </div>
 
+  <!-- ══ School groups: the branches side by side (head office, All branches) ══ -->
+  @if (data.branches?.rows?.length) {
+    <section class="sd-card">
+      <header>
+        <h3><i class="bi bi-buildings"></i> Branches at a glance</h3>
+        <span class="muted">Click a branch to open its dashboard</span>
+      </header>
+      <div class="table-wrap">
+        <table class="sd-table branch-table">
+          <thead>
+            <tr>
+              <th>Branch</th>
+              <th class="num">Children</th>
+              <th class="num">Present today</th>
+              <th class="num">Staff</th>
+              <th class="num">Fees this month</th>
+              <th>Collection (session)</th>
+              <th class="num">Overdue</th>
+              <th class="num">Attendance (30 days)</th>
+              @if (data.branches!.examName) { <th class="num">{{ data.branches!.examName }} pass</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of data.branches!.rows; track b.branchId) {
+              <tr class="click-row" (click)="openBranch(b.branchId)" [title]="'Open ' + b.name">
+                <td><b>{{ b.name }}</b></td>
+                <td class="num">{{ b.students }}</td>
+                <td class="num">{{ b.presentToday }}<span class="muted"> ({{ pct(b.presentToday, b.students) }}%)</span></td>
+                <td class="num">{{ b.staff }}</td>
+                <td class="num">{{ b.collectedThisMonth | money:0 }}<div class="muted">of {{ b.billedThisMonth | money:0 }}</div></td>
+                <td>
+                  @if (b.collectionPercent != null) {
+                    <div class="meter-row inline">
+                      <span class="meter"><span class="meter-fill" [class.low]="b.collectionPercent < 60" [style.width]="width(b.collectionPercent)"></span></span>
+                      <span class="meter-val">{{ b.collectionPercent }}%</span>
+                    </div>
+                  } @else { <span class="muted">No invoices</span> }
+                </td>
+                <td class="num" [class.warn-text]="b.overdue > 0">{{ b.overdue | money:0 }}</td>
+                <td class="num">{{ b.attendancePercent != null ? b.attendancePercent + '%' : '—' }}</td>
+                @if (data.branches!.examName) { <td class="num">{{ b.examPassPercent != null ? b.examPassPercent + '%' : '—' }}</td> }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
   <div class="sd-grid">
 
     <!-- ══ Main column ══ -->

@@ -40,7 +40,7 @@ public class SchoolDashboardController : ControllerBase
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).Select(c => new { c.Id, c.Name }).ToListAsync();
         var className = classes.ToDictionary(c => c.Id, c => c.Name);
         var students = await _db.Students.AsNoTracking().Where(s => s.IsActive)
-            .Select(s => new { s.Id, s.FullName, s.ClassId, s.DateOfBirth, s.JoinedOn, s.CreatedAt }).ToListAsync();
+            .Select(s => new { s.Id, s.FullName, s.ClassId, s.DateOfBirth, s.JoinedOn, s.CreatedAt, s.BranchId }).ToListAsync();
         var studentIds = students.Select(s => s.Id).ToList();
         string ClassOf(int? id) => id != null && className.TryGetValue(id.Value, out var n) ? n : "No class";
 
@@ -194,8 +194,88 @@ public class SchoolDashboardController : ControllerBase
             attendance = new { trend, byClass = todayByClass, absentToday },
             needs,
             exams = india ? await LatestExamAsync(students.ToDictionary(s => s.Id, s => (s.FullName, s.ClassId)), className) : null,
-            birthdays, holidays, announcements
+            birthdays, holidays, announcements,
+            // School groups, head office on "All branches": the branches side by side (null otherwise)
+            branches = await CompareBranchesAsync(today, monthStart, fromYm, students.Select(s => (s.Id, s.BranchId)).ToList(), presentIds, india)
         });
+    }
+
+    /// <summary>
+    /// School groups: each branch side by side for the head office on "All branches" — children,
+    /// present today, staff, fees this month, collection over the session, overdue, attendance over
+    /// the last 30 days and (India) the latest exam's pass %. Null for one branch or a branch view.
+    /// </summary>
+    private async Task<object?> CompareBranchesAsync(DateTime today, DateTime monthStart, int fromYm,
+        List<(int Id, int? BranchId)> students, HashSet<int> presentIds, bool india)
+    {
+        if (_db.BranchFilter != null) return null;
+        var branches = await _db.Branches.AsNoTracking().Where(b => b.IsActive)
+            .OrderBy(b => b.SortOrder).ThenBy(b => b.Name).Select(b => new { b.Id, b.Name }).ToListAsync();
+        if (branches.Count < 2) return null;
+
+        var inv = _db.FeeInvoices.AsNoTracking().Where(i => i.Status != FeeInvoice.Void);
+        var billed = await inv.Where(i => i.Year == today.Year && i.Month == today.Month)
+            .GroupBy(i => i.Student.BranchId).Select(g => new { g.Key, Total = g.Sum(i => i.Total) }).ToListAsync();
+        var paid = await _db.FeePayments.AsNoTracking().Where(p => p.PaidOn >= monthStart && p.PaidOn < monthStart.AddMonths(1))
+            .GroupBy(p => p.Invoice.Student.BranchId).Select(g => new { g.Key, Total = g.Sum(p => p.Amount) }).ToListAsync();
+        var session = await inv.Where(i => i.Year * 100 + i.Month >= fromYm)
+            .GroupBy(i => i.Student.BranchId).Select(g => new { g.Key, Billed = g.Sum(i => i.Total), Paid = g.Sum(i => i.AmountPaid) }).ToListAsync();
+        var overdue = await inv.Where(i => i.Status != FeeInvoice.Paid && i.DueDate < today && i.Total > i.AmountPaid)
+            .GroupBy(i => i.Student.BranchId).Select(g => new { g.Key, Total = g.Sum(i => i.Total - i.AmountPaid) }).ToListAsync();
+        var staff = await _db.Employees.Where(e => e.IsActive && e.BranchId != null)
+            .GroupBy(e => e.BranchId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+        var from30 = today.AddDays(-30);
+        var attendance = await _db.StudentAttendance.AsNoTracking().Where(a => a.Date > from30 && a.Date <= today)
+            .GroupBy(a => a.Student.BranchId)
+            .Select(g => new { g.Key, Present = g.Count(a => a.Status == StudentAttendance.Present), Marked = g.Count() }).ToListAsync();
+
+        // India: pass % of the latest exam with marks, per branch
+        var pass = new Dictionary<int, decimal>();
+        string? examName = null;
+        if (india)
+        {
+            var examId = await _db.ExamMarks.AsNoTracking().OrderByDescending(m => m.UpdatedAt).Select(m => (int?)m.ExamId).FirstOrDefaultAsync();
+            var exam = examId == null ? null : await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId);
+            if (exam is { MaxMarks: > 0 })
+            {
+                examName = exam.Name;
+                var scale = await ExamResults.ScaleAsync(_db);
+                var passMark = scale.Where(b => b.MinPercent > 0).Select(b => b.MinPercent).DefaultIfEmpty(35).Min();
+                var branchOf = students.ToDictionary(s => s.Id, s => s.BranchId);
+                var percents = (await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == exam.Id && !m.IsAbsent && m.Marks != null)
+                        .Select(m => new { m.StudentId, Marks = m.Marks!.Value }).ToListAsync())
+                    .Where(m => branchOf.ContainsKey(m.StudentId))
+                    .GroupBy(m => m.StudentId)
+                    .Select(g => (Branch: branchOf[g.Key], Percent: g.Sum(m => m.Marks) * 100 / (exam.MaxMarks * g.Count())));
+                foreach (var g in percents.Where(p => p.Branch != null).GroupBy(p => p.Branch!.Value))
+                    pass[g.Key] = Math.Round(g.Count(p => p.Percent >= passMark) * 100m / g.Count(), 1);
+            }
+        }
+
+        static decimal? Pct(decimal part, decimal whole) => whole > 0 ? Math.Round(part * 100 / whole, 1) : null;
+        return new
+        {
+            examName,
+            rows = branches.Select(b =>
+            {
+                var s = session.FirstOrDefault(x => x.Key == b.Id);
+                var a = attendance.FirstOrDefault(x => x.Key == b.Id);
+                return new
+                {
+                    branchId = b.Id,
+                    name = b.Name,
+                    students = students.Count(x => x.BranchId == b.Id),
+                    presentToday = students.Count(x => x.BranchId == b.Id && presentIds.Contains(x.Id)),
+                    staff = staff.FirstOrDefault(x => x.Key == b.Id)?.Count ?? 0,
+                    billedThisMonth = billed.FirstOrDefault(x => x.Key == b.Id)?.Total ?? 0,
+                    collectedThisMonth = paid.FirstOrDefault(x => x.Key == b.Id)?.Total ?? 0,
+                    collectionPercent = s == null ? null : Pct(s.Paid, s.Billed),
+                    overdue = overdue.FirstOrDefault(x => x.Key == b.Id)?.Total ?? 0,
+                    attendancePercent = a == null ? null : Pct(a.Present, a.Marked),
+                    examPassPercent = pass.TryGetValue(b.Id, out var p) ? p : (decimal?)null
+                };
+            }).ToList()
+        };
     }
 
     /// <summary>

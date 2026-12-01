@@ -164,3 +164,14 @@ $line: #eef1f5;
 @media (max-width: 768px) {
   .sd-tiles, .two-col, .three-col { grid-template-columns: 1fr; }
 }
+
+/* ── School groups: branches side by side ── */
+.table-wrap { overflow-x: auto; }
+.branch-table {
+  th { font-size: 12px; color: $muted; font-weight: 700; text-align: left; padding: 6px 8px; border-bottom: 1px solid $line; white-space: nowrap; }
+  td { padding: 8px; }
+  th.num, td.num { text-align: right; }
+  .click-row { cursor: pointer; &:hover td { background: #f5f8ff; } }
+  .warn-text { color: #b45309; }
+  .meter-row.inline { grid-template-columns: minmax(80px, 1fr) 52px; padding: 0; }
+}

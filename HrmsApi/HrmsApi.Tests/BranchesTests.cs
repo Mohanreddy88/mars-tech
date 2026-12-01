@@ -165,6 +165,68 @@ public class BranchesTests
         }
     }
 
+    [Fact]
+    public async Task The_head_office_sees_the_branches_side_by_side()
+    {
+        SeedTwoBranches();
+        var today = SchoolClock.Today;
+        using (var db = Db())
+        {
+            db.CompanySettings.Add(new CompanySettings { Id = 1, LegalName = "Group", CompanyType = CompanyTypes.School, SchoolFeaturesEnabled = true });
+            foreach (var i in db.FeeInvoices) { i.Year = today.Year; i.Month = today.Month; i.DueDate = today.AddDays(-1); }
+            db.FeePayments.Add(new FeePayment { InvoiceId = 1, ReceiptNo = "R1", Amount = 100, PaidOn = today });
+            db.FeeInvoices.Find(1)!.AmountPaid = 100;
+            db.FeeInvoices.Find(1)!.Status = FeeInvoice.Paid;
+            db.StudentAttendance.Add(new StudentAttendance { StudentId = 1, Date = today, Status = StudentAttendance.Present });
+            db.Employees.Add(new Employee { Id = 1, Name = "T", Email = "t@x", EmployeeCode = "E1", BranchId = 2 });
+            db.SaveChanges();
+        }
+
+        var all = await DashboardJson(Db());
+        var rows = all.GetProperty("branches").GetProperty("rows").EnumerateArray().ToList();
+        rows.Select(r => r.GetProperty("name").GetString()).Should().Equal("Hyderabad", "Warangal");
+        rows[0].GetProperty("presentToday").GetInt32().Should().Be(1);
+        rows[0].GetProperty("collectionPercent").GetDecimal().Should().Be(100);
+        rows[1].GetProperty("overdue").GetDecimal().Should().Be(200);
+        rows[1].GetProperty("staff").GetInt32().Should().Be(1);
+
+        // A branch view (or a branch admin) has no comparison
+        (await DashboardJson(Db(branchFilter: 1))).GetProperty("branches").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Staff_reports_follow_the_branch_picked_but_payroll_runs_do_not()
+    {
+        using (var db = Db())
+        {
+            db.Branches.AddRange(new Branch { Id = 1, Name = "Hyderabad" }, new Branch { Id = 2, Name = "Warangal" });
+            db.Employees.AddRange(new Employee { Id = 1, Name = "A", Email = "a@x", EmployeeCode = "E1", BranchId = 1 },
+                                  new Employee { Id = 2, Name = "B", Email = "b@x", EmployeeCode = "E2", BranchId = 2 });
+            db.Payrolls.AddRange(new Payroll { Id = 1, EmployeeId = 1, Month = 6, Year = 2026 }, new Payroll { Id = 2, EmployeeId = 2, Month = 6, Year = 2026 });
+            db.SaveChanges();
+        }
+        using var picked = Db(branchFilter: 1);
+        picked.Employees.Count().Should().Be(2);   // payroll runs, leave, HR pages: every employee
+        picked.StaffBranchFilter = picked.BranchFilter;   // what [StaffFollowsBranch] does on the report pages
+        picked.Employees.Select(e => e.Name).Should().Equal("A");
+        picked.Payrolls.Select(p => p.EmployeeId).Should().Equal(1);
+        typeof(ReportsController).IsDefined(typeof(StaffFollowsBranchAttribute), false).Should().BeTrue();
+        typeof(PayrollController).IsDefined(typeof(StaffFollowsBranchAttribute), false).Should().BeFalse();
+        typeof(IndiaReturnsController).IsDefined(typeof(StaffFollowsBranchAttribute), false).Should().BeFalse();
+    }
+
+    private static async Task<System.Text.Json.JsonElement> DashboardJson(HrmsDbContext db)
+    {
+        var ctl = new SchoolDashboardController(db, new FirstSettings(db));
+        var ok = (await ctl.Get()).Should().BeOfType<OkObjectResult>().Subject;
+        return System.Text.Json.JsonSerializer.SerializeToElement(ok.Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+    }
+
+    private sealed class FirstSettings(HrmsDbContext db) : ICompanySettingsService
+    {
+        public Task<CompanySettings> GetAsync() => db.CompanySettings.FirstAsync();
+    }
+
     [Theory]
     [InlineData(typeof(SchoolController), nameof(SchoolController.GetClasses), true)]
     [InlineData(typeof(SchoolController), nameof(SchoolController.UpdateSettings), false)]   // head office only

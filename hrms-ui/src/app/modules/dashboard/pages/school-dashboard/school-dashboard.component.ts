@@ -6,6 +6,7 @@ import { Chart, registerables } from 'chart.js';
 import { SchoolService, SchoolDashboard } from '../../../../core/services/school.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
+import { BranchService } from '../../../../core/services/branch.service';
 
 Chart.register(...registerables);
 
@@ -38,7 +39,7 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
   private charts: Chart[] = [];
   private subs = new Subscription();
 
-  constructor(private school: SchoolService, private cdr: ChangeDetectorRef) {}
+  constructor(private school: SchoolService, private cdr: ChangeDetectorRef, private branchService: BranchService) {}
 
   ngOnInit(): void {
     this.subs.add(this.school.unreadMessages$.subscribe(n => { this.unreadMessages = n; this.cdr.markForCheck(); }));
@@ -85,6 +86,12 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
 
   /** Bar width for a percentage (0–100). */
   width(pct: number): string { return `${Math.max(0, Math.min(100, pct))}%`; }
+
+  /** Whole-number percentage (0 when there is nothing to divide by). */
+  pct(part: number, whole: number): number { return whole > 0 ? Math.round(part * 100 / whole) : 0; }
+
+  /** School groups: open one branch's dashboard (switches the branch at the top). */
+  openBranch(id: number): void { this.branchService.select(id); }
 
   /** Attendance % of one class today. */
   classPct(c: { total: number; present: number }): number { return c.total ? Math.round(c.present * 100 / c.total) : 0; }

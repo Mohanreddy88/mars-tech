@@ -43,6 +43,10 @@ class SchoolDashboard {
   List<Map<String, dynamic>> get examTop => _list(exams?['top']);
   List<Map<String, dynamic>> get examWeakSubjects => _list(exams?['weakSubjects']);
 
+  /// School groups, head office on "All branches": each branch side by side (empty otherwise).
+  List<Map<String, dynamic>> get branchRows => _list((_j['branches'] as Map?)?['rows']);
+  String? get branchExamName => (_j['branches'] as Map?)?['examName'] as String?;
+
   List<Map<String, dynamic>> get birthdays => _list(_j['birthdays']);
   List<Map<String, dynamic>> get holidays => _list(_j['holidays']);
 }

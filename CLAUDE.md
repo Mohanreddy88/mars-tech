@@ -67,6 +67,8 @@ parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddle
 filters + `StampBranches()` on save do the limiting — new school tables keyed to a student/class need a matching
 filter. Branch admins only reach `[BranchAdminAllowed]` controllers and never `[HeadOfficeOnly]` actions (deny by
 default, `BranchAdminGateFilter`). Payroll / leave / HR stay company-wide (one payroll). Teachers and parents aren't limited.
+Report controllers marked `[StaffFollowsBranch]` (Reports, Analytics, Dashboard) also limit staff + HR rows to the picked
+branch (`StaffBranchFilter`); never put it on payroll runs, approvals or statutory returns (IndiaReturns).
 Help chatbot (`/api/assistant`, `AssistantController`): no AI — keyword matching (`BotMatcher`) over admin-written
 `BotFaqs` (audience All/Parent/Employee; Master → Chatbot on web, More → Chatbot on mobile); unanswered questions are
 logged in `BotUnanswered`. Answer buttons use shared action keys (`BotActions`) that web and mobile map to their pages.

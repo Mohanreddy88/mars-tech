@@ -633,6 +633,15 @@ export interface SchoolDashboard {
   };
   birthdays: { name: string; kind: string }[];
   holidays: { name: string; date: string }[];
+  /** School groups, head office on "All branches": each branch side by side (null otherwise). */
+  branches?: null | {
+    examName: string | null;
+    rows: {
+      branchId: number; name: string; students: number; presentToday: number; staff: number;
+      billedThisMonth: number; collectedThisMonth: number; collectionPercent: number | null;
+      overdue: number; attendancePercent: number | null; examPassPercent: number | null;
+    }[];
+  };
   announcements: { id: number; title: string; createdAt: string; createdByName: string }[];
 }
 

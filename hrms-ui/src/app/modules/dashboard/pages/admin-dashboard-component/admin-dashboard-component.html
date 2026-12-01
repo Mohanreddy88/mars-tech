@@ -74,7 +74,7 @@
     <!-- Schools: the school dashboard first; the HR figures below as "Staff & Payroll" -->
     @if (isSchool) {
       <app-school-dashboard />
-      <h2 class="section-title"><i class="bi bi-people"></i> Staff &amp; Payroll</h2>
+      <h2 class="section-title"><i class="bi bi-people"></i> Staff &amp; Payroll{{ pickedBranch ? ' — ' + pickedBranch : '' }}</h2>
     }
 
     <!-- Stats Grid -->

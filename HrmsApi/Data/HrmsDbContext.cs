@@ -1084,6 +1084,13 @@ public class HrmsDbContext : DbContext
     /// </summary>
     public int? BranchFilter { get; set; }
 
+    /// <summary>
+    /// Staff of one branch only — set just for the report pages (Insights, Analytics, the HR part of
+    /// the Dashboard; see <c>StaffFollowsBranchAttribute</c>) when the head office picked a branch.
+    /// Payroll runs, leave approvals and the statutory returns always see every employee.
+    /// </summary>
+    public int? StaffBranchFilter { get; set; }
+
     private void ConfigureBranches(ModelBuilder b)
     {
         b.Entity<Branch>(e =>
@@ -1152,6 +1159,15 @@ public class HrmsDbContext : DbContext
         b.Entity<Announcement>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<SchoolBanner>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<Story>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Report pages only: staff and their HR records of the branch picked
+        b.Entity<Employee>().HasQueryFilter(x => StaffBranchFilter == null || x.BranchId == StaffBranchFilter);
+        b.Entity<Payroll>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<Attendance>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<AttendancePeriod>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<Timesheet>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<LeaveRequest>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<EmployeeLeaveBalance>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+
         // Rows that hang off the filtered ones follow them (no orphans in a branch view)
         b.Entity<AnnouncementRead>().HasQueryFilter(x => BranchFilter == null || x.Announcement.BranchId == BranchFilter);
         b.Entity<ConversationRead>().HasQueryFilter(x => BranchFilter == null || x.Conversation.Student.BranchId == BranchFilter);

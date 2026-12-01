@@ -67,6 +67,23 @@ public class BranchScopeMiddleware
     }
 }
 
+/// <summary>
+/// Report pages (Insights, Analytics, the HR part of the Dashboard): when the head office picked a
+/// branch, staff figures are that branch's (HrmsDbContext.StaffBranchFilter). Not for payroll runs,
+/// leave approvals or statutory returns — those always cover every employee.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class StaffFollowsBranchAttribute : Attribute, IActionFilter
+{
+    public void OnActionExecuting(ActionExecutingContext context)
+    {
+        var db = context.HttpContext.RequestServices.GetService<HrmsDbContext>();
+        if (db != null) db.StaffBranchFilter = db.BranchFilter;
+    }
+
+    public void OnActionExecuted(ActionExecutedContext context) { }
+}
+
 /// <summary>Marks controllers / actions a branch admin may use (the school pages, staff, own account).</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class BranchAdminAllowedAttribute : Attribute { }

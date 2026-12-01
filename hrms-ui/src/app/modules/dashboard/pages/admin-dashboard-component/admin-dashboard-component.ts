@@ -121,6 +121,8 @@ export class AdminDashboardComponent implements OnInit {
   /** School groups: a branch admin sees only the school dashboard of their branch (HR is the head office's). */
   branchAdmin = false;
   branchName = '';
+  /** The branch the head office picked at the top: staff figures below are that branch's. */
+  get pickedBranch(): string { return this.branchService.currentBranch?.name ?? ''; }
 
   constructor(
     private http: HttpClient,

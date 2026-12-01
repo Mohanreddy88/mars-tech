@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/branches.dart';
 import '../../../core/widgets/home_tiles.dart';
 import '../../school/data/school_dashboard.dart';
 
@@ -48,6 +49,34 @@ class SchoolDashboardSection extends ConsumerWidget {
                 '${d.studentsTotal}', '${d.studentsNewThisMonth} new this month', () => open(Routes.schoolChildren)),
           ],
         ),
+
+        // School groups: the branches side by side (head office, all branches) — tap to open one
+        if (d.branchRows.isNotEmpty) ...[
+          const HomeSectionTitle('Branches at a glance'),
+          for (final b in d.branchRows)
+            _Card(
+              onTap: () => pickBranch(ref, b['branchId'] as int),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  const Icon(Icons.apartment, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(b['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  const Icon(Icons.chevron_right),
+                ]),
+                const SizedBox(height: 6),
+                _Line('Present today', '', '${b['presentToday']}/${b['students']}'),
+                _Line('Fees this month', '', '${Fmt.money(b['collectedThisMonth'] as num? ?? 0)} of ${Fmt.money(b['billedThisMonth'] as num? ?? 0)}'),
+                if (b['collectionPercent'] != null)
+                  _Meter('Collected', ((b['collectionPercent'] as num?) ?? 0).toDouble(), '${b['collectionPercent']}%',
+                      low: ((b['collectionPercent'] as num?) ?? 0) < 60),
+                if (((b['overdue'] as num?) ?? 0) > 0) _Line('Overdue', '', Fmt.money(b['overdue'] as num)),
+                if (b['attendancePercent'] != null) _Line('Attendance (30 days)', '', '${b['attendancePercent']}%'),
+                if (d.branchExamName != null && b['examPassPercent'] != null)
+                  _Line('${d.branchExamName} pass', '', '${b['examPassPercent']}%'),
+                _Line('Staff', '', '${b['staff']}'),
+              ]),
+            ),
+        ],
 
         // Fees
         const HomeSectionTitle('Fees'),
