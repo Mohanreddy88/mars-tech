@@ -3,12 +3,30 @@ import 'package:intl/intl.dart';
 class Fmt {
   Fmt._();
 
-  static final _money = NumberFormat.currency(symbol: 'RM ', decimalDigits: 2);
+  // The company's currency (Malaysia until the company's settings load; see companyCountryProvider)
+  static String _symbol = 'RM';
+  static bool _symbolSpace = true;
+  static NumberFormat _amount = NumberFormat('#,##0.00', 'en_US');
   static final _date = DateFormat('dd MMM yyyy');
   static final _shortDate = DateFormat('dd MMM');
   static final _days = NumberFormat('0.#');
 
-  static String money(num value) => _money.format(value);
+  /// Sets the currency from the company's country: symbol ("RM", "₹"), whether a space follows it,
+  /// and the number grouping ("en-IN": 12,34,567.00; otherwise 1,234,567.00).
+  static void setCurrency({required String symbol, required bool space, required String numberLocale}) {
+    _symbol = symbol;
+    _symbolSpace = space;
+    _amount = numberLocale == 'en-IN' ? NumberFormat('#,##,##0.00', 'en_IN') : NumberFormat('#,##0.00', 'en_US');
+  }
+
+  /// "RM" / "₹", for labels such as "Amount (₹)".
+  static String get currencySymbol => _symbol;
+
+  /// "RM " / "₹", in front of an amount box.
+  static String get currencyPrefix => _symbolSpace ? '$_symbol ' : _symbol;
+
+  /// "RM 1,234.00" / "₹12,34,567.00"; negative amounts as "-RM 5.00".
+  static String money(num value) => '${value < 0 ? '-' : ''}$currencyPrefix${_amount.format(value.abs())}';
   static String date(DateTime? value) =>
       value == null ? '-' : _date.format(value.toLocal());
   static String shortDate(DateTime? value) =>

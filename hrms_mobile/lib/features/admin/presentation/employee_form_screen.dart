@@ -114,7 +114,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             _gap,
             _text('Basic salary (monthly)', _d.salary == null ? '' : _fmtNum(_d.salary!),
                 (v) => _d.salary = double.tryParse(v),
-                keyboard: const TextInputType.numberWithOptions(decimal: true), prefix: 'RM ', decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true), prefix: Fmt.currencyPrefix, decimal: true),
             if (!_isNew)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

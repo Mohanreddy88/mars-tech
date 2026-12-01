@@ -10,6 +10,8 @@ import { ReportsService } from '../../../../core/services/reports.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { HighlightsCarouselComponent } from '../../../../shared/components/highlights-carousel/highlights-carousel.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { SchoolService } from '../../../../core/services/school.service';
+import { SchoolDashboardComponent } from '../school-dashboard/school-dashboard.component';
 
 /** One month in the payroll trend (from /analytics/payroll-trends). */
 interface PayrollTrendPoint { year: number; month: number; monthName: string; totalNet: number; totalGross: number; employeeCount: number; }
@@ -92,7 +94,7 @@ interface AdminDashboardData {
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, HighlightsCarouselComponent, MoneyPipe],
+  imports: [CommonModule, RouterModule, HighlightsCarouselComponent, MoneyPipe, SchoolDashboardComponent],
   templateUrl: './admin-dashboard-component.html',
   styleUrls: ['./admin-dashboard-component.scss']
 })
@@ -113,15 +115,20 @@ export class AdminDashboardComponent implements OnInit {
   extrasLoaded = false;
   downloading: 'payroll' | 'employees' | null = null;
   readonly photoUrl = photoUrl;
+  /** School features on: the school dashboard comes first and employees are "Teachers & Staff". */
+  isSchool = false;
 
   constructor(
     private http: HttpClient,
     private router: Router,
     private reports: ReportsService,
-    private toast: ToastService
+    private toast: ToastService,
+    private schoolService: SchoolService
   ) {}
 
   ngOnInit(): void {
+    this.schoolService.me$.subscribe(me => this.isSchool = !!me?.enabled && !!me?.isAdmin);
+    this.schoolService.loadMe().subscribe();
     this.loadDashboard();
     this.loadExtras();
   }

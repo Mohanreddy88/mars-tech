@@ -406,7 +406,7 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
         TextField(
           controller: _amount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount received (RM)'),
+          decoration: InputDecoration(labelText: 'Amount received (${Fmt.currencySymbol})'),
         ),
         DropdownButtonFormField<String>(
           value: _method,
@@ -523,7 +523,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
           TextField(
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Amount paid (RM)'),
+            decoration: InputDecoration(labelText: 'Amount paid (${Fmt.currencySymbol})'),
           ),
           DropdownButtonFormField<String>(
             value: _method,

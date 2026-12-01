@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/push/push_notifications.dart';
+import 'core/utils/company_country.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/school/data/school_repository.dart';
@@ -35,6 +36,8 @@ class _HrmsAppState extends ConsumerState<HrmsApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    // The company's country sets the currency for every amount (₹ / RM); the app redraws once it loads
+    ref.watch(companyCountryProvider);
     return MaterialApp.router(
       title: 'HRMS',
       debugShowCheckedModeBanner: false,

@@ -26,7 +26,7 @@
       <div class="quick-actions">
         <button class="action-btn" (click)="navigateTo('/employees/add')">
           <i class="bi bi-person-plus"></i>
-          <span>Add Employee</span>
+          <span>{{ isSchool ? 'Add Teacher/Staff' : 'Add Employee' }}</span>
         </button>
         <button class="action-btn primary" (click)="navigateTo('/leave/requests?status=Pending')">
           <i class="bi bi-calendar-check"></i>
@@ -52,15 +52,21 @@
     <!-- Sliding highlights: what needs attention right now (HR and school) -->
     <app-highlights-carousel />
 
+    <!-- Schools: the school dashboard first; the HR figures below as "Staff & Payroll" -->
+    @if (isSchool) {
+      <app-school-dashboard />
+      <h2 class="section-title"><i class="bi bi-people"></i> Staff &amp; Payroll</h2>
+    }
+
     <!-- Stats Grid -->
     <div class="stats-grid">
-      <div class="stat-card primary clickable" (click)="navigateTo('/employees')" title="Open Employees">
+      <div class="stat-card primary clickable" (click)="navigateTo('/employees')" [title]="isSchool ? 'Open Teachers & Staff' : 'Open Employees'">
         <div class="stat-icon">
           <i class="bi bi-people-fill"></i>
         </div>
         <div class="stat-content">
           <h3>{{ dashboardData.stats.activeEmployees }}</h3>
-          <p>Active Employees</p>
+          <p>{{ isSchool ? 'Active Teachers & Staff' : 'Active Employees' }}</p>
           <span class="stat-detail">{{ dashboardData.stats.totalEmployees }} total</span>
         </div>
       </div>
@@ -172,7 +178,7 @@
           </button>
           <button class="download-btn" (click)="download('employees')" [disabled]="downloading !== null">
             <i class="bi bi-people"></i>
-            <span>{{ downloading === 'employees' ? 'Preparing…' : 'Employee list' }}</span>
+            <span>{{ downloading === 'employees' ? 'Preparing…' : (isSchool ? 'Teacher & staff list' : 'Employee list') }}</span>
           </button>
           <button class="download-btn" (click)="navigateTo('/reports/payroll')">
             <i class="bi bi-receipt"></i><span>Payroll report by department</span>

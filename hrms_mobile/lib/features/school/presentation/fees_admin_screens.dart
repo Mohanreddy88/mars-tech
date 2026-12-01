@@ -427,7 +427,7 @@ class _EditLinesScreenState extends ConsumerState<_EditLinesScreen> {
               child: TextField(
                 controller: _lines[n].$2,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(labelText: 'RM'),
+                decoration: InputDecoration(labelText: Fmt.currencySymbol),
                 onChanged: (_) => setState(() {}),
               ),
             ),
@@ -599,7 +599,7 @@ class _FeeItemSheetState extends ConsumerState<_FeeItemSheet> {
               onChanged: (v) => setState(() => _session = v ?? 'Full day'),
             ),
           TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Per month (RM)')),
+              decoration: InputDecoration(labelText: 'Per month (${Fmt.currencySymbol})')),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('In use'), value: _active, onChanged: (v) => setState(() => _active = v)),
           FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
           if (widget.item != null)

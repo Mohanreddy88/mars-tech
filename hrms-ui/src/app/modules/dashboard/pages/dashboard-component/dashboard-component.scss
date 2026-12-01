@@ -7,17 +7,6 @@
   min-height: calc(100vh - 56px);
 }
 
-/* Schools: heading over the HR part, below the school dashboard */
-.section-heading {
-  font-size: 16px;
-  font-weight: 700;
-  color: #1a2235;
-  margin: 8px 0 -6px;
-  padding-top: 14px;
-  border-top: 1px solid #e3e8f0;
-  i { color: #2563eb; margin-right: 6px; }
-}
-
 /* ── Summary Statistics Cards ─────────────────────────── */
 .summary-row {
   display: grid;

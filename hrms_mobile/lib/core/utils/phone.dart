@@ -2,21 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../features/auth/application/auth_controller.dart';
-import '../network/api_client.dart';
+import 'company_country.dart';
 
-/// The company's phone code without "+" ("60" Malaysia, "91" India), from company-settings/public.
-/// Malaysia when it can't be loaded (the old behaviour).
-final companyPhoneCodeProvider = FutureProvider<String>((ref) async {
-  ref.watch(authControllerProvider); // reload after logging in to another company
-  try {
-    final r = await ref.watch(dioProvider).get<Map<String, dynamic>>('company-settings/public');
-    final code = (r.data?['country'] as Map<String, dynamic>?)?['phoneCode'] as String?;
-    return code == null || code.isEmpty ? '60' : code;
-  } catch (_) {
-    return '60';
-  }
-});
+/// The company's phone code without "+" ("60" Malaysia, "91" India).
+final companyPhoneCodeProvider = FutureProvider<String>((ref) async =>
+    (await ref.watch(companyCountryProvider.future)).phoneCode);
 
 /// An Indian company: phone boxes show "+91" and take 10 digits. The API stores numbers typed
 /// without a code under the company's own country, so the boxes send just the digits.

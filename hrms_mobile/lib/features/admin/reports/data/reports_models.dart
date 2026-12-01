@@ -274,11 +274,11 @@ class SalaryDistribution {
 
   factory SalaryDistribution.fromJson(Map<String, dynamic> j) => SalaryDistribution(
         bands: [
-          ('Below RM 3k', _i(j['below3k'])),
-          ('RM 3k – 5k', _i(j['range3kTo5k'])),
-          ('RM 5k – 8k', _i(j['range5kTo8k'])),
-          ('RM 8k – 12k', _i(j['range8kTo12k'])),
-          ('RM 12k and above', _i(j['above12k'])),
+          ('Below ${Fmt.currencySymbol} 3k', _i(j['below3k'])),
+          ('${Fmt.currencySymbol} 3k – 5k', _i(j['range3kTo5k'])),
+          ('${Fmt.currencySymbol} 5k – 8k', _i(j['range5kTo8k'])),
+          ('${Fmt.currencySymbol} 8k – 12k', _i(j['range8kTo12k'])),
+          ('${Fmt.currencySymbol} 12k and above', _i(j['above12k'])),
         ],
         average: toDouble(j['averageSalary']),
         median: toDouble(j['medianSalary']),

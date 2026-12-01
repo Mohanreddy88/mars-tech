@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/price_lists.dart';
 import '../data/school_admin.dart' show money;
@@ -183,7 +184,7 @@ class _PriceListScreenState extends ConsumerState<PriceListScreen> {
                 onChanged: (v) => set(() => kind = v ?? 'OneTime'),
               ),
               formGap,
-              TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: boxDecoration('Amount (RM)')),
+              TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: boxDecoration('Amount (${Fmt.currencySymbol})')),
               formGap,
               DropdownButtonFormField<String?>(
                 value: session,
@@ -286,7 +287,7 @@ class _PriceListScreenState extends ConsumerState<PriceListScreen> {
                   TextFormField(
                     initialValue: s.monthlyFee == 0 ? '' : s.monthlyFee.toStringAsFixed(2),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: boxDecoration('Monthly fee (RM)', icon: Icons.payments_outlined),
+                    decoration: boxDecoration('Monthly fee (${Fmt.currencySymbol})', icon: Icons.payments_outlined),
                     onChanged: (v) => setState(() => s.monthlyFee = double.tryParse(v.trim()) ?? 0),
                   ),
                   formGap,
