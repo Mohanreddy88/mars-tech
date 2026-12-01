@@ -21,6 +21,8 @@ export interface FeeHead {
   sortOrder: number;
   /** When not allClasses: the classes it applies to, each with its amount. */
   classes: { classId: number; amount: number }[];
+  /** School groups: the branch this fee is for (null = every branch). */
+  branchId?: number | null;
 }
 
 export type FeeHeadSave = Omit<FeeHead, 'id' | 'sortOrder'>;
@@ -39,7 +41,7 @@ export interface FeeSessionMonth {
 
 export interface FeesMasterData {
   heads: FeeHead[];
-  classes: { id: number; name: string; children: number }[];
+  classes: { id: number; name: string; children: number; branchId?: number | null; branchName?: string | null }[];
   today: string;
   session: string;
   months: FeeSessionMonth[];

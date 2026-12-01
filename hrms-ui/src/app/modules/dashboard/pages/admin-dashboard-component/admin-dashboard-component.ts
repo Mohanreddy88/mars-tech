@@ -11,6 +11,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { HighlightsCarouselComponent } from '../../../../shared/components/highlights-carousel/highlights-carousel.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { SchoolService } from '../../../../core/services/school.service';
+import { BranchService } from '../../../../core/services/branch.service';
 import { SchoolDashboardComponent } from '../school-dashboard/school-dashboard.component';
 
 /** One month in the payroll trend (from /analytics/payroll-trends). */
@@ -117,20 +118,32 @@ export class AdminDashboardComponent implements OnInit {
   readonly photoUrl = photoUrl;
   /** School features on: the school dashboard comes first and employees are "Teachers & Staff". */
   isSchool = false;
+  /** School groups: a branch admin sees only the school dashboard of their branch (HR is the head office's). */
+  branchAdmin = false;
+  branchName = '';
 
   constructor(
     private http: HttpClient,
     private router: Router,
     private reports: ReportsService,
     private toast: ToastService,
-    private schoolService: SchoolService
+    private schoolService: SchoolService,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
     this.schoolService.me$.subscribe(me => this.isSchool = !!me?.enabled && !!me?.isAdmin);
     this.schoolService.loadMe().subscribe();
-    this.loadDashboard();
-    this.loadExtras();
+    this.branchService.load().subscribe(info => {
+      if (info?.isBranchAdmin) {
+        this.branchAdmin = true;
+        this.branchName = this.branchService.currentBranch?.name ?? '';
+        this.loading = false;
+        return;
+      }
+      this.loadDashboard();
+      this.loadExtras();
+    });
   }
 
   /** Insights and People cards: trend, attendance rate, latest changes, birthdays, holidays. */

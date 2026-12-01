@@ -67,6 +67,9 @@ export interface SchoolClass {
   standard?: string | null;
   section?: string | null;
   medium?: string | null;
+  /** School groups: the class's branch. */
+  branchId?: number | null;
+  branchName?: string | null;
   /** India form: the standard was emptied (clear standard, section and medium). */
   clearStandard?: boolean;
 }
@@ -471,8 +474,8 @@ export class SchoolService {
   getDashboard(): Observable<SchoolDashboard> { return this.http.get<SchoolDashboard>(`${this.api}/dashboard`); }
   createClass(c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/classes`, c); }
   /** India: add the usual classes (Play … 12th) from one to another, with sections ("1st-A"); existing names are skipped. */
-  createStandardClasses(from: string, to: string, sections: string[], medium?: string | null): Observable<{ added: number; skipped: number }> {
-    return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections, medium: medium || null });
+  createStandardClasses(from: string, to: string, sections: string[], medium?: string | null, branchId?: number | null): Observable<{ added: number; skipped: number }> {
+    return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections, medium: medium || null, branchId: branchId ?? null });
   }
   updateClass(id: number, c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/classes/${id}`, c); }
   deleteClass(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/classes/${id}`); }

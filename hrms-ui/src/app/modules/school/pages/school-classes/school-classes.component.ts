@@ -6,6 +6,7 @@ import { SchoolService, SchoolClass } from '../../../../core/services/school.ser
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { BranchService, Branch } from '../../../../core/services/branch.service';
 import { country } from '../../../../core/country';
 import { AdmissionService, RollOrder, saveBlob } from '../../../../core/services/admission.service';
 
@@ -23,9 +24,19 @@ export class SchoolClassesComponent implements OnInit {
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
+  private branchService = inject(BranchService);
+
+  /** School groups: the head office on "All branches" picks each class's branch (otherwise it is the branch shown). */
+  branches: Branch[] = [];
+  get pickBranch(): boolean { return this.branches.length > 0 && !this.branchService.isBranchAdmin && this.branchService.currentBranchId == null; }
+  /** Teachers of the class's branch (or not tied to a branch). */
+  get branchTeachers(): { id: number; name: string }[] {
+    const b = this.form.branchId;
+    return this.teachers.filter(t => !this.pickBranch || b == null || t.branchId == null || t.branchId === b);
+  }
 
   classes: SchoolClass[] = [];
-  teachers: { id: number; name: string }[] = [];
+  teachers: { id: number; name: string; branchId?: number | null }[] = [];
   loading = true;
 
   showModal = false;
@@ -41,9 +52,9 @@ export class SchoolClassesComponent implements OnInit {
   readonly standardLevels = ['Play', 'Nursery', 'LKG', 'UKG', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
   readonly standardSections = ['A', 'B', 'C', 'D', 'E'];
   readonly mediums = ['English', 'Telugu', 'Urdu', 'Hindi'];
-  standard: { from: string; to: string; sections: Set<string>; medium: string; busy: boolean } | null = null;
+  standard: { from: string; to: string; sections: Set<string>; medium: string; busy: boolean; branchId: number | null } | null = null;
 
-  openStandard(): void { this.standard = { from: 'Play', to: '12th', sections: new Set(['A']), medium: 'English', busy: false }; }
+  openStandard(): void { this.standard = { from: 'Play', to: '12th', sections: new Set(['A']), medium: 'English', busy: false, branchId: null }; }
 
   toggleSection(s: string): void {
     const set = this.standard!.sections;
@@ -62,7 +73,7 @@ export class SchoolClassesComponent implements OnInit {
     const st = this.standard;
     if (!st || this.standardCount() === 0) return;
     st.busy = true;
-    this.school.createStandardClasses(st.from, st.to, [...st.sections], st.medium).subscribe({
+    this.school.createStandardClasses(st.from, st.to, [...st.sections], st.medium, st.branchId).subscribe({
       next: r => {
         this.standard = null;
         this.toast.success('Classes', r.added
@@ -75,12 +86,13 @@ export class SchoolClassesComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.branchService.load().subscribe(i => { this.branches = (i?.branches ?? []).filter(b => b.isActive); this.cdr.markForCheck(); });
     this.load();
     this.employees.getAll().subscribe({
       next: (list: any) => {
         const items: any[] = Array.isArray(list) ? list : (list?.items ?? list?.data ?? []);
         this.teachers = items.filter(e => e.isActive !== false)
-          .map(e => ({ id: e.id, name: e.name }))
+          .map(e => ({ id: e.id, name: e.name, branchId: e.branchId ?? null }))
           .sort((a, b) => a.name.localeCompare(b.name));
         this.cdr.markForCheck();
       },
@@ -104,7 +116,9 @@ export class SchoolClassesComponent implements OnInit {
     return {
       name: '', description: '', classTeacherId: null as number | null, teacherIds: [] as number[], sortOrder: 0, isActive: true,
       // India: standard + section + medium ("6th-B")
-      standard: null as string | null, section: null as string | null, medium: null as string | null
+      standard: null as string | null, section: null as string | null, medium: null as string | null,
+      // School groups: the class's branch (head office on "All branches")
+      branchId: null as number | null
     };
   }
 
@@ -169,7 +183,7 @@ export class SchoolClassesComponent implements OnInit {
   openEdit(c: SchoolClass): void {
     this.editId = c.id;
     this.form = { name: c.name, description: c.description ?? '', classTeacherId: c.classTeacherId, teacherIds: [...(c.teacherIds ?? [])], sortOrder: c.sortOrder, isActive: c.isActive,
-      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null };
+      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null, branchId: c.branchId ?? null };
     this.nameFollows = false;
     this.onNameTyped();
     this.modalError = '';

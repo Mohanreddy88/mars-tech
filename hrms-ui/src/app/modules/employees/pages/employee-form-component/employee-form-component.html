@@ -232,6 +232,18 @@
                 }
               </div>
 
+              <!-- School groups: the branch this person works in -->
+              @if (showBranch) {
+                <div class="form-group">
+                  <label for="emp-branch">Branch</label>
+                  <select id="emp-branch" formControlName="branchId">
+                    <option [ngValue]="null">Head office (no branch)</option>
+                    @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+                  </select>
+                  <small class="field-hint">Teachers work in one branch</small>
+                </div>
+              }
+
               <!-- Salary -->
               <div class="form-group">
                 <label>Salary ({{ currency }}) <span class="req">*</span></label>

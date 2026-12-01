@@ -1,4 +1,23 @@
 <div class="admin-dashboard">
+  <!-- School groups: a branch admin's dashboard is their branch's school dashboard -->
+  @if (branchAdmin) {
+    <div class="dashboard-content">
+      <div class="dashboard-header">
+        <div class="header-text">
+          <h1>Dashboard</h1>
+          <p class="subtitle">{{ currentMonth }} • {{ branchName || 'Your branch' }}</p>
+        </div>
+        <div class="quick-actions">
+          <button class="action-btn" (click)="navigateTo('/employees/add')">
+            <i class="bi bi-person-plus"></i>
+            <span>Add Teacher/Staff</span>
+          </button>
+        </div>
+      </div>
+      <app-school-dashboard />
+    </div>
+  }
+
   <!-- Loading State -->
   <div class="loading-container" *ngIf="loading">
     <div class="spinner"></div>

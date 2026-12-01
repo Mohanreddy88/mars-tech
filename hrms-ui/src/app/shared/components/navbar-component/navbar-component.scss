@@ -52,6 +52,31 @@
   gap: 16px;
 }
 
+/* School groups: branch selector (head office) / branch name (branch admin) */
+.branch-picker, .branch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid #dbe4f3;
+  background: #f5f8ff;
+  border-radius: 999px;
+  padding: 4px 6px 4px 12px;
+  font-size: 13px;
+  color: #1e3a8a;
+  i { color: #2563eb; }
+}
+.branch-chip { padding: 5px 12px; font-weight: 600; }
+.branch-picker select {
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e3a8a;
+  outline: none;
+  cursor: pointer;
+  max-width: 180px;
+}
+
 .email-text {
   font-size: 13px;
   color: #555;

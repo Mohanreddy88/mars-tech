@@ -53,6 +53,7 @@
                     <strong>{{ c.name }}</strong>
                     @if (isIndia && c.medium) { <span class="tag info ms-1">{{ c.medium }}</span> }
                     @if (c.description) { <div class="cell-sub">{{ c.description }}</div> }
+                    @if (pickBranch && c.branchName) { <div class="cell-sub"><i class="bi bi-buildings"></i> {{ c.branchName }}</div> }
                   </div>
                 </div>
               </td>
@@ -101,6 +102,17 @@
         @if (modalError) { <div class="alert alert-danger py-2 mb-3">{{ modalError }}</div> }
 
         <div class="form-grid">
+          <!-- School groups: the head office on "All branches" picks the class's branch -->
+          @if (pickBranch) {
+            <div class="form-group span-2">
+              <label for="cls-branch">Branch <span class="text-danger">*</span></label>
+              <select id="cls-branch" [(ngModel)]="form.branchId">
+                <option [ngValue]="null">— Choose the branch —</option>
+                @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+              </select>
+              @if (editId) { <div class="hint">Moving the class to another branch moves its children too.</div> }
+            </div>
+          }
           @if (isIndia) {
             <div class="form-group">
               <label for="cls-std">Class (standard)</label>
@@ -137,14 +149,14 @@
             <label for="cls-teacher">Lead teacher</label>
             <select id="cls-teacher" [(ngModel)]="form.classTeacherId">
               <option [ngValue]="null">— Not assigned —</option>
-              @for (t of teachers; track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }
+              @for (t of branchTeachers; track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }
             </select>
             <div class="hint">The teacher parents see ("Class teacher · Ms Tan").</div>
           </div>
           <div class="form-group span-2">
             <label>Other teachers (optional)</label>
             <div class="pick-list">
-              @for (t of teachers; track t.id) {
+              @for (t of branchTeachers; track t.id) {
                 @if (t.id !== form.classTeacherId) {
                   <label>
                     <input type="checkbox" [checked]="form.teacherIds.includes(t.id)" (change)="toggleTeacher(t.id, $any($event.target).checked)" />
@@ -202,6 +214,15 @@
         <p class="text-muted small">Adds the usual classes in order, one per section (for example 1st-A, 1st-B). Classes you
           already have are left as they are, so you can run this again to add more.</p>
         <div class="form-grid">
+          @if (pickBranch) {
+            <div class="form-group span-2">
+              <label for="std-branch">Branch <span class="text-danger">*</span></label>
+              <select id="std-branch" [(ngModel)]="standard.branchId">
+                <option [ngValue]="null">— Choose the branch —</option>
+                @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+              </select>
+            </div>
+          }
           <div class="form-group">
             <label for="std-from">From class</label>
             <select id="std-from" [(ngModel)]="st.from">

@@ -24,6 +24,9 @@ export interface Employee {
   gender: string;                 // Male / Female / Other
   epfEmployeeRateOverride?: number | null;   // % — null = company rate (Master → Statutory Rates)
   epfEmployerRateOverride?: number | null;
+  /** School groups: the branch this person works in (null: head office). */
+  branchId?: number | null;
+  branchName?: string | null;
 }
 
 /** Payload sent when creating or updating an employee */
@@ -48,6 +51,8 @@ export interface EmployeeRequest {
   gender: string;                 // Male / Female / Other
   epfEmployeeRateOverride?: number | null;
   epfEmployerRateOverride?: number | null;
+  /** School groups: the branch (0 = none); left out = unchanged. */
+  branchId?: number;
 }
 
 /** Identification type: NRIC = 12 digits (country Malaysia), Passport = 8–10 letters/digits. */

@@ -8,6 +8,7 @@ import { environment } from '../../../../environments/environment';
 import { CompanySettingsService, CompanyBranding } from '../../../core/services/company-settings.service';
 import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/school.service';
 import { country } from '../../../core/country';
+import { BranchService } from '../../../core/services/branch.service';
 
 type MenuGroup = 'master' | 'payroll' | 'attendance' | 'leave' | 'reports' | 'school';
 
@@ -35,6 +36,8 @@ export class SidebarComponent implements OnInit {
 
   /** Parent login (school features): gets the parent portal menu only. */
   isParent = false;
+  /** School groups: a branch admin gets only the school pages and staff (no HR, payroll or settings). */
+  branchAdmin = false;
   /** School features for this login (null until loaded, or when they don't apply). */
   school: SchoolMe | null = null;
   unreadMessages = 0;
@@ -51,7 +54,8 @@ export class SidebarComponent implements OnInit {
     private companySettings: CompanySettingsService,
     private schoolService: SchoolService,
     private cdr: ChangeDetectorRef,
-    private host: ElementRef<HTMLElement>
+    private host: ElementRef<HTMLElement>,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
@@ -75,6 +79,16 @@ export class SidebarComponent implements OnInit {
       this.cdr.markForCheck();
     });
     this.companySettings.loadBranding();
+
+    // School groups: branch admins see a shorter menu
+    if (this.isAdmin) {
+      this.branchService.info$.subscribe(i => {
+        this.branchAdmin = !!i?.isBranchAdmin;
+        if (this.branchAdmin && !this.schoolMenuTouched && !SidebarComponent.groupFor(this.router.url)) this.schoolMenuOpen = true;
+        this.cdr.markForCheck();
+      });
+      this.branchService.load().subscribe();
+    }
 
     // Load pending leave count for admin badge
     if (this.isAdmin) {
@@ -211,7 +225,8 @@ export class SidebarComponent implements OnInit {
    * jumping there from a dashboard link. Top-level pages close every group.
    */
   private updateMenuStateFromRoute(url: string): void {
-    const group = SidebarComponent.groupFor(url);
+    let group = SidebarComponent.groupFor(url);
+    if (group === 'master' && this.branchAdmin) group = 'school';   // a branch admin's Banners is under School
     this.openOnly(group);
     if (group === 'school') this.schoolMenuTouched = true;
   }

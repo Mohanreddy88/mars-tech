@@ -83,6 +83,9 @@
                   <i class="bi" [ngClass]="u.role === 'Admin' ? 'bi-shield-fill' : (u.role === 'Employee' ? 'bi-person-badge-fill' : 'bi-person-fill')"></i>
                   {{ u.role }}
                 </span>
+                @if (u.role === 'Admin' && u.branchId) {
+                  <div class="branch-note"><i class="bi bi-buildings"></i> {{ branchName(u.branchId) }} only</div>
+                }
               </td>
               <td>
                 @if (u.employee) {
@@ -154,12 +157,24 @@
           </select>
           <small class="hint">
             @switch (form.role) {
-              @case ('Admin') { Full access: employees, payroll, settings. }
+              @case ('Admin') { {{ +form.branchId > 0 ? 'Branch admin: the school pages and staff of one branch only.' : 'Full access: employees, payroll, settings.' }} }
               @case ('Employee') { Self-service only: own profile, leave, attendance, payslips. }
               @default { Limited staff access, not linked to an employee. }
             }
           </small>
         </div>
+
+        <!-- School groups: an Admin login can be limited to one branch -->
+        @if (form.role === 'Admin' && branches.length > 0) {
+          <div class="form-group">
+            <label for="u-branch">Branch</label>
+            <select id="u-branch" [(ngModel)]="form.branchId">
+              <option [ngValue]="0">All branches (head office)</option>
+              @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }} only — branch admin</option> }
+            </select>
+            <small class="hint">A branch admin sees only that branch's classes, children, fees and staff, and can't open payroll, leave approvals or settings.</small>
+          </div>
+        }
 
         @if (!isEdit && form.role === 'Employee') {
           <!-- Employee login: pick the employee -->

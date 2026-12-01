@@ -8,6 +8,7 @@ import {
 } from '../../../../core/services/fee-heads.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
+import { BranchService, Branch } from '../../../../core/services/branch.service';
 
 interface FeeHeadForm {
   id: number | null;
@@ -19,7 +20,9 @@ interface FeeHeadForm {
   autoGenerate: boolean;
   isActive: boolean;
   /** One row per class (amount empty = the fee doesn't apply to that class). */
-  classAmounts: { classId: number; name: string; amount: number | null }[];
+  classAmounts: { classId: number; name: string; amount: number | null; branchId: number | null }[];
+  /** School groups: the branch this fee is for (null = every branch). */
+  branchId: number | null;
   error: string;
   field: string;
 }
@@ -42,6 +45,13 @@ export class FeesMasterComponent implements OnInit {
   private api = inject(FeeHeadsService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
+  private branchService = inject(BranchService);
+  /** School groups: on "All branches" the head office chooses which branch a fee is for. */
+  branches: Branch[] = [];
+  get pickBranch(): boolean { return this.branches.length > 0 && !this.branchService.isBranchAdmin && this.branchService.currentBranchId == null; }
+  branchName(id: number | null | undefined): string { return id == null ? 'All branches' : this.branches.find(b => b.id === id)?.name ?? ''; }
+  /** The class rows for the fee's branch (a fee for one branch only lists its classes). */
+  classRows(f: FeeHeadForm) { return f.classAmounts.filter(c => f.branchId == null || c.branchId == null || c.branchId === f.branchId); }
 
   data: FeesMasterData | null = null;
   loading = true;
@@ -51,7 +61,10 @@ export class FeesMasterComponent implements OnInit {
   /** Months ticked for "Generate selected months" ("2026-11"). */
   selected = new Set<string>();
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    this.load();
+    this.branchService.load().subscribe(i => { this.branches = (i?.branches ?? []).filter(b => b.isActive); this.cdr.markForCheck(); });
+  }
 
   load(): void {
     this.api.get().subscribe({
@@ -179,7 +192,9 @@ export class FeesMasterComponent implements OnInit {
       amount: h?.allClasses ? h.amount : null,
       autoGenerate: h?.autoGenerate ?? true,
       isActive: h?.isActive ?? true,
-      classAmounts: classes.map(c => ({ classId: c.id, name: c.name, amount: h?.classes.find(x => x.classId === c.id)?.amount ?? null })),
+      classAmounts: classes.map(c => ({ classId: c.id, name: this.pickBranch && c.branchName ? `${c.name} · ${c.branchName}` : c.name,
+        amount: h?.classes.find(x => x.classId === c.id)?.amount ?? null, branchId: c.branchId ?? null })),
+      branchId: h ? (h.branchId ?? null) : null,
       error: '', field: ''
     };
   }
@@ -215,7 +230,8 @@ export class FeesMasterComponent implements OnInit {
       amount: f.allClasses ? Number(f.amount) : 0,
       autoGenerate: f.autoGenerate,
       isActive: f.isActive,
-      classes: f.allClasses ? [] : f.classAmounts.filter(c => c.amount && c.amount > 0).map(c => ({ classId: c.classId, amount: Number(c.amount) }))
+      classes: f.allClasses ? [] : this.classRows(f).filter(c => c.amount && c.amount > 0).map(c => ({ classId: c.classId, amount: Number(c.amount) })),
+      branchId: f.branchId
     };
     this.busy = true;
     this.api.save(f.id, body).subscribe({

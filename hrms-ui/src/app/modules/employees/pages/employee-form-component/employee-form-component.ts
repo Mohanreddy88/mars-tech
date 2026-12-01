@@ -16,6 +16,7 @@ import { photoUrl } from '../../../../core/utils/photo-url';
 import { MoneyInputDirective } from '../../../../shared/directives/money-input.directive';
 import { country } from '../../../../core/country';
 import { SchoolService } from '../../../../core/services/school.service';
+import { BranchService, Branch } from '../../../../core/services/branch.service';
 
 /** NRIC: exactly 12 digits. Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
 const NRIC_PATTERN     = /^\d{12}$/;
@@ -83,6 +84,9 @@ export class EmployeeFormComponent implements OnInit {
   readonly currency = country().currencySymbol;   // "RM" / "₹" for the salary label
   /** School features on: the page talks about staff instead of employees. */
   isSchool = false;
+  /** School groups: the head office picks the branch a person works in (a branch admin's staff are in their branch). */
+  branches: Branch[] = [];
+  get showBranch(): boolean { return this.branches.length > 0 && !this.branchService.isBranchAdmin; }
   get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }
 
   constructor(
@@ -94,7 +98,8 @@ export class EmployeeFormComponent implements OnInit {
     private bankService: BankService,
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
-    private schoolService: SchoolService
+    private schoolService: SchoolService,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
@@ -131,7 +136,8 @@ export class EmployeeFormComponent implements OnInit {
       uan:            ['', [Validators.pattern(/^\d{12}$/)]],
       esiNumber:      ['', [Validators.pattern(/^(\d{10}|\d{17})$/)]],
       pfBasicDa:      [null as number | null, [Validators.min(0)]],
-      pfOptOut:       [false]
+      pfOptOut:       [false],
+      branchId:       [null as number | null]   // school groups
     });
 
     // NRIC ↔ Passport: switch the number rules and the country field
@@ -152,6 +158,13 @@ export class EmployeeFormComponent implements OnInit {
       this.employeeId = Number(id);
       this.loadEmployee(this.employeeId);
     }
+
+    // School groups: the branch list; new staff start in the branch shown at the top
+    this.branchService.load().subscribe(i => {
+      this.branches = (i?.branches ?? []).filter(b => b.isActive);
+      if (!this.isEdit && this.form.value.branchId == null) this.form.patchValue({ branchId: this.branchService.currentBranchId });
+      this.cdr.markForCheck();
+    });
   }
 
   /** Convenience getter for easy template access to form controls */
@@ -263,7 +276,9 @@ export class EmployeeFormComponent implements OnInit {
       uan:            raw.uan?.trim() || null,
       esiNumber:      raw.esiNumber?.trim() || null,
       pfBasicDa:      raw.pfBasicDa === null || raw.pfBasicDa === '' ? null : +raw.pfBasicDa,
-      pfOptOut:       !!raw.pfOptOut
+      pfOptOut:       !!raw.pfOptOut,
+      // School groups: only when the head office sees the field (left out = unchanged)
+      ...(this.showBranch ? { branchId: raw.branchId ?? 0 } : {})
     };
 
     // Shared success/error handlers

@@ -1,0 +1,86 @@
+<div class="branches-page">
+  <div class="page-header">
+    <div>
+      <h3>Branches</h3>
+      <p>For school groups with several branches at one web address. Pick a branch at the top of any page to work in it.</p>
+    </div>
+    <button class="btn btn-primary" (click)="add()" [disabled]="!!editing"><i class="bi bi-plus-lg"></i> Add Branch</button>
+  </div>
+
+  @if (branches.length === 0 && !loading && !editing) {
+    <div class="intro card-box">
+      <i class="bi bi-buildings"></i>
+      <div>
+        <h4>One school or several branches?</h4>
+        <p>A single school doesn't need branches — everything works as it is now.</p>
+        <p>For a group, add each branch here. <b>Your existing classes, children and staff go into the first branch you add</b>;
+          then add the others and create their classes. Fees can differ per branch, each teacher works in one branch,
+          and payroll stays one for all staff.</p>
+        <p>To give a branch its own admin, open <a routerLink="/master/users">Master → Users</a> and choose the branch on an Admin login.
+          A branch admin sees only that branch and can't open payroll, leave approvals or settings.</p>
+      </div>
+    </div>
+  }
+
+  @if (editing) {
+    <div class="card-box form-box">
+      <h4>{{ editing.id === 0 ? 'New branch' : 'Edit ' + editing.name }}</h4>
+      @if (branches.length === 0 && editing.id === 0) {
+        <p class="note"><i class="bi bi-info-circle"></i> This is your first branch: your existing classes, children and staff will be put in it.</p>
+      }
+      <div class="grid">
+        <label>Branch name <span class="req">*</span>
+          <input [(ngModel)]="editing.name" maxlength="100" placeholder="e.g. Hyderabad – Kukatpally" />
+        </label>
+        <label>Short code
+          <input [(ngModel)]="editing.code" maxlength="10" placeholder="e.g. KPHB" />
+          <small>Letters and numbers, used in lists</small>
+        </label>
+        <label>Phone
+          <input [(ngModel)]="editing.phone" maxlength="30" placeholder="Branch office phone" />
+        </label>
+        <label class="wide">Address
+          <input [(ngModel)]="editing.address" maxlength="300" placeholder="Branch address" />
+        </label>
+        @if (editing.id !== 0) {
+          <label class="check"><input type="checkbox" [(ngModel)]="editing.isActive" /> Active (shown in the branch selector)</label>
+        }
+      </div>
+      @if (error) { <div class="error"><i class="bi bi-exclamation-circle"></i> {{ error }}</div> }
+      <div class="actions">
+        <button class="btn btn-outline-secondary" (click)="cancel()" [disabled]="saving">Cancel</button>
+        <button class="btn btn-primary" (click)="save()" [disabled]="saving">
+          @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
+          {{ editing.id === 0 ? 'Add Branch' : 'Save' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (branches.length > 0) {
+    <div class="card-box">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr><th>Branch</th><th>Code</th><th>Phone</th><th class="num">Classes</th><th class="num">Children</th><th class="num">Staff</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (b of branches; track b.id) {
+            <tr>
+              <td><b>{{ b.name }}</b>@if (b.address) {<div class="muted">{{ b.address }}</div>}</td>
+              <td>{{ b.code || '—' }}</td>
+              <td>{{ b.phone || '—' }}</td>
+              <td class="num">{{ b.classes }}</td>
+              <td class="num">{{ b.students }}</td>
+              <td class="num">{{ b.staff }}</td>
+              <td><span class="status" [class.off]="!b.isActive">{{ b.isActive ? 'Active' : 'Inactive' }}</span></td>
+              <td class="row-actions">
+                <button class="act" (click)="edit(b)" [disabled]="!!editing" title="Edit"><i class="bi bi-pencil"></i></button>
+                <button class="act del" (click)="remove(b)" [disabled]="!!editing" title="Delete"><i class="bi bi-trash"></i></button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

@@ -60,10 +60,19 @@
                 @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
               </li>
             }
+            <!-- Branch admins have no Master menu: their branch's banners are here -->
+            @if (branchAdmin) {
+              <li routerLink="/school/banners" routerLinkActive="active-submenu">
+                <i class="bi bi-images"></i>
+                <span>Banners</span>
+              </li>
+            }
           </ul>
         }
       }
 
+      <!-- Branch admins (school groups): only the school pages and staff; HR, payroll and settings are the head office's -->
+      @if (!branchAdmin) {
       <!-- 4. Attendance -->
       <li class="menu-parent" [class.open]="attendanceMenuOpen" (click)="toggleAttendanceMenu($event)">
         <div class="menu-parent-header">
@@ -232,7 +241,15 @@
               <span>Banners</span>
             </li>
           }
+          <!-- School groups: branches at one web address (Master → Branches) -->
+          @if (school) {
+            <li routerLink="/master/branches" routerLinkActive="active-submenu">
+              <i class="bi bi-buildings"></i>
+              <span>Branches</span>
+            </li>
+          }
         </ul>
+      }
       }
     }
 

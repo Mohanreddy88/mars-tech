@@ -6,6 +6,7 @@ import { UserService } from '../../../../core/services/user.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AppUser, AvailableEmployee } from '../../../../core/models/user.model';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { BranchService, Branch } from '../../../../core/services/branch.service';
 
 /**
  * Master → Users. A login belongs to an employee when both have the same email.
@@ -53,16 +54,23 @@ export class UserListComponent implements OnInit {
   confirmModalVariant: 'danger' | 'warning' | 'info' = 'danger';
   pendingDeleteUser: AppUser | null = null;
 
-  form = { username: '', email: '', password: '', role: 'Admin', isActive: true, employeeId: null as number | null };
+  form = { username: '', email: '', password: '', role: 'Admin', isActive: true, employeeId: null as number | null, branchId: 0 };
+  /** School groups: branches an Admin login can be limited to (empty = the company has none). */
+  branches: Branch[] = [];
+  branchName(id: number | null | undefined): string { return this.branches.find(b => b.id === id)?.name ?? ''; }
 
   constructor(
     private userService: UserService,
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
-    private router: Router
+    private router: Router,
+    private branchService: BranchService
   ) {}
 
-  ngOnInit(): void { this.loadUsers(); }
+  ngOnInit(): void {
+    this.loadUsers();
+    this.branchService.load().subscribe(i => { this.branches = i?.branches ?? []; this.cdr.detectChanges(); });
+  }
 
   get warningCount(): number { return this.users.filter(u => u.warning).length; }
 
@@ -84,7 +92,7 @@ export class UserListComponent implements OnInit {
 
   openCreate(): void {
     this.isEdit = false; this.editId = null; this.editingLinked = null;
-    this.form = { username: '', email: '', password: '', role: 'Admin', isActive: true, employeeId: null };
+    this.form = { username: '', email: '', password: '', role: 'Admin', isActive: true, employeeId: null, branchId: 0 };
     this.showModal = true; this.modalError = '';
     this.loadingEmployees = true;
     this.userService.availableEmployees().subscribe({
@@ -95,7 +103,7 @@ export class UserListComponent implements OnInit {
 
   openEdit(u: AppUser): void {
     this.isEdit = true; this.editId = u.id; this.editingLinked = u.employee;
-    this.form = { username: u.username, email: u.email, password: '', role: u.role, isActive: u.isActive, employeeId: null };
+    this.form = { username: u.username, email: u.email, password: '', role: u.role, isActive: u.isActive, employeeId: null, branchId: u.branchId ?? 0 };
     this.showModal = true; this.modalError = '';
   }
 
@@ -114,7 +122,8 @@ export class UserListComponent implements OnInit {
     if (this.isEdit && this.editId !== null) {
       this.userService.update(this.editId, {
         username: this.form.username.trim(), email: this.form.email.trim(), role: this.form.role,
-        isActive: this.form.isActive, password: this.form.password || undefined
+        isActive: this.form.isActive, password: this.form.password || undefined,
+        branchId: this.form.role === 'Admin' ? +this.form.branchId : 0
       }).subscribe({
         next: () => {
           this.saving = false;
@@ -128,7 +137,8 @@ export class UserListComponent implements OnInit {
 
     const payload = this.form.role === 'Employee'
       ? { role: 'Employee', employeeId: this.form.employeeId }
-      : { role: this.form.role, username: this.form.username.trim(), email: this.form.email.trim() };
+      : { role: this.form.role, username: this.form.username.trim(), email: this.form.email.trim(),
+          branchId: this.form.role === 'Admin' && +this.form.branchId > 0 ? +this.form.branchId : null };
     this.userService.create(payload).subscribe({
       next: (res) => {
         this.saving = false;

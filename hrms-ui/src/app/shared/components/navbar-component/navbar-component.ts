@@ -6,6 +6,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { NotificationCenterComponent } from '../notification-center/notification-center.component';
 import { environment } from '../../../../environments/environment';
+import { BranchService, BranchInfo } from '../../../core/services/branch.service';
 
 @Component({
   selector: 'app-navbar',
@@ -20,6 +21,8 @@ export class NavbarComponent implements OnInit {
   avatarChar = 'A';
   userEmail = '';
   mobileMenuOpen = false;
+  /** School groups: the branch selector (head office) or the branch name (branch admin). */
+  branchInfo: BranchInfo | null = null;
 
   @Output() mobileMenuToggle = new EventEmitter<boolean>();
 
@@ -27,7 +30,8 @@ export class NavbarComponent implements OnInit {
     private authService: AuthService,
     private http: HttpClient,
     private notificationService: NotificationService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
@@ -37,6 +41,8 @@ export class NavbarComponent implements OnInit {
       const role = user.role?.toLowerCase();
       
       if (role === 'admin') {
+        this.branchService.info$.subscribe(i => { this.branchInfo = i; this.cdr.markForCheck(); });
+        this.branchService.load().subscribe();
         // For admin, just show "ADMIN"
         this.username = 'ADMIN';
         this.avatarChar = 'A';
@@ -65,6 +71,16 @@ export class NavbarComponent implements OnInit {
     }
   }
 
+  /** Active branches for the selector. */
+  get activeBranches() { return (this.branchInfo?.branches ?? []).filter(b => b.isActive); }
+
+  /** The branch whose name a branch admin sees. */
+  get ownBranchName(): string { return this.branchInfo?.branches.find(b => b.id === this.branchInfo?.currentBranchId)?.name ?? ''; }
+
+  pickBranch(value: string): void {
+    this.branchService.select(value ? Number(value) : null);
+  }
+
   toggleMobileMenu(): void {
     this.mobileMenuOpen = !this.mobileMenuOpen;
     this.mobileMenuToggle.emit(this.mobileMenuOpen);
@@ -76,6 +92,7 @@ export class NavbarComponent implements OnInit {
   }
 
   logout(): void {
+    this.branchService.forget();
     this.authService.logout();
   }
 }

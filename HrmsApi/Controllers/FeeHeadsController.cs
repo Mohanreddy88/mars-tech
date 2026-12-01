@@ -39,7 +39,7 @@ public class FeeHeadsController : ControllerBase
             .OrderBy(h => h.SortOrder).ThenBy(h => h.Id).ToListAsync();
         var classes = await _db.SchoolClasses.AsNoTracking().Where(c => c.IsActive)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new { c.Id, c.Name, children = c.Students.Count(s => s.IsActive) }).ToListAsync();
+            .Select(c => new { c.Id, c.Name, c.BranchId, branchName = c.Branch != null ? c.Branch.Name : null, children = c.Students.Count(s => s.IsActive) }).ToListAsync();
 
         var months = FeeHeadGenerator.SessionMonths(today, country.AcademicYearStartMonth);
         var keys = months.Select(m => m.Year * 12 + m.Month).ToList();

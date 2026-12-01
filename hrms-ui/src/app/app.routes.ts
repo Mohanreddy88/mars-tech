@@ -166,6 +166,7 @@ const companyRoutes: Routes = [
       { path: 'master/public-holidays',  component: PublicHolidaysComponent,   canActivate: [adminGuard] },
       { path: 'master/company-settings', component: CompanySettingsComponent,  canActivate: [adminGuard] },
       { path: 'master/statutory-rates',  component: StatutoryRatesComponent,   canActivate: [adminGuard] },
+      { path: 'master/branches',         loadComponent: () => import('./modules/master/pages/branches-component/branches.component').then(m => m.BranchesComponent), canActivate: [adminGuard] },
       { path: 'master/chatbot',          loadComponent: () => import('./modules/master/pages/chatbot-component/chatbot-component').then(m => m.ChatbotComponent),
                                          canActivate: [adminGuard], title: 'Chatbot' },
       
