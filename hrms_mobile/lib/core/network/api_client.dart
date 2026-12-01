@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../storage/company_store.dart';
 import '../storage/session_storage.dart';
+import '../utils/branches.dart';
 
 /// Shared Dio instance for all API calls, pointed at the chosen company.
 ///
@@ -39,6 +40,8 @@ final dioProvider = Provider<Dio>((ref) {
         }
         if (session != null) {
           options.headers['Authorization'] = 'Bearer ${session.token}';
+          // School groups: the branch picked (the server ignores it for branch admins and non-admins)
+          if (BranchChoice.id != null) options.headers['X-Branch-Id'] = '${BranchChoice.id}';
         }
         handler.next(options);
       },

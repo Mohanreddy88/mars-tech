@@ -5,6 +5,7 @@ import 'app.dart';
 import 'core/push/push_notifications.dart';
 import 'core/storage/company_store.dart';
 import 'core/storage/session_storage.dart';
+import 'core/utils/branches.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,7 +14,7 @@ Future<void> main() async {
   // router can decide immediately between the login screen and the app.
   final companyStore = CompanyStore();
   final sessionStorage = SessionStorage();
-  await Future.wait([companyStore.load(), sessionStorage.load()]);
+  await Future.wait([companyStore.load(), sessionStorage.load(), BranchChoice.load()]);
 
   final container = ProviderContainer(
     overrides: [

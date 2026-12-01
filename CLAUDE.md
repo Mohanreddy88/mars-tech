@@ -61,6 +61,12 @@ stored as +60… (`PhoneNumbers`). The mobile app has the parent area and staff 
 School → Parents (hidden from Master → Users); class teachers are employees named on a class. Decide access with
 `SchoolViewer` (admin / class teacher / parent) loaded from the database, never from ids the client sends. Live
 updates: SignalR hub `/api/hubs/chat` (groups include the company; nginx `location ^~ /api/hubs/`).
+School groups / branches (one web address, `Models/Branch.cs`, Master → Branches): `BranchId` on classes, children,
+parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddleware` sets `HrmsDbContext.BranchFilter`
+(branch admin = Admin login with `User.BranchId`, else header `X-Branch-Id` from the head office's selector); EF query
+filters + `StampBranches()` on save do the limiting — new school tables keyed to a student/class need a matching
+filter. Branch admins only reach `[BranchAdminAllowed]` controllers and never `[HeadOfficeOnly]` actions (deny by
+default, `BranchAdminGateFilter`). Payroll / leave / HR stay company-wide (one payroll). Teachers and parents aren't limited.
 Help chatbot (`/api/assistant`, `AssistantController`): no AI — keyword matching (`BotMatcher`) over admin-written
 `BotFaqs` (audience All/Parent/Employee; Master → Chatbot on web, More → Chatbot on mobile); unanswered questions are
 logged in `BotUnanswered`. Answer buttons use shared action keys (`BotActions`) that web and mobile map to their pages.

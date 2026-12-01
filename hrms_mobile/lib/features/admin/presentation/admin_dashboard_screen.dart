@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/branches.dart';
+import '../../../core/widgets/branch_picker.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/home_tiles.dart';
@@ -27,6 +29,13 @@ class AdminDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // School groups: know first whether this is a branch admin (they don't get the HR figures)
+    final branches = ref.watch(branchInfoProvider);
+    if (branches.isLoading && !branches.hasValue) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (branches.valueOrNull?.isBranchAdmin == true) return const _BranchAdminHome();
+
     final dashboard = ref.watch(adminDashboardProvider);
     final username = ref.watch(authControllerProvider)?.username ?? '';
     final me = ref.watch(schoolMeProvider).valueOrNull;
@@ -35,7 +44,7 @@ class AdminDashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin'),
-        actions: const [AssistantButton(), NotificationBell()],
+        actions: const [BranchPicker(), AssistantButton(), NotificationBell()],
       ),
       body: dashboard.when(
         skipLoadingOnRefresh: true,
@@ -167,6 +176,38 @@ class _NeedsYou extends ConsumerWidget {
       HomeCounter('Parent messages', '$unread', highlight: unread > 0, onTap: () => open(Routes.schoolMessages)),
       HomeCounter('Payments to confirm', '$claims', highlight: claims > 0, onTap: () => open(Routes.schoolFees)),
     ]);
+  }
+}
+
+/// A school group's branch admin: their branch's school overview and school tiles (no HR or payroll).
+class _BranchAdminHome extends ConsumerWidget {
+  const _BranchAdminHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(branchInfoProvider).valueOrNull;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(info?.currentName ?? 'Admin'),
+        actions: const [AssistantButton(), NotificationBell()],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () {
+          ref.invalidate(schoolUnreadProvider);
+          ref.invalidate(staffTodayProvider);
+          return ref.refresh(schoolDashboardProvider.future);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: const [
+            SchoolDashboardSection(),
+            HomeSectionTitle('School Management'),
+            Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: _SchoolTiles()),
+          ],
+        ),
+      ),
+    );
   }
 }
 
