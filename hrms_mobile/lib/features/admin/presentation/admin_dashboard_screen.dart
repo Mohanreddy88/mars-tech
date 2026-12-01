@@ -61,11 +61,12 @@ class AdminDashboardScreen extends ConsumerWidget {
               _NeedsYou(d: d, school: school),
               const Divider(height: 1),
               if (school) ...[
-                const HomeSectionTitle('School'),
+                const HomeSectionTitle('School Management'),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: _SchoolTiles()),
               ],
               const HomeSectionTitle('HR & payroll'),
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _HrTiles(d: d)),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _HrTiles(d: d, school: me?.enabled ?? false)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -191,14 +192,16 @@ class _SchoolTiles extends ConsumerWidget {
 
 /// HR tiles: employees, approvals, payroll, reports, leave, settings, help.
 class _HrTiles extends StatelessWidget {
-  const _HrTiles({required this.d});
+  const _HrTiles({required this.d, required this.school});
   final AdminDashboard d;
+  /// School features on: employees are shown as "Teachers & Staff".
+  final bool school;
 
   @override
   Widget build(BuildContext context) {
     void open(String r) => Routes.open(GoRouter.of(context), r);
     return HomeTileGrid(tiles: [
-      HomeTile('Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
+      HomeTile(school ? 'Teachers & Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
       HomeTile('Approvals', Icons.pending_actions_outlined, TileColors.note, () => open(Routes.adminApprovals),
           badge: d.pendingApprovals),
       HomeTile('Payroll', Icons.payments_outlined, TileColors.payroll, () => open(Routes.adminPayroll)),
@@ -243,7 +246,7 @@ class _Header extends StatelessWidget {
                 Text(
                   [
                     if (schoolName != null && schoolName!.isNotEmpty) schoolName!,
-                    '${d.totalEmployees} employees · ${d.totalDepartments} departments',
+                    '${d.totalEmployees} ${schoolName != null ? 'staff' : 'employees'} · ${d.totalDepartments} departments',
                   ].join('\n'),
                   style: text.bodyMedium?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.85)),
                 ),

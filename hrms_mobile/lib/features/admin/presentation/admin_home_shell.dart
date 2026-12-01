@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../school/data/school_repository.dart';
 import '../data/admin_repository.dart';
 
 /// Bottom navigation for admin logins: Home, Approvals (with pending count),
@@ -50,10 +51,11 @@ class AdminHomeShell extends ConsumerWidget {
             ),
             label: 'Approvals',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups),
-            label: 'Employees',
+          NavigationDestination(
+            icon: const Icon(Icons.groups_outlined),
+            selectedIcon: const Icon(Icons.groups),
+            // A school's tab is "Staff" (the full "Teachers & Staff" doesn't fit a bottom tab)
+            label: ref.watch(schoolOnProvider) ? 'Staff' : 'Employees',
           ),
           const NavigationDestination(
             icon: Icon(Icons.payments_outlined),

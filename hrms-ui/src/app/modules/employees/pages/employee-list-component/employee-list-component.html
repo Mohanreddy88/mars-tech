@@ -2,8 +2,8 @@
 
   <div class="page-header">
     <div>
-      <h3>Employees</h3>
-      <p>Manage employee information</p>
+      <h3>{{ isSchool ? 'Teachers & Staff' : 'Employees' }}</h3>
+      <p>{{ isSchool ? 'Manage teacher and staff information' : 'Manage employee information' }}</p>
     </div>
 
     <div class="header-actions">

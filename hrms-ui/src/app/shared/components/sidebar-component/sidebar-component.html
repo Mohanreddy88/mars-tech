@@ -34,10 +34,10 @@
         <span>Dashboard</span>
       </li>
 
-      <!-- 3. Employees -->
+      <!-- 3. Employees (a school calls them Teachers & Staff) -->
       <li routerLink="/employees" routerLinkActive="active-menu">
         <i class="bi bi-people-fill"></i>
-        <span>Employees</span>
+        <span>{{ school ? 'Teachers & Staff' : 'Employees' }}</span>
       </li>
 
       <!-- School (only for companies with school features on) -->
@@ -45,7 +45,7 @@
         <li class="menu-parent" [class.open]="schoolMenuOpen" (click)="toggleSchoolMenu($event)">
           <div class="menu-parent-header">
             <i class="bi bi-mortarboard-fill"></i>
-            <span>School</span>
+            <span>School Management</span>
             @if (unreadMessages > 0 && !schoolMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
             <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="schoolMenuOpen"></i>
           </div>
@@ -178,7 +178,7 @@
           </li>
           <li routerLink="/reports/directory" routerLinkActive="active-submenu">
             <i class="bi bi-people"></i>
-            <span>Employee Directory</span>
+            <span>{{ school ? 'Staff Directory' : 'Employee Directory' }}</span>
           </li>
           <li routerLink="/audit" routerLinkActive="active-submenu">
             <i class="bi bi-shield-check"></i>
