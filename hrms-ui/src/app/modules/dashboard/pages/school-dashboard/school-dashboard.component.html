@@ -1,0 +1,246 @@
+@if (error) {
+  <div class="sd-card sd-error"><i class="bi bi-exclamation-triangle"></i> The school dashboard could not be loaded. Refresh the page to try again.</div>
+} @else if (!data) {
+  <div class="sd-loading"><div class="spinner-border text-primary" role="status"></div></div>
+} @else {
+<div class="sd">
+
+  <!-- ══ 1. Today at a glance ══ -->
+  <div class="sd-tiles">
+    <a class="sd-tile" routerLink="/school/attendance">
+      <div class="tile-icon t-blue"><i class="bi bi-person-check-fill"></i></div>
+      <div class="tile-body">
+        <div class="tile-label">Students present today</div>
+        <div class="tile-value">{{ data.students.present }}<small>/{{ data.students.total }}</small></div>
+        <div class="tile-sub">
+          {{ attendancePercent }}% · {{ data.students.absent }} absent
+          @if (data.students.late) { · {{ data.students.late }} late }
+        </div>
+      </div>
+    </a>
+
+    <a class="sd-tile" routerLink="/school/fees">
+      <div class="tile-icon t-teal"><i class="bi bi-cash-stack"></i></div>
+      <div class="tile-body">
+        <div class="tile-label">Fees collected this month</div>
+        <div class="tile-value">{{ data.fees.collectedThisMonth | money:0 }}</div>
+        <div class="tile-sub">
+          {{ collectionPercent }}% of {{ data.fees.billedThisMonth | money:0 }} billed
+          @if (data.fees.overdue > 0) { <span class="warn">· {{ data.fees.overdue | money:0 }} overdue</span> }
+        </div>
+      </div>
+    </a>
+
+    <a class="sd-tile" routerLink="/attendance">
+      <div class="tile-icon t-violet"><i class="bi bi-person-badge-fill"></i></div>
+      <div class="tile-body">
+        <div class="tile-label">Staff present today</div>
+        <div class="tile-value">{{ data.staff.present }}<small>/{{ data.staff.total }}</small></div>
+        <div class="tile-sub">{{ data.staff.onLeave }} on leave</div>
+      </div>
+    </a>
+
+    <a class="sd-tile" routerLink="/school/registrations/children">
+      <div class="tile-icon t-amber"><i class="bi bi-mortarboard-fill"></i></div>
+      <div class="tile-body">
+        <div class="tile-label">Total students</div>
+        <div class="tile-value">{{ data.students.total }}</div>
+        <div class="tile-sub">{{ data.students.newThisMonth }} new this month</div>
+      </div>
+    </a>
+  </div>
+
+  <div class="sd-grid">
+
+    <!-- ══ Main column ══ -->
+    <div class="sd-main">
+
+      <!-- 2. Needs your attention -->
+      <section class="sd-card">
+        <header><h3><i class="bi bi-bell"></i> Needs your attention</h3></header>
+        @if (needs.length === 0) {
+          <p class="sd-empty"><i class="bi bi-check-circle"></i> All clear — nothing is waiting for you.</p>
+        } @else {
+          <div class="needs">
+            @for (n of needs; track n.label) {
+              <a class="need" [routerLink]="n.link" [queryParams]="n.query">
+                <i class="bi {{ n.icon }}"></i>
+                <span class="need-label">{{ n.label }}</span>
+                <span class="need-count">{{ n.count }}</span>
+                <i class="bi bi-chevron-right need-go"></i>
+              </a>
+            }
+          </div>
+        }
+      </section>
+
+      <!-- 3. Fees -->
+      <section class="sd-card">
+        <header>
+          <h3><i class="bi bi-cash-coin"></i> Fees — billed vs collected</h3>
+          <a routerLink="/school/fees" class="sd-more">Open Fees <i class="bi bi-arrow-right"></i></a>
+        </header>
+        @if (data.fees.months.length) {
+          <div class="chart-box"><canvas #feeChart aria-label="Fees billed and collected per month" role="img"></canvas></div>
+        }
+        <div class="two-col">
+          <div>
+            <h4>Collection by class</h4>
+            @if (data.fees.byClass.length === 0) { <p class="sd-empty">No invoices yet.</p> }
+            @for (c of data.fees.byClass; track c.classId) {
+              <div class="meter-row" [title]="(c.paid | money:0) + ' of ' + (c.billed | money:0)">
+                <span class="meter-name">{{ c.className }}</span>
+                <span class="meter"><span class="meter-fill" [class.low]="c.percent < 60" [style.width]="width(c.percent)"></span></span>
+                <span class="meter-val">{{ c.percent }}%</span>
+              </div>
+            }
+          </div>
+          <div>
+            <h4>Top overdue <small>({{ data.fees.overdueStudents }} students)</small></h4>
+            @if (data.fees.topOverdue.length === 0) { <p class="sd-empty"><i class="bi bi-check-circle"></i> Nothing overdue.</p> }
+            <table class="sd-table">
+              @for (o of data.fees.topOverdue; track o.studentId) {
+                <tr>
+                  <td>{{ o.name }}<div class="muted">{{ o.className }}</div></td>
+                  <td class="num">{{ o.amount | money:0 }}<div class="muted">{{ o.invoices }} {{ o.invoices === 1 ? 'invoice' : 'invoices' }}</div></td>
+                </tr>
+              }
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Attendance -->
+      <section class="sd-card">
+        <header>
+          <h3><i class="bi bi-calendar2-check"></i> Attendance — % present, last 30 days</h3>
+          <a routerLink="/school/attendance" class="sd-more">Open Attendance <i class="bi bi-arrow-right"></i></a>
+        </header>
+        @if (data.attendance.trend.length) {
+          <div class="chart-box short"><canvas #trendChart aria-label="Children present per school day, last 30 days" role="img"></canvas></div>
+        } @else {
+          <p class="sd-empty">No attendance taken in the last 30 days.</p>
+        }
+        <h4>Today by class</h4>
+        <div class="class-grid">
+          @for (c of data.attendance.byClass; track c.classId) {
+            <a class="meter-row" routerLink="/school/attendance" [queryParams]="{ classId: c.classId }">
+              <span class="meter-name">{{ c.className }}</span>
+              <span class="meter"><span class="meter-fill" [class.low]="classPct(c) < 75" [style.width]="width(classPct(c))"></span></span>
+              <span class="meter-val">{{ c.present }}/{{ c.total }}</span>
+            </a>
+          }
+        </div>
+      </section>
+
+      <!-- 5. Exams (India) -->
+      @if (data.exams) {
+        <section class="sd-card">
+          <header>
+            <h3><i class="bi bi-journal-bookmark"></i> Exam results{{ data.exams.hasMarks ? ' — ' + data.exams.examName : '' }}</h3>
+            <a routerLink="/school/marks" class="sd-more">Marks & Results <i class="bi bi-arrow-right"></i></a>
+          </header>
+          @if (!data.exams.hasMarks) {
+            <p class="sd-empty">No marks entered yet. Results, top students and weak subjects appear here once marks are in.</p>
+          } @else {
+            <div class="exam-stats">
+              <div><span class="big">{{ data.exams.passPercent }}%</span><span class="muted">passed ({{ data.exams.passMark }}%+)</span></div>
+              <div><span class="big">{{ data.exams.average }}%</span><span class="muted">average</span></div>
+              <div><span class="big">{{ data.exams.students }}</span><span class="muted">students with marks</span></div>
+            </div>
+            <div class="three-col">
+              <div>
+                <h4>Top students</h4>
+                <ol class="rank">
+                  @for (t of data.exams.top; track t.studentId) {
+                    <li><span>{{ t.name }}<span class="muted"> · {{ t.className }}</span></span><b>{{ t.percent }}%</b></li>
+                  }
+                </ol>
+              </div>
+              <div>
+                <h4>Average by class</h4>
+                @for (c of data.exams.byClass; track c.className) {
+                  <div class="meter-row">
+                    <span class="meter-name">{{ c.className }}</span>
+                    <span class="meter"><span class="meter-fill" [style.width]="width(c.average)"></span></span>
+                    <span class="meter-val">{{ c.average }}%</span>
+                  </div>
+                }
+              </div>
+              <div>
+                <h4>Grades</h4>
+                @for (g of data.exams.grades; track g.grade) {
+                  <div class="meter-row">
+                    <span class="meter-name narrow">{{ g.grade }}</span>
+                    <span class="meter"><span class="meter-fill" [style.width]="width(g.count * 100 / maxGrade)"></span></span>
+                    <span class="meter-val">{{ g.count }}</span>
+                  </div>
+                }
+                @if (data.exams.weakSubjects?.length) {
+                  <h4 class="mt">Weakest subjects</h4>
+                  @for (s of data.exams.weakSubjects; track s.subject) {
+                    <div class="weak"><span>{{ s.subject }}</span><b>{{ s.average }}%</b></div>
+                  }
+                }
+              </div>
+            </div>
+          }
+        </section>
+      }
+    </div>
+
+    <!-- ══ Side panel ══ -->
+    <aside class="sd-side">
+      <section class="sd-card">
+        <header>
+          <h3><i class="bi bi-person-x"></i> Absent today</h3>
+          <span class="pill">{{ data.students.absent }}</span>
+        </header>
+        @if (data.attendance.absentToday.length === 0) {
+          <p class="sd-empty">No one marked absent.</p>
+        }
+        <ul class="plain">
+          @for (a of data.attendance.absentToday; track a.studentId) {
+            <li><b>{{ a.name }}</b> <span class="muted">· {{ a.className }}</span>
+              @if (a.reason) { <div class="reason">{{ a.reason }}</div> }
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="sd-card">
+        <header><h3><i class="bi bi-balloon"></i> Birthdays today</h3></header>
+        @if (data.birthdays.length === 0) { <p class="sd-empty">No birthdays today.</p> }
+        <ul class="plain">
+          @for (b of data.birthdays; track b.name + b.kind) {
+            <li>🎂 <b>{{ b.name }}</b> <span class="muted">· {{ b.kind }}</span></li>
+          }
+        </ul>
+      </section>
+
+      <section class="sd-card">
+        <header><h3><i class="bi bi-calendar-heart"></i> Upcoming holidays</h3></header>
+        @if (data.holidays.length === 0) { <p class="sd-empty">None added. <a routerLink="/master/public-holidays">Add holidays</a></p> }
+        <ul class="plain">
+          @for (h of data.holidays; track h.date + h.name) {
+            <li class="dated"><span class="date">{{ h.date | date:'d MMM' }}</span> {{ h.name }}</li>
+          }
+        </ul>
+      </section>
+
+      <section class="sd-card">
+        <header>
+          <h3><i class="bi bi-megaphone"></i> Latest announcements</h3>
+          <a routerLink="/school/announcements" class="sd-more">All</a>
+        </header>
+        @if (data.announcements.length === 0) { <p class="sd-empty">No announcements yet.</p> }
+        <ul class="plain">
+          @for (a of data.announcements; track a.id) {
+            <li><b>{{ a.title }}</b><div class="muted">{{ a.createdAt | date:'d MMM' }} · {{ a.createdByName }}</div></li>
+          }
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+}

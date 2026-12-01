@@ -9,6 +9,8 @@ import { CompanySettingsService, CompanyBranding } from '../../../core/services/
 import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/school.service';
 import { country } from '../../../core/country';
 
+type MenuGroup = 'master' | 'payroll' | 'attendance' | 'leave' | 'reports' | 'school';
+
 @Component({
   selector: 'app-sidebar-component',
   standalone: true,
@@ -67,7 +69,9 @@ export class SidebarComponent implements OnInit {
     this.companySettings.branding$.subscribe(b => {
       this.branding = b;
       // A school's admin works in the School menu most: open it from the start
-      if (b?.companyType === 'School' && this.isAdmin && !this.schoolMenuTouched) this.schoolMenuOpen = true;
+      // (only on a top-level page, so it never opens next to the current page's group)
+      if (b?.companyType === 'School' && this.isAdmin && !this.schoolMenuTouched
+          && !SidebarComponent.groupFor(this.router.url)) this.schoolMenuOpen = true;
       this.cdr.markForCheck();
     });
     this.companySettings.loadBranding();
@@ -140,24 +144,57 @@ export class SidebarComponent implements OnInit {
     { key: 'announcements', label: 'Announcements' }, { key: 'stories', label: 'Stories' }
   ];
 
-  /** The menu scrolls on its own; keep the item for the current page visible (e.g. Master → Departments). */
+  /**
+   * After a page change: show the open group whole (its title and every item), or the top-level
+   * item for the current page. Waits for the submenu to render and routerLinkActive to mark it.
+   */
   private scrollActiveIntoView(): void {
-    // Wait for the submenu to render and routerLinkActive to mark the item
     setTimeout(() => {
-      const active = this.host.nativeElement.querySelector<HTMLElement>('.active-submenu, .active-menu');
-      active?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const host = this.host.nativeElement;
+      const header = host.querySelector<HTMLElement>('.menu-parent.open');
+      if (header) this.showWholeGroup(header);
+      else host.querySelector<HTMLElement>('.active-menu')?.scrollIntoView({ block: 'nearest' });
     }, 50);
   }
 
-  /** After opening a group, scroll so its whole submenu is visible (as far as the menu height allows). */
+  /** After opening a group by hand, scroll so the whole group is visible. */
   private revealSubmenu(event?: Event, opened?: boolean): void {
     const header = event?.currentTarget as HTMLElement | null;
     if (!opened || !header) return;
-    setTimeout(() => {
-      const submenu = header.nextElementSibling as HTMLElement | null;
-      const target = submenu?.classList.contains('submenu') ? submenu : header;
-      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }, 0);
+    setTimeout(() => this.showWholeGroup(header), 0);
+  }
+
+  /**
+   * Scrolls the menu so a group's last item and then its title are in view: the whole group when it
+   * fits, otherwise the title stays at the top (never just the selected item with the title cut off).
+   */
+  private showWholeGroup(header: HTMLElement): void {
+    const submenu = header.nextElementSibling as HTMLElement | null;
+    if (submenu?.classList.contains('submenu')) submenu.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    header.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The menu group a page belongs to (null: a top-level item such as Dashboard or Employees). */
+  private static groupFor(url: string): MenuGroup | null {
+    const path = url.split(/[?#]/)[0];
+    const under = (p: string) => path === p || path.startsWith(p + '/');
+    if (under('/school/banners') || under('/master')) return 'master';   // Master → Banners
+    if (under('/school')) return 'school';
+    if (under('/payroll')) return 'payroll';
+    if (under('/attendance')) return 'attendance';
+    if (under('/leave')) return 'leave';
+    if (under('/reports') || under('/analytics') || under('/audit')) return 'reports';   // Insights
+    return null;
+  }
+
+  /** Only one group open at a time. */
+  private openOnly(group: MenuGroup | null): void {
+    this.masterMenuOpen = group === 'master';
+    this.payrollMenuOpen = group === 'payroll';
+    this.attendanceMenuOpen = group === 'attendance';
+    this.leaveMenuOpen = group === 'leave';
+    this.reportsMenuOpen = group === 'reports';
+    this.schoolMenuOpen = group === 'school';
   }
 
   private loadPendingLeaveCount(): void {
@@ -169,67 +206,31 @@ export class SidebarComponent implements OnInit {
     });
   }
 
+  /**
+   * On every page change only the current page's group stays open (others close) — also after
+   * jumping there from a dashboard link. Top-level pages close every group.
+   */
   private updateMenuStateFromRoute(url: string): void {
-    // Keep Payroll menu open if on any payroll route
-    if (url.includes('/payroll')) {
-      this.payrollMenuOpen = true;
-    }
-    // Keep Attendance menu open if on any attendance route
-    if (url.includes('/attendance')) {
-      this.attendanceMenuOpen = true;
-    }
-    // Keep Master menu open if on any master route
-    if (url.includes('/master')) {
-      this.masterMenuOpen = true;
-    }
-    // Keep Leave menu open if on any leave route
-    if (url.includes('/leave')) {
-      this.leaveMenuOpen = true;
-    }
-    // Keep Reports menu open if on any reports route
-    if (url.includes('/reports') || url.includes('/analytics') || url.includes('/audit')) {   // Insights group
-      this.reportsMenuOpen = true;
-    }
-    if (url.includes('/school/banners')) {
-      this.masterMenuOpen = true;   // Master → Banners
-    } else if (url.includes('/school/')) {
-      this.schoolMenuOpen = true;
-    }
-    // Keep Self-Service menu open if on any self-service route
-    if (url.includes('/self-service')) {
-      this.selfServiceMenuOpen = true;
-    }
+    const group = SidebarComponent.groupFor(url);
+    this.openOnly(group);
+    if (group === 'school') this.schoolMenuTouched = true;
   }
 
-  toggleMasterMenu(event?: Event): void {
-    this.masterMenuOpen = !this.masterMenuOpen;
-    this.revealSubmenu(event, this.masterMenuOpen);
+  /** Opening a group by hand closes the others (one group at a time). */
+  private toggle(group: MenuGroup, isOpen: boolean, event?: Event): void {
+    this.openOnly(isOpen ? null : group);
+    this.revealSubmenu(event, !isOpen);
   }
 
-  togglePayrollMenu(event?: Event): void {
-    this.payrollMenuOpen = !this.payrollMenuOpen;
-    this.revealSubmenu(event, this.payrollMenuOpen);
-  }
-
-  toggleAttendanceMenu(event?: Event): void {
-    this.attendanceMenuOpen = !this.attendanceMenuOpen;
-    this.revealSubmenu(event, this.attendanceMenuOpen);
-  }
-
-  toggleLeaveMenu(event?: Event): void {
-    this.leaveMenuOpen = !this.leaveMenuOpen;
-    this.revealSubmenu(event, this.leaveMenuOpen);
-  }
-
-  toggleReportsMenu(event?: Event): void {
-    this.reportsMenuOpen = !this.reportsMenuOpen;
-    this.revealSubmenu(event, this.reportsMenuOpen);
-  }
+  toggleMasterMenu(event?: Event): void { this.toggle('master', this.masterMenuOpen, event); }
+  togglePayrollMenu(event?: Event): void { this.toggle('payroll', this.payrollMenuOpen, event); }
+  toggleAttendanceMenu(event?: Event): void { this.toggle('attendance', this.attendanceMenuOpen, event); }
+  toggleLeaveMenu(event?: Event): void { this.toggle('leave', this.leaveMenuOpen, event); }
+  toggleReportsMenu(event?: Event): void { this.toggle('reports', this.reportsMenuOpen, event); }
 
   toggleSchoolMenu(event?: Event): void {
     this.schoolMenuTouched = true;
-    this.schoolMenuOpen = !this.schoolMenuOpen;
-    this.revealSubmenu(event, this.schoolMenuOpen);
+    this.toggle('school', this.schoolMenuOpen, event);
   }
 
   toggleSelfServiceMenu(): void {

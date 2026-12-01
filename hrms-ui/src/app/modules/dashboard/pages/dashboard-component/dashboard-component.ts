@@ -4,13 +4,15 @@ import { CommonModule } from '@angular/common';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import { AnalyticsService, DashboardSummary } from '../../../../core/services/analytics.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { SchoolService } from '../../../../core/services/school.service';
+import { SchoolDashboardComponent } from '../school-dashboard/school-dashboard.component';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-dashboard-component',
   standalone: true,
-  imports: [RouterModule, CommonModule, MoneyPipe],
+  imports: [RouterModule, CommonModule, MoneyPipe, SchoolDashboardComponent],
   templateUrl: './dashboard-component.html',
   styleUrl: './dashboard-component.scss',
 })
@@ -27,9 +29,14 @@ export class DashboardComponent implements OnInit, AfterViewInit {
   private payrollChart?: Chart;
   private attendanceChart?: Chart;
 
-  constructor(private analyticsService: AnalyticsService) {}
+  /** School features on: the school dashboard comes first, the HR part below it as "Staff & Payroll". */
+  isSchool = false;
+
+  constructor(private analyticsService: AnalyticsService, private schoolService: SchoolService) {}
 
   ngOnInit(): void {
+    this.schoolService.me$.subscribe(me => this.isSchool = !!me?.enabled && !!me?.isAdmin);
+    this.schoolService.loadMe().subscribe();
     this.loadDashboardSummary();
   }
 

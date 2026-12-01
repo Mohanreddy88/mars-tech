@@ -16,7 +16,9 @@ import '../../school/data/parent_account.dart';
 import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
+import '../../school/data/school_dashboard.dart';
 import 'highlights_carousel.dart';
+import 'school_dashboard_section.dart';
 
 /// Admin home: headcount, pending approvals, this month's payroll,
 /// departments and recent activity.
@@ -46,6 +48,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             ref.invalidate(schoolUnreadProvider);
             ref.invalidate(staffTodayProvider);
             ref.invalidate(highlightsProvider);
+            ref.invalidate(schoolDashboardProvider);
             return ref.refresh(adminDashboardProvider.future);
           },
           child: ListView(
@@ -60,6 +63,8 @@ class AdminDashboardScreen extends ConsumerWidget {
               const Padding(padding: EdgeInsets.only(top: 4, bottom: 8), child: HighlightsCarousel()),
               _NeedsYou(d: d, school: school),
               const Divider(height: 1),
+              // School overview: today, fees, attendance, exams (same figures as the web Dashboard)
+              if (school) const SchoolDashboardSection(),
               if (school) ...[
                 const HomeSectionTitle('School Management'),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: _SchoolTiles()),

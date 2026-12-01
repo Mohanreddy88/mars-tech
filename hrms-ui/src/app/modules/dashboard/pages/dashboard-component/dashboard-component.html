@@ -1,5 +1,11 @@
 <div class="dashboard">
 
+  <!-- Schools: their own dashboard first; the HR figures follow as "Staff & Payroll" -->
+  @if (isSchool) {
+    <app-school-dashboard />
+    <h2 class="section-heading"><i class="bi bi-people"></i> Staff &amp; Payroll</h2>
+  }
+
   <!-- Summary Statistics Cards -->
   <div class="summary-row">
     @if (summary) {

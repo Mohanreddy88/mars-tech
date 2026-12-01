@@ -466,6 +466,9 @@ export class SchoolService {
   // ── Classes ──
 
   getClasses(): Observable<SchoolClass[]> { return this.http.get<SchoolClass[]>(`${this.api}/classes`); }
+
+  /** The school admin's dashboard (Dashboard page when school features are on). */
+  getDashboard(): Observable<SchoolDashboard> { return this.http.get<SchoolDashboard>(`${this.api}/dashboard`); }
   createClass(c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/classes`, c); }
   /** India: add the usual classes (Play … 12th) from one to another, with sections ("1st-A"); existing names are skipped. */
   createStandardClasses(from: string, to: string, sections: string[], medium?: string | null): Observable<{ added: number; skipped: number }> {
@@ -598,6 +601,36 @@ export function ageText(dob: string | null): string {
   const y = Math.floor(months / 12), m = months % 12;
   if (y === 0) return `${m} month${m === 1 ? '' : 's'}`;
   return m === 0 ? `${y} year${y === 1 ? '' : 's'}` : `${y}y ${m}m`;
+}
+
+/** GET /api/school/dashboard — see SchoolDashboardController. */
+export interface SchoolDashboard {
+  today: string;
+  students: { total: number; newThisMonth: number; present: number; absent: number; late: number; marked: number };
+  staff: { total: number; present: number; onLeave: number };
+  fees: {
+    billedThisMonth: number; collectedThisMonth: number; overdue: number; overdueStudents: number;
+    months: { month: string; billed: number; collected: number }[];
+    byClass: { classId: number; className: string; billed: number; paid: number; percent: number }[];
+    topOverdue: { studentId: number; name: string; className: string; amount: number; invoices: number }[];
+  };
+  attendance: {
+    trend: { date: string; present: number; marked: number; percent: number }[];
+    byClass: { classId: number; className: string; total: number; present: number }[];
+    absentToday: { studentId: number; name: string; className: string; reason: string | null }[];
+  };
+  needs: { feeClaims: number; pickupPeople: number; leaveRequests: number; absenceNotesUnseen: number; absenceNotesToday: number };
+  /** India only (null elsewhere); hasMarks false until marks are entered. */
+  exams: null | {
+    hasMarks: boolean; examId?: number; examName?: string; students?: number; passPercent?: number; average?: number; passMark?: number;
+    byClass?: { className: string; average: number; students: number }[];
+    grades?: { grade: string; count: number }[];
+    top?: { studentId: number; name: string; className: string; percent: number }[];
+    weakSubjects?: { subject: string; average: number }[];
+  };
+  birthdays: { name: string; kind: string }[];
+  holidays: { name: string; date: string }[];
+  announcements: { id: number; title: string; createdAt: string; createdByName: string }[];
 }
 
 /** API times are UTC; some arrive without a zone marker. Returns a Date for the date pipe. */
