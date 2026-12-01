@@ -8,6 +8,7 @@ namespace HrmsApi.Services;
 public static class PhoneNumbers
 {
     public const string Malaysia = "60";
+    public const string India = "91";
 
     public const string MalaysianHint =
         "Enter a Malaysian number like 012-345 6789 (mobile) or 03-1234 5678, or a foreign number starting with +.";
@@ -30,6 +31,15 @@ public static class PhoneNumbers
         string national;
         if (international)
         {
+            if (digits.StartsWith(India))
+            {
+                // India: 10 digits after +91 (a trunk 0 typed after the code is dropped)
+                var n = digits[India.Length..];
+                if (n.StartsWith('0')) n = n[1..];
+                return n.Length == 10 && n[0] != '0'
+                    ? ("+" + India + n, null)
+                    : (null, "Indian numbers have 10 digits, e.g. +91 98765 43210.");
+            }
             if (!digits.StartsWith(Malaysia))
             {
                 // Another country: only the length can be checked (E.164 allows up to 15 digits)

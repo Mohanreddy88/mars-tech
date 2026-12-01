@@ -19,6 +19,7 @@ public class PhoneNumbersTests
     [InlineData("088-123 456",       "+6088123456")]    // Sabah landline
     [InlineData("+65 8123 4567",     "+6581234567")]    // Singapore
     [InlineData("+91 98765 43210",   "+919876543210")]  // India
+    [InlineData("+91 098765 43210",  "+919876543210")]  // India: trunk 0 after the code
     public void Valid_numbers_are_stored_in_one_form(string typed, string stored)
     {
         var (value, error) = PhoneNumbers.Normalize(typed);
@@ -32,6 +33,8 @@ public class PhoneNumbersTests
     [InlineData("03-123 4567")]      // KL landline needs 8 digits
     [InlineData("12345")]
     [InlineData("+65 123")]
+    [InlineData("+91 98765 4321")]    // India: 9 digits
+    [InlineData("+91 98765 432109")]  // India: 11 digits
     [InlineData("call me")]
     public void Wrong_numbers_are_refused(string typed)
     {

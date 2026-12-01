@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../profile/data/profile_repository.dart' show banksProvider;
+import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
 
@@ -32,10 +33,11 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
   Widget build(BuildContext context) {
     final departments = ref.watch(departmentsProvider).valueOrNull ?? const <Department>[];
     final banks = ref.watch(banksProvider).valueOrNull ?? const [];
+    final noun = ref.watch(schoolOnProvider) ? 'teacher/staff' : 'employee';
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'Add employee' : 'Edit ${widget.employee!.name}')),
+      appBar: AppBar(title: Text(_isNew ? 'Add $noun' : 'Edit ${widget.employee!.name}')),
       body: AbsorbPointer(
         absorbing: _saving,
         child: ListView(
@@ -165,7 +167,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             onPressed: _saving ? null : _save,
             child: _saving
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                : Text(_isNew ? 'Create employee' : 'Save changes'),
+                : Text(_isNew ? 'Create $noun' : 'Save changes'),
           ),
         ),
       ),
@@ -247,7 +249,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     try {
       final message = _isNew
           ? await repo.createEmployee(_d)
-          : await repo.updateEmployee(widget.employee!.id, _d).then((_) => 'Employee updated');
+          : await repo.updateEmployee(widget.employee!.id, _d).then((_) => ref.read(schoolOnProvider) ? 'Teacher/staff updated' : 'Employee updated');
       ref.invalidate(employeesProvider);
       ref.invalidate(adminDashboardProvider);
       messenger.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 5)));

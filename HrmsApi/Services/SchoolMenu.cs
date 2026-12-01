@@ -9,7 +9,8 @@ public sealed record SchoolMenuItem(string Key, string Label);
 /// give them its own name ("Registrations" in Malaysia, "Admission" in India) and has pages of its
 /// own. Malaysia's lists are exactly the menu as it was before countries existed.
 /// Page keys: classes, timetable, registrations, pickup-people, attendance, announcements,
-/// stories, banners, messages, fees, my-class, fees-master, fee-collection, academic-year, exams and marks (India).
+/// stories, messages, fees, my-class, fees-master, fee-collection, academic-year, exams and marks (India).
+/// Banners are set-up data, so the clients show them under Master (school companies only), not here.
 /// </summary>
 public static class SchoolMenu
 {
@@ -22,7 +23,6 @@ public static class SchoolMenu
         new("attendance",    "Attendance & Reports"),
         new("announcements", "Announcements"),
         new("stories",       "Stories"),
-        new("banners",       "Banners"),
         new("messages",      "Messages"),
         new("fees",          "Fees"),
     };
@@ -51,7 +51,6 @@ public static class SchoolMenu
         new("attendance",    "Attendance"),
         new("announcements", "Announcements"),
         new("stories",       "Stories"),
-        new("banners",       "Banners"),
         new("messages",      "Messages"),
         new("fee-collection", "Fee Collection"),
         new("fees-master",   "Fees Master"),

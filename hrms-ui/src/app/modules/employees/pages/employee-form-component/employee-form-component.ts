@@ -15,6 +15,7 @@ import { joinPhone, phoneParts, phoneValueProblem } from '../../../../shared/pho
 import { photoUrl } from '../../../../core/utils/photo-url';
 import { MoneyInputDirective } from '../../../../shared/directives/money-input.directive';
 import { country } from '../../../../core/country';
+import { SchoolService } from '../../../../core/services/school.service';
 
 /** NRIC: exactly 12 digits. Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
 const NRIC_PATTERN     = /^\d{12}$/;
@@ -79,6 +80,10 @@ export class EmployeeFormComponent implements OnInit {
   uploading = false;   // true while uploading profile picture
   profilePictureUrl: string | null = null;  // Preview URL for uploaded image
   readonly countries = COUNTRIES_SORTED;   // passport country dropdown
+  readonly currency = country().currencySymbol;   // "RM" / "₹" for the salary label
+  /** School features on: the page talks about staff instead of employees. */
+  isSchool = false;
+  get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }
 
   constructor(
     private fb: FormBuilder,
@@ -88,10 +93,14 @@ export class EmployeeFormComponent implements OnInit {
     private departmentService: DepartmentService,
     private bankService: BankService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private schoolService: SchoolService
   ) {}
 
   ngOnInit(): void {
+    this.schoolService.me$.subscribe(me => { this.isSchool = !!me?.enabled; this.cdr.markForCheck(); });
+    this.schoolService.loadMe().subscribe();
+
     // Build the reactive form with all fields including new ones
     this.form = this.fb.group({
       name:           ['', [Validators.required]],
@@ -205,7 +214,7 @@ export class EmployeeFormComponent implements OnInit {
         this.cdr.detectChanges(); // force view to re-render with loaded data
       },
       error: () => {
-        this.toast.error('Load Failed', 'Could not load employee data.');
+        this.toast.error('Load Failed', `Could not load ${this.noun.toLowerCase()} data.`);
         this.loading = false;
         this.cdr.detectChanges();
       }
@@ -261,7 +270,7 @@ export class EmployeeFormComponent implements OnInit {
     const onSuccess = (res?: EmployeeCreateResult | void | { loginNote: string | null }) => {
       this.saving = false;
       const action = this.isEdit ? 'Updated' : 'Created';
-      this.toast.success(`Employee ${action}`, `${raw.name} has been ${action.toLowerCase()} successfully.`);
+      this.toast.success(`${this.noun} ${action}`, `${raw.name} has been ${action.toLowerCase()} successfully.`);
       if (res && 'userCreated' in res && res.userCreated) {
         if (res.welcomeEmailSent) {
           this.toast.success('Login email sent', `Username ${res.username}. A "Set my password" link was emailed to ${res.email}.`);
@@ -285,7 +294,7 @@ export class EmployeeFormComponent implements OnInit {
         this.form.get(field)!.markAsTouched();
         this.cdr.detectChanges();
       }
-      this.toast.error('Save Failed', err?.error?.message ?? 'Failed to save employee.');
+      this.toast.error('Save Failed', err?.error?.message ?? `Failed to save ${this.noun.toLowerCase()}.`);
     };
 
     // Use if/else instead of ternary to avoid Observable union type mismatch

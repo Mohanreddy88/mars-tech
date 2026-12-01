@@ -97,8 +97,8 @@ public class CountryAndCompanyTypeTests
     {
         SchoolMenu.ForAdmin(country).Select(i => $"{i.Key}:{i.Label}").Should().Equal(
             "classes:Classes", "timetable:Timetable", "registrations:Registrations", "pickup-people:Pick-up People",
-            "attendance:Attendance & Reports", "announcements:Announcements", "stories:Stories", "banners:Banners",
-            "messages:Messages", "fees:Fees");
+            "attendance:Attendance & Reports", "announcements:Announcements", "stories:Stories",
+            "messages:Messages", "fees:Fees");   // Banners moved to Master
         SchoolMenu.ForTeacher(country).Select(i => $"{i.Key}:{i.Label}").Should().Equal(
             "my-class:My Class", "attendance:Attendance & Reports", "timetable:Class Timetable",
             "messages:Messages", "announcements:Announcements", "stories:Stories");

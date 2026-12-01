@@ -225,6 +225,13 @@
             <i class="bi bi-robot"></i>
             <span>Chatbot</span>
           </li>
+          <!-- Parent home banners: set-up data, so here rather than under School Management -->
+          @if (school) {
+            <li routerLink="/school/banners" routerLinkActive="active-submenu">
+              <i class="bi bi-images"></i>
+              <span>Banners</span>
+            </li>
+          }
         </ul>
       }
     }

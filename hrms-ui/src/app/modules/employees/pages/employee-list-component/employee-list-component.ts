@@ -59,6 +59,8 @@ export class EmployeeListComponent implements OnInit {
   readonly photoUrl = photoUrl;   // uploaded photo → browser address
   /** School features on: the page is called "Teachers & Staff". */
   isSchool = false;
+  /** One person: "Teacher/Staff" in a school, "Employee" elsewhere. */
+  get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }
 
   constructor(
     private employeeService: EmployeeService,
@@ -130,7 +132,7 @@ export class EmployeeListComponent implements OnInit {
   deleteEmployee(id: number, name: string): void {
     this.pendingDeleteId = id;
     this.pendingDeleteName = name;
-    this.confirmModalTitle = 'Delete Employee';
+    this.confirmModalTitle = `Delete ${this.noun}`;
     this.confirmModalMessage = `Are you sure you want to delete "${name}"? This action cannot be undone.`;
     this.confirmModalVariant = 'danger';
     this.showConfirmModal = true;
@@ -140,7 +142,7 @@ export class EmployeeListComponent implements OnInit {
     if (!this.pendingDeleteId) return;
     this.employeeService.delete(this.pendingDeleteId).subscribe({
       next: () => {
-        this.toast.success('Employee Deleted', `${this.pendingDeleteName} has been removed.`);
+        this.toast.success(`${this.noun} Deleted`, `${this.pendingDeleteName} has been removed.`);
         this.pendingDeleteId = null;
         this.pendingDeleteName = '';
         this.loadEmployees();

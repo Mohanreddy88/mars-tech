@@ -4,6 +4,7 @@
  */
 
 import { DIAL_CODES } from '../core/data/countries';
+import { country as companyCountry } from '../core/country';
 
 export interface PhoneCountry { code: string; label: string; }
 
@@ -50,6 +51,15 @@ export const INDIA = '91';
 
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 
+/** The company's own country code (60 Malaysia, 91 India): numbers typed without a code belong to it. */
+export const homeCode = (): string => companyCountry().phoneCode || MALAYSIA;
+
+/** Countries whose numbers drop a leading trunk 0 after the code (012… → +60 12…, 098… → +91 98…). */
+const dropsTrunk = (code: string) => code === MALAYSIA || code === INDIA;
+
+/** Most national digits a country's numbers have, so typing stops there (India: exactly 10). */
+export function maxNationalDigits(code: string): number { return code === INDIA || code === MALAYSIA ? 10 : 15; }
+
 /** Malaysian number without the leading 0 — same rule as the API. */
 export function isMalaysian(n: string): boolean {
   if (!/^\d+$/.test(n)) return false;
@@ -60,19 +70,19 @@ export function isMalaysian(n: string): boolean {
   }
 }
 
-/** Splits a stored value into country code and national digits (no trunk 0). Legacy free text → Malaysia. */
+/** Splits a stored value into country code and national digits (no trunk 0). Legacy free text → the company's country. */
 export function splitPhone(value: string | null | undefined): { country: string; national: string } {
   const v = (value ?? '').trim();
-  if (!v) return { country: MALAYSIA, national: '' };
+  if (!v) return { country: homeCode(), national: '' };
   let d = digitsOf(v);
   if (v.startsWith('+') || v.startsWith('00')) {
     if (v.startsWith('00')) d = d.substring(2);
     // Longest matching code first (673 before 67…)
     const c = [...PHONE_COUNTRIES].sort((a, b) => b.code.length - a.code.length).find(x => d.startsWith(x.code));
-    if (c) return { country: c.code, national: c.code === MALAYSIA ? stripTrunk(d.substring(c.code.length)) : d.substring(c.code.length) };
+    if (c) return { country: c.code, national: dropsTrunk(c.code) ? stripTrunk(d.substring(c.code.length)) : d.substring(c.code.length) };
     return { country: '', national: d };
   }
-  return { country: MALAYSIA, national: stripTrunk(d) };
+  return { country: homeCode(), national: stripTrunk(d) };
 }
 
 const stripTrunk = (n: string) => n.startsWith('0') ? n.substring(1) : n;
@@ -84,25 +94,26 @@ const stripTrunk = (n: string) => n.startsWith('0') ? n.substring(1) : n;
 export function joinPhone(code: string | null | undefined, number: string | null | undefined): string | null {
   const n = digitsOf(number ?? '');
   if (!n) return null;
-  const c = digitsOf(code ?? '') || MALAYSIA;
-  return `+${c}${c === MALAYSIA ? stripTrunk(n) : n}`;
+  const c = digitsOf(code ?? '') || homeCode();
+  return `+${c}${dropsTrunk(c) ? stripTrunk(n) : n}`;
 }
 
 /** The other way: "+60123456789" → { code: "+60", number: "123456789" }. */
 export function phoneParts(value: string | null | undefined): { code: string; number: string } {
   const { country, national } = splitPhone(value);
-  return { code: '+' + (country || MALAYSIA), number: national };
+  return { code: '+' + (country || homeCode()), number: national };
 }
 
 /** A problem with a stored value (null when fine or empty). */
 export function phoneValueProblem(value: string | null | undefined): string | null {
   const { country, national } = splitPhone(value);
-  return phoneProblem(country || MALAYSIA, national);
+  return phoneProblem(country || homeCode(), national);
 }
 
 /** Local display of the national digits, also while typing: 012-345 6789, 011-2345 6789, 03-1234 5678, 088-123 456. */
 export function formatNational(country: string, national: string): string {
   if (!national) return '';
+  if (country === INDIA) return national.replace(/^(\d{5})(?=\d)/, '$1 ');   // 98765 43210
   if (country !== MALAYSIA) return national.replace(/(\d{4})(?=\d)/g, '$1 ');
   const d = '0' + national;
   let parts: number[];

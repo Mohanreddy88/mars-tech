@@ -33,7 +33,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(Routes.employeeForm),
         icon: const Icon(Icons.person_add_alt),
-        label: Text(school ? 'Add staff' : 'Add employee'),
+        label: Text(school ? 'Add teacher/staff' : 'Add employee'),
       ),
       body: Column(
         children: [
@@ -85,7 +85,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                           children: [
                             const SizedBox(height: 80),
                             Center(
-                              child: Text('No employees found',
+                              child: Text(school ? 'No teachers or staff found' : 'No employees found',
                                   style: theme.textTheme.bodyLarge
                                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                             ),

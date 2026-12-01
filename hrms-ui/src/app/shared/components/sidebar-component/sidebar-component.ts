@@ -101,7 +101,7 @@ export class SidebarComponent implements OnInit {
       : role === 'admin' ? SidebarComponent.defaultAdminMenu : SidebarComponent.defaultTeacherMenu;
     return items.flatMap(i => {
       const page = SidebarComponent.schoolPages[i.key];
-      if (!page) return [];
+      if (!page || i.key === 'banners') return [];   // Banners live under Master now
       const icon = role === 'teacher' && i.key === 'timetable' ? 'bi-calendar3-week' : page.icon;
       return [{ key: i.key, label: i.label, route: page.route, icon }];
     });
@@ -130,7 +130,7 @@ export class SidebarComponent implements OnInit {
     { key: 'classes', label: 'Classes' }, { key: 'timetable', label: 'Timetable' },
     { key: 'registrations', label: 'Registrations' }, { key: 'pickup-people', label: 'Pick-up People' },
     { key: 'attendance', label: 'Attendance & Reports' }, { key: 'announcements', label: 'Announcements' },
-    { key: 'stories', label: 'Stories' }, { key: 'banners', label: 'Banners' },
+    { key: 'stories', label: 'Stories' },
     { key: 'messages', label: 'Messages' }, { key: 'fees', label: 'Fees' }
   ];
 
@@ -190,7 +190,9 @@ export class SidebarComponent implements OnInit {
     if (url.includes('/reports') || url.includes('/analytics') || url.includes('/audit')) {   // Insights group
       this.reportsMenuOpen = true;
     }
-    if (url.includes('/school/')) {
+    if (url.includes('/school/banners')) {
+      this.masterMenuOpen = true;   // Master → Banners
+    } else if (url.includes('/school/')) {
       this.schoolMenuOpen = true;
     }
     // Keep Self-Service menu open if on any self-service route

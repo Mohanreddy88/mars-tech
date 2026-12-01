@@ -3,8 +3,8 @@
   <!-- ── Page Header ──────────────────────────────────────── -->
   <div class="page-header">
     <div>
-      <h3>{{ isEdit ? 'Edit Employee' : 'Add New Employee' }}</h3>
-      <p>{{ isEdit ? 'Update employee information' : 'Create a new employee record' }}</p>
+      <h3>{{ isEdit ? 'Edit ' + noun : 'Add New ' + noun }}</h3>
+      <p>{{ isEdit ? 'Update ' + noun.toLowerCase() + ' information' : 'Create a new ' + noun.toLowerCase() + ' record' }}</p>
     </div>
     <div class="header-actions">
       <button class="btn btn-outline-secondary" (click)="cancel()">
@@ -22,331 +22,304 @@
   @if (loading) {
     <div class="text-center py-5">
       <div class="spinner-border text-primary" role="status"></div>
-      <p class="mt-2 text-muted">Loading employee data...</p>
+      <p class="mt-2 text-muted">Loading {{ noun.toLowerCase() }} data...</p>
     </div>
   } @else {
 
     <div class="form-card">
       <form [formGroup]="form" (ngSubmit)="onSubmit()">
 
-        <!-- ══ SECTION 1: Personal Information ══ -->
-        <div class="section-label">Personal Information</div>
+        <div class="form-layout">
 
-        <div class="form-row">
-
-          <!-- Full Name -->
-          <div class="form-group">
-            <label>Full Name <span class="req">*</span></label>
-            <input type="text" formControlName="name" placeholder="e.g. Mohan Reddy"
-              [class.is-invalid]="f['name'].invalid && f['name'].touched" />
-            @if (f['name'].invalid && f['name'].touched) {
-              <span class="field-error">Name is required</span>
-            }
-          </div>
-
-          <!-- Email -->
-          <div class="form-group">
-            <label>Email <span class="req">*</span></label>
-            <input type="email" formControlName="email" placeholder="e.g. mohan@company.com"
-              [class.is-invalid]="f['email'].invalid && f['email'].touched" />
-            @if (f['email'].invalid && f['email'].touched) {
-              <span class="field-error">Valid email is required</span>
-            }
-          </div>
-
-        </div>
-
-        <div class="form-row">
-
-          <!-- Mobile: country code + number -->
-          <div class="form-group">
-            <label for="emp-phone">Mobile No. <span class="req">*</span></label>
-            <app-phone-input inputId="emp-phone" formControlName="mobile" [showHint]="false" />
-            @if (f['mobile'].invalid && f['mobile'].touched) {
-              <span class="field-error">{{ phoneError }}</span>
-            } @else {
-              <small class="field-hint">Malaysia: e.g. 12-345 6789 (no need for the 0). Other countries: choose the code first.</small>
-            }
-          </div>
-
-          <!-- Gender -->
-          <div class="form-group">
-            <label for="emp-gender">Gender <span class="req">*</span></label>
-            <select id="emp-gender" formControlName="gender">
-              <option value="">— Select Gender —</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Other">Other</option>
-            </select>
-            <small class="field-hint">Determines Maternity / Paternity leave entitlement</small>
-          </div>
-
-        </div>
-
-        <div class="form-row">
-
-          <!-- 1. Identification type -->
-          <div class="form-group">
-            <label for="emp-idtype">Identification Type <span class="req">*</span></label>
-            <select id="emp-idtype" formControlName="idType">
-              @if (isIndia) { <option value="PAN">PAN</option> } @else { <option value="NRIC">NRIC (MyKad)</option> }
-              <option value="Passport">Passport</option>
-            </select>
-            <small class="field-hint">{{ isPan ? 'Indian employees: PAN (also used for TDS)' : isPassport ? (isIndia ? 'For foreign employees' : 'For non-Malaysian employees') : 'Malaysian citizens and PR' }}</small>
-          </div>
-
-          <!-- 2. Country of the ID -->
-          <div class="form-group">
-            <label for="emp-country">Country <span class="req">*</span></label>
-            <select id="emp-country" formControlName="idCountry"
-              [class.is-invalid]="f['idCountry'].invalid && f['idCountry'].touched">
-              @if (isPassport) { <option value="">— Select country —</option> }
-              @for (c of countries; track c.name) {
-                <option [value]="c.name">{{ c.name }}</option>
-              }
-            </select>
-            @if (f['idCountry'].invalid && f['idCountry'].touched) {
-              <span class="field-error">{{ f['idCountry'].errors?.['server'] || 'Select the passport\'s country' }}</span>
-            } @else {
-              <small class="field-hint">{{ isPassport ? 'Country that issued the passport' : 'Fixed to Malaysia for NRIC' }}</small>
-            }
-          </div>
-
-        </div>
-
-        <div class="form-row">
-
-          <!-- 3. NRIC / Passport number -->
-          <div class="form-group">
-            <label for="emp-id">{{ isIndia ? 'PAN / Passport No.' : 'NRIC / Passport No.' }} <span class="req">*</span></label>
-            <input id="emp-id" type="text" formControlName="icPassport" (input)="onIdInput()"
-              [attr.inputmode]="isPassport || isPan ? 'text' : 'numeric'"
-              [placeholder]="isPan ? 'e.g. ABCDE1234F' : isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
-              [class.is-invalid]="f['icPassport'].invalid && f['icPassport'].touched" />
-            @if (f['icPassport'].invalid && f['icPassport'].touched) {
-              <span class="field-error">{{ idError }}</span>
-            } @else {
-              <small class="field-hint">{{ isPan ? 'PAN: 5 letters, 4 digits, 1 letter. Printed on payslips' : isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}{{ isPan ? '' : '. Printed on payslips and the EA form' }}.</small>
-            }
-          </div>
-
-          <!-- Date of birth -->
-          <div class="form-group">
-            <label for="emp-dob">Date of Birth <span class="req">*</span></label>
-            <input id="emp-dob" type="date" formControlName="dateOfBirth" [max]="maxDob"
-              [class.is-invalid]="f['dateOfBirth'].invalid && f['dateOfBirth'].touched" />
-            @if (f['dateOfBirth'].invalid && f['dateOfBirth'].touched) {
-              <span class="field-error">{{ dobError }}</span>
-            } @else {
-              <small class="field-hint">{{ isPassport || isPan ? 'As in the ID document' : 'Filled in from the NRIC (first 6 digits) — check it' }}</small>
-            }
-          </div>
-
-        </div>
-
-        <div class="form-row">
-
-          <!-- Tax Identification Number -->
-          <div class="form-group">
-            @if (isIndia) {
-              <label>PAN (for TDS)</label>
-              <input type="text" formControlName="taxNumber" maxlength="10" placeholder="ABCDE1234F" />
-              <small class="field-hint">Filled in from the PAN above; needed for TDS</small>
-            } @else {
-              <label>Tax Identification No. (TIN)</label>
-              <input type="text" formControlName="taxNumber" placeholder="e.g. IG12345678090" />
-              <small class="field-hint">Required for PCB/income tax reporting</small>
-            }
-          </div>
-
-          <!-- Join Date -->
-          <div class="form-group">
-            <label>Join Date <span class="req">*</span></label>
-            <input type="date" formControlName="joinDate"
-              [class.is-invalid]="f['joinDate'].invalid && f['joinDate'].touched" />
-            @if (f['joinDate'].invalid && f['joinDate'].touched) {
-              <span class="field-error">Join date is required</span>
-            }
-          </div>
-
-        </div>
-
-        <!-- ══ SECTION 2: Job Information ══ -->
-        <div class="section-label">Job Details</div>
-
-        <div class="form-row">
-
-          <!-- Department -->
-          <div class="form-group">
-            <label>Department <span class="req">*</span></label>
-            <select formControlName="departmentId"
-              [class.is-invalid]="f['departmentId'].invalid && f['departmentId'].touched">
-              <option [ngValue]="null">-- Select Department --</option>
-              @for (dept of departments; track dept.id) {
-                <option [ngValue]="dept.id">{{ dept.name }}</option>
-              }
-            </select>
-            @if (f['departmentId'].invalid && f['departmentId'].touched) {
-              <span class="field-error">Department is required</span>
-            }
-          </div>
-
-          <!-- Designation -->
-          <div class="form-group">
-            <label>Designation <span class="req">*</span></label>
-            <input type="text" formControlName="designation" placeholder="e.g. Software Engineer"
-              [class.is-invalid]="f['designation'].invalid && f['designation'].touched" />
-            @if (f['designation'].invalid && f['designation'].touched) {
-              <span class="field-error">Designation is required</span>
-            }
-          </div>
-
-        </div>
-
-        <div class="form-row">
-
-          <!-- Salary -->
-          <div class="form-group">
-            <label>Salary (RM) <span class="req">*</span></label>
-            <input moneyInput id="emp-salary" formControlName="salary" placeholder="0.00"
-              [class.is-invalid]="f['salary'].invalid && f['salary'].touched" />
-            @if (f['salary'].invalid && f['salary'].touched) {
-              <span class="field-error">Salary must be 0 or more</span>
-            }
-          </div>
-
-          <!-- Active Status toggle -->
-          <div class="form-group status-group">
-            <label>Status</label>
-            <label class="toggle-switch">
-              <input type="checkbox" formControlName="isActive" />
-              <span class="toggle-slider"></span>
-              <span class="toggle-label">{{ form.value.isActive ? 'Active' : 'Inactive' }}</span>
-            </label>
-          </div>
-
-        </div>
-
-        <!-- ══ SECTION 3: Profile Picture ══ -->
-        <div class="section-label">Profile Picture</div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Upload Profile Picture</label>
+          <!-- ══ Left: photo and status ══ -->
+          <aside class="side-panel">
             <div class="profile-upload-container">
-              <!-- Preview area -->
               @if (profilePictureUrl) {
                 <div class="profile-preview">
                   <img [src]="profilePictureUrl" alt="Profile Picture" />
-                  <button type="button" class="btn btn-sm btn-danger remove-btn" 
-                    (click)="removeProfilePicture()" [disabled]="uploading">
-                    <i class="bi bi-trash"></i> Remove
+                  <button type="button" class="btn btn-sm btn-danger remove-btn"
+                    (click)="removeProfilePicture()" [disabled]="uploading" title="Remove photo">
+                    <i class="bi bi-trash"></i>
                   </button>
                 </div>
               } @else {
                 <div class="profile-placeholder">
                   <i class="bi bi-person-circle"></i>
-                  <p>No image uploaded</p>
+                  <p>No photo</p>
                 </div>
               }
 
-              <!-- Upload button -->
               <div class="upload-controls">
-                <input type="file" #fileInput accept="image/*" (change)="onFileSelected($event)" 
+                <input type="file" #fileInput accept="image/*" (change)="onFileSelected($event)"
                   style="display: none" />
-                <button type="button" class="btn btn-outline-primary" 
+                <button type="button" class="btn btn-sm btn-outline-primary"
                   (click)="fileInput.click()" [disabled]="uploading">
                   @if (uploading) { <span class="spinner-border spinner-border-sm me-1"></span> }
-                  <i class="bi bi-upload me-1"></i> Choose Image
+                  <i class="bi bi-upload me-1"></i> {{ profilePictureUrl ? 'Change Photo' : 'Upload Photo' }}
                 </button>
-                <small class="field-hint">JPG, PNG, or GIF • Max 5MB</small>
+                <small class="field-hint">JPG, PNG or GIF • Max 5MB</small>
               </div>
             </div>
-          </div>
-        </div>
 
-        <!-- ══ SECTION 4: Bank & Payment Information ══ -->
-        <div class="section-label">Bank & Payment Details</div>
+            <div class="side-divider"></div>
 
-        <div class="form-row">
-
-          <!-- Bank dropdown — populated from BankMaster -->
-          <div class="form-group">
-            <label>Bank</label>
-            <select formControlName="bankId">
-              <option [ngValue]="null">-- Select Bank --</option>
-              @for (bank of banks; track bank.id) {
-                <option [ngValue]="bank.id">{{ bank.name }}</option>
-              }
-            </select>
-          </div>
-
-          <!-- Account Number -->
-          <div class="form-group">
-            <label>Account Number</label>
-            <input type="text" formControlName="accountNumber" placeholder="e.g. 1234567890" />
-            <small class="field-hint">Salary disbursement account</small>
-          </div>
-
-        </div>
-
-        <!-- ══ SECTION 5: Statutory (India: PF / ESI; Malaysia: optional per-employee EPF rates) ══ -->
-        <div class="section-label">Statutory {{ isIndia ? '(PF, ESI)' : '(optional)' }}</div>
-
-        @if (isIndia) {
-          <div class="form-row">
-            <div class="form-group">
-              <label for="emp-uan">PF UAN</label>
-              <input id="emp-uan" type="text" inputmode="numeric" maxlength="12" formControlName="uan" placeholder="12 digits" />
-              <small class="field-hint">Universal Account Number, for the PF return (ECR)</small>
-            </div>
-            <div class="form-group">
-              <label for="emp-esi">ESI number</label>
-              <input id="emp-esi" type="text" inputmode="numeric" maxlength="17" formControlName="esiNumber" placeholder="10 digits (IP number)" />
-              <small class="field-hint">Only for staff covered by ESI (gross up to ₹21,000)</small>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="emp-basicda">Basic + DA per month</label>
-              <input id="emp-basicda" type="number" min="0" step="1" formControlName="pfBasicDa" placeholder="Whole salary" />
-              <small class="field-hint">PF is on Basic + DA (up to ₹15,000). Empty = the whole monthly salary.</small>
-            </div>
-            <div class="form-group">
-              <label class="d-flex align-items-center gap-2 mt-4">
-                <input type="checkbox" formControlName="pfOptOut" /> Not a PF member
+            <div class="form-group status-group">
+              <label>Status</label>
+              <label class="toggle-switch">
+                <input type="checkbox" formControlName="isActive" />
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">{{ form.value.isActive ? 'Active' : 'Inactive' }}</span>
               </label>
-              <small class="field-hint">E.g. joined above the wage ceiling and opted out (Form 11)</small>
             </div>
-          </div>
-        } @else {
-        <div class="form-row">
-          <div class="form-group">
-            <label for="emp-epf-employee">EPF employee rate (%)</label>
-            <input id="emp-epf-employee" type="number" step="0.01" min="0" max="100"
-              formControlName="epfEmployeeRateOverride" placeholder="Company rate"
-              [class.is-invalid]="f['epfEmployeeRateOverride'].invalid" />
-            <small class="field-hint">Leave empty to use the company rate (Master → Statutory Rates)</small>
-          </div>
-          <div class="form-group">
-            <label for="emp-epf-employer">EPF employer rate (%)</label>
-            <input id="emp-epf-employer" type="number" step="0.01" min="0" max="100"
-              formControlName="epfEmployerRateOverride" placeholder="Company rate"
-              [class.is-invalid]="f['epfEmployerRateOverride'].invalid" />
-            <small class="field-hint">Leave empty to use the company rate</small>
-          </div>
-        </div>
-        }
+          </aside>
 
-        <!-- ── Form Actions ── -->
-        <div class="form-actions">
-          <button type="button" class="btn btn-outline-secondary" (click)="cancel()">
-            Cancel
-          </button>
-          <button type="submit" class="btn btn-primary" [disabled]="saving">
-            @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
-            {{ isEdit ? 'Update Employee' : 'Create Employee' }}
-          </button>
+          <!-- ══ Right: the fields ══ -->
+          <div class="main-panel">
+
+            <!-- ══ SECTION 1: Personal Information ══ -->
+            <div class="section-label"><i class="bi bi-person"></i> Personal Information</div>
+
+            <div class="field-grid cols-3">
+
+              <!-- Full Name -->
+              <div class="form-group">
+                <label>Full Name <span class="req">*</span></label>
+                <input type="text" formControlName="name" placeholder="e.g. Mohan Reddy"
+                  [class.is-invalid]="f['name'].invalid && f['name'].touched" />
+                @if (f['name'].invalid && f['name'].touched) {
+                  <span class="field-error">Name is required</span>
+                }
+              </div>
+
+              <!-- Email -->
+              <div class="form-group">
+                <label>Email <span class="req">*</span></label>
+                <input type="email" formControlName="email" placeholder="e.g. mohan@company.com"
+                  [class.is-invalid]="f['email'].invalid && f['email'].touched" />
+                @if (f['email'].invalid && f['email'].touched) {
+                  <span class="field-error">Valid email is required</span>
+                }
+              </div>
+
+              <!-- Mobile: country code + number -->
+              <div class="form-group">
+                <label for="emp-phone">Mobile No. <span class="req">*</span></label>
+                <app-phone-input inputId="emp-phone" formControlName="mobile" [showHint]="false" />
+                @if (f['mobile'].invalid && f['mobile'].touched) {
+                  <span class="field-error">{{ phoneError }}</span>
+                } @else {
+                  <small class="field-hint">Choose the country code, then the number (no leading 0)</small>
+                }
+              </div>
+
+              <!-- Gender -->
+              <div class="form-group">
+                <label for="emp-gender">Gender <span class="req">*</span></label>
+                <select id="emp-gender" formControlName="gender">
+                  <option value="">— Select Gender —</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+                <small class="field-hint">Decides Maternity / Paternity leave</small>
+              </div>
+
+              <!-- Identification type -->
+              <div class="form-group">
+                <label for="emp-idtype">Identification Type <span class="req">*</span></label>
+                <select id="emp-idtype" formControlName="idType">
+                  @if (isIndia) { <option value="PAN">PAN</option> } @else { <option value="NRIC">NRIC (MyKad)</option> }
+                  <option value="Passport">Passport</option>
+                </select>
+                <small class="field-hint">{{ isPan ? 'Indian employees: PAN (also used for TDS)' : isPassport ? (isIndia ? 'For foreign employees' : 'For non-Malaysian employees') : 'Malaysian citizens and PR' }}</small>
+              </div>
+
+              <!-- Country of the ID -->
+              <div class="form-group">
+                <label for="emp-country">Country <span class="req">*</span></label>
+                <select id="emp-country" formControlName="idCountry"
+                  [class.is-invalid]="f['idCountry'].invalid && f['idCountry'].touched">
+                  @if (isPassport) { <option value="">— Select country —</option> }
+                  @for (c of countries; track c.name) {
+                    <option [value]="c.name">{{ c.name }}</option>
+                  }
+                </select>
+                @if (f['idCountry'].invalid && f['idCountry'].touched) {
+                  <span class="field-error">{{ f['idCountry'].errors?.['server'] || 'Select the passport\'s country' }}</span>
+                } @else {
+                  <small class="field-hint">{{ isPassport ? 'Country that issued the passport' : 'Fixed to Malaysia for NRIC' }}</small>
+                }
+              </div>
+
+              <!-- NRIC / PAN / Passport number -->
+              <div class="form-group">
+                <label for="emp-id">{{ isIndia ? 'PAN / Passport No.' : 'NRIC / Passport No.' }} <span class="req">*</span></label>
+                <input id="emp-id" type="text" formControlName="icPassport" (input)="onIdInput()"
+                  [attr.inputmode]="isPassport || isPan ? 'text' : 'numeric'"
+                  [placeholder]="isPan ? 'e.g. ABCDE1234F' : isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
+                  [class.is-invalid]="f['icPassport'].invalid && f['icPassport'].touched" />
+                @if (f['icPassport'].invalid && f['icPassport'].touched) {
+                  <span class="field-error">{{ idError }}</span>
+                } @else {
+                  <small class="field-hint">{{ isPan ? 'PAN: 5 letters, 4 digits, 1 letter' : isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}</small>
+                }
+              </div>
+
+              <!-- Date of birth (filled in from the NRIC) -->
+              <div class="form-group">
+                <label for="emp-dob">Date of Birth <span class="req">*</span></label>
+                <input id="emp-dob" type="date" formControlName="dateOfBirth" [max]="maxDob"
+                  [class.is-invalid]="f['dateOfBirth'].invalid && f['dateOfBirth'].touched" />
+                @if (f['dateOfBirth'].invalid && f['dateOfBirth'].touched) {
+                  <span class="field-error">{{ dobError }}</span>
+                } @else {
+                  <small class="field-hint">{{ isPassport || isPan ? 'As in the ID document' : 'Filled in from the NRIC — check it' }}</small>
+                }
+              </div>
+
+              <!-- Tax Identification Number -->
+              <div class="form-group">
+                @if (isIndia) {
+                  <label>PAN (for TDS)</label>
+                  <input type="text" formControlName="taxNumber" maxlength="10" placeholder="ABCDE1234F" />
+                  <small class="field-hint">Filled in from the PAN above; needed for TDS</small>
+                } @else {
+                  <label>Tax Identification No. (TIN)</label>
+                  <input type="text" formControlName="taxNumber" placeholder="e.g. IG12345678090" />
+                  <small class="field-hint">Required for PCB/income tax reporting</small>
+                }
+              </div>
+
+            </div>
+
+            <!-- ══ SECTION 2: Job & Pay ══ -->
+            <div class="section-label"><i class="bi bi-briefcase"></i> Job Details</div>
+
+            <div class="field-grid cols-4">
+
+              <!-- Department -->
+              <div class="form-group">
+                <label>Department <span class="req">*</span></label>
+                <select formControlName="departmentId"
+                  [class.is-invalid]="f['departmentId'].invalid && f['departmentId'].touched">
+                  <option [ngValue]="null">-- Select Department --</option>
+                  @for (dept of departments; track dept.id) {
+                    <option [ngValue]="dept.id">{{ dept.name }}</option>
+                  }
+                </select>
+                @if (f['departmentId'].invalid && f['departmentId'].touched) {
+                  <span class="field-error">Department is required</span>
+                }
+              </div>
+
+              <!-- Designation -->
+              <div class="form-group">
+                <label>Designation <span class="req">*</span></label>
+                <input type="text" formControlName="designation" [placeholder]="isSchool ? 'e.g. Class Teacher' : 'e.g. Software Engineer'"
+                  [class.is-invalid]="f['designation'].invalid && f['designation'].touched" />
+                @if (f['designation'].invalid && f['designation'].touched) {
+                  <span class="field-error">Designation is required</span>
+                }
+              </div>
+
+              <!-- Join Date -->
+              <div class="form-group">
+                <label>Join Date <span class="req">*</span></label>
+                <input type="date" formControlName="joinDate"
+                  [class.is-invalid]="f['joinDate'].invalid && f['joinDate'].touched" />
+                @if (f['joinDate'].invalid && f['joinDate'].touched) {
+                  <span class="field-error">Join date is required</span>
+                }
+              </div>
+
+              <!-- Salary -->
+              <div class="form-group">
+                <label>Salary ({{ currency }}) <span class="req">*</span></label>
+                <input moneyInput id="emp-salary" formControlName="salary" placeholder="0.00"
+                  [class.is-invalid]="f['salary'].invalid && f['salary'].touched" />
+                @if (f['salary'].invalid && f['salary'].touched) {
+                  <span class="field-error">Salary must be 0 or more</span>
+                }
+              </div>
+
+            </div>
+
+            <!-- ══ SECTION 3: Bank & Statutory (India: PF / ESI; Malaysia: optional per-employee EPF rates) ══ -->
+            <div class="section-label"><i class="bi bi-bank"></i> Bank & Statutory {{ isIndia ? '(PF, ESI)' : '' }}</div>
+
+            <div class="field-grid" [class.cols-3]="isIndia" [class.cols-4]="!isIndia">
+
+              <!-- Bank dropdown — populated from BankMaster -->
+              <div class="form-group">
+                <label>Bank</label>
+                <select formControlName="bankId">
+                  <option [ngValue]="null">-- Select Bank --</option>
+                  @for (bank of banks; track bank.id) {
+                    <option [ngValue]="bank.id">{{ bank.name }}</option>
+                  }
+                </select>
+              </div>
+
+              <!-- Account Number -->
+              <div class="form-group">
+                <label>Account Number</label>
+                <input type="text" formControlName="accountNumber" placeholder="e.g. 1234567890" />
+                <small class="field-hint">Salary is paid into this account</small>
+              </div>
+
+              @if (isIndia) {
+                <div class="form-group">
+                  <label for="emp-uan">PF UAN</label>
+                  <input id="emp-uan" type="text" inputmode="numeric" maxlength="12" formControlName="uan" placeholder="12 digits" />
+                  <small class="field-hint">Universal Account Number, for the PF return (ECR)</small>
+                </div>
+                <div class="form-group">
+                  <label for="emp-esi">ESI number</label>
+                  <input id="emp-esi" type="text" inputmode="numeric" maxlength="17" formControlName="esiNumber" placeholder="10 digits (IP number)" />
+                  <small class="field-hint">Only for staff covered by ESI (gross up to ₹21,000)</small>
+                </div>
+                <div class="form-group">
+                  <label for="emp-basicda">Basic + DA per month</label>
+                  <input id="emp-basicda" type="number" min="0" step="1" formControlName="pfBasicDa" placeholder="Whole salary" />
+                  <small class="field-hint">PF is on Basic + DA (up to ₹15,000). Empty = whole salary.</small>
+                </div>
+                <div class="form-group checkbox-group">
+                  <label class="d-flex align-items-center gap-2">
+                    <input type="checkbox" formControlName="pfOptOut" /> Not a PF member
+                  </label>
+                  <small class="field-hint">E.g. joined above the wage ceiling and opted out (Form 11)</small>
+                </div>
+              } @else {
+                <div class="form-group">
+                  <label for="emp-epf-employee">EPF employee rate (%)</label>
+                  <input id="emp-epf-employee" type="number" step="0.01" min="0" max="100"
+                    formControlName="epfEmployeeRateOverride" placeholder="Company rate"
+                    [class.is-invalid]="f['epfEmployeeRateOverride'].invalid" />
+                  <small class="field-hint">Optional — empty uses the company rate</small>
+                </div>
+                <div class="form-group">
+                  <label for="emp-epf-employer">EPF employer rate (%)</label>
+                  <input id="emp-epf-employer" type="number" step="0.01" min="0" max="100"
+                    formControlName="epfEmployerRateOverride" placeholder="Company rate"
+                    [class.is-invalid]="f['epfEmployerRateOverride'].invalid" />
+                  <small class="field-hint">Optional — empty uses the company rate</small>
+                </div>
+              }
+
+            </div>
+
+            <!-- ── Form Actions ── -->
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline-secondary" (click)="cancel()">
+                Cancel
+              </button>
+              <button type="submit" class="btn btn-primary" [disabled]="saving">
+                @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                {{ isEdit ? 'Update ' + noun : 'Create ' + noun }}
+              </button>
+            </div>
+
+          </div>
         </div>
 
       </form>
@@ -355,4 +328,3 @@
   }
 
 </div>
-
