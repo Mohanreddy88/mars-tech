@@ -23,7 +23,9 @@ const inBox = (country: string, national: string) => {
     <div class="phone-box" [class.invalid]="showProblem && problem" [class.disabled]="disabled">
       <select [value]="country" (change)="setCountry($any($event.target).value)" [disabled]="disabled"
               aria-label="Country code" [title]="countryName">
-        @for (c of countries; track c.code) { <option [value]="c.code">{{ c.label }}</option> }
+        <!-- [selected] on the option, not only [value] on the select: the options are drawn after the
+             select's value is set, and the browser would otherwise show the first one (Malaysia) -->
+        @for (c of countries; track c.code) { <option [value]="c.code" [selected]="c.code === country">{{ c.label }}</option> }
       </select>
       <input type="tel" [id]="inputId" [value]="display" (input)="onType($any($event.target))" (blur)="onBlur()"
              [placeholder]="country === malaysia ? '12-345 6789' : country === india ? '98765 43210' : 'Phone number'" [disabled]="disabled"
