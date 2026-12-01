@@ -187,7 +187,8 @@
       </div>
     </div>
 
-    <!-- ── People ───────────────────────────────────────────── -->
+    <!-- ── People (schools see birthdays and holidays in the school dashboard's side panel) ── -->
+    @if (!isSchool) {
     <h2 class="section-title"><i class="bi bi-people-fill"></i> People</h2>
     <div class="people-grid">
       <div class="dashboard-card">
@@ -237,6 +238,7 @@
         </div>
       </div>
     </div>
+    }
 
     <!-- ── Details ──────────────────────────────────────────── -->
     <h2 class="section-title"><i class="bi bi-list-task"></i> Details</h2>
