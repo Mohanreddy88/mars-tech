@@ -1,0 +1,113 @@
+<div class="modal-overlay" (click)="close()">
+  <div class="modal-box wide" (click)="$event.stopPropagation()">
+    <div class="modal-header-row">
+      <h5><i class="bi bi-file-earmark-text"></i> Transfer Certificate — {{ studentName }}</h5>
+      <button class="btn-close-modal" (click)="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+
+    <div class="modal-form">
+      @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+      @if (!info) { <div class="text-center py-4"><div class="spinner-border text-primary"></div></div> }
+
+      @if (info?.certificates?.length) {
+        <div class="section-title mt-0">Issued</div>
+        <table class="table table-sm align-middle mb-3">
+          <thead><tr><th>TC No.</th><th>Issued</th><th>Left on</th><th>Reason</th><th></th></tr></thead>
+          <tbody>
+            @for (c of info!.certificates; track c.id) {
+              <tr [class.text-muted]="c.isCancelled">
+                <td><strong>{{ c.tcNo }}</strong> @if (c.isCancelled) { <span class="tag warn">Cancelled</span> }</td>
+                <td>{{ c.issueDate | date:'dd-MM-yyyy' }}</td>
+                <td>{{ c.leavingDate | date:'dd-MM-yyyy' }}</td>
+                <td>{{ c.reason }} @if (c.cancelReason) { <div class="cell-sub">Cancelled: {{ c.cancelReason }}</div> }</td>
+                <td class="actions-cell">
+                  @if (!c.isCancelled) {
+                    <button class="btn btn-sm btn-outline-primary me-1" (click)="print(c.id, false)" title="Print"><i class="bi bi-printer"></i></button>
+                    <button class="btn btn-sm btn-outline-secondary me-1" (click)="print(c.id, true)">Duplicate</button>
+                    <button class="btn btn-sm btn-outline-danger" (click)="cancelling = { id: c.id, tcNo: c.tcNo, reason: '' }">Cancel</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (cancelling; as x) {
+          <div class="alert alert-warning py-2">
+            <div class="mb-2">Cancel TC {{ x.tcNo }}? The number stays used. The child stays marked as left — make them active again on the child if they return.</div>
+            <input type="text" class="form-control form-control-sm mb-2" [(ngModel)]="x.reason" maxlength="200" placeholder="Why is it cancelled? (e.g. wrong leaving date)" />
+            <button class="btn btn-sm btn-danger me-2" (click)="confirmCancel()" [disabled]="!x.reason.trim()">Cancel the TC</button>
+            <button class="btn btn-sm btn-outline-secondary" (click)="cancelling = null">Keep it</button>
+          </div>
+        }
+      }
+
+      @if (form; as f) {
+        <div class="section-title" [class.mt-0]="!info?.certificates?.length">New Transfer Certificate</div>
+        @if (info && info.feesDue > 0) {
+          <div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ info.feesDue | money }} of fees is still unpaid.
+            "Fees paid" is set to No — collect the fees first, or keep No on the TC.</div>
+        }
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="tc-no">TC number</label>
+            <input id="tc-no" type="text" [(ngModel)]="f.tcNo" maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label for="tc-class">Class at the time of leaving</label>
+            <input id="tc-class" type="text" [(ngModel)]="f.classAtLeaving" maxlength="50" placeholder="e.g. 6th" />
+          </div>
+          <div class="form-group">
+            <label for="tc-left">Date of leaving (last day attended)</label>
+            <input id="tc-left" type="date" [(ngModel)]="f.leavingDate" />
+          </div>
+          <div class="form-group">
+            <label for="tc-issue">Date of issue</label>
+            <input id="tc-issue" type="date" [(ngModel)]="f.issueDate" />
+          </div>
+          <div class="form-group">
+            <label for="tc-promo">Qualified for promotion?</label>
+            <select id="tc-promo" [(ngModel)]="f.promotion">
+              @for (p of promotionChoices; track p) { <option [value]="p">{{ p }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="tc-conduct">Conduct</label>
+            <input id="tc-conduct" type="text" [(ngModel)]="f.conduct" maxlength="60" list="tc-conduct-list" />
+            <datalist id="tc-conduct-list"><option value="Good"></option><option value="Very good"></option><option value="Satisfactory"></option></datalist>
+          </div>
+          <div class="form-group span-2">
+            <label for="tc-reason">Reason for leaving</label>
+            <input id="tc-reason" type="text" [(ngModel)]="f.reason" maxlength="200" list="tc-reason-list" />
+            <datalist id="tc-reason-list">@for (r of reasonChoices; track r) { <option [value]="r"></option> }</datalist>
+          </div>
+          <div class="form-group">
+            <label class="check mt-2"><input type="checkbox" [(ngModel)]="f.feesPaid" /> All fees paid</label>
+          </div>
+          <div class="form-group">
+            <label for="tc-conc">Scholarship / concession (if any)</label>
+            <input id="tc-conc" type="text" [(ngModel)]="f.concession" maxlength="100" placeholder="No" />
+          </div>
+          <div class="form-group span-2">
+            <label for="tc-remarks">Remarks (optional)</label>
+            <input id="tc-remarks" type="text" [(ngModel)]="f.remarks" maxlength="300" />
+          </div>
+          <div class="form-group span-2">
+            <label class="check"><input type="checkbox" [(ngModel)]="f.markLeft" /> Mark {{ studentName }} as left the school (inactive) on the leaving date</label>
+          </div>
+        </div>
+        <div class="hint">Name, parents, date of birth, category, identification marks and admission details are printed from the child's admission form.</div>
+      } @else if (info && hasValidTc) {
+        <div class="hint">A child has one valid TC. Print a duplicate if it is lost, or cancel it to issue a new one.</div>
+      }
+    </div>
+
+    <div class="modal-footer-row">
+      <button class="btn btn-secondary" (click)="close()">Close</button>
+      @if (form) {
+        <button class="btn btn-primary" (click)="issue()" [disabled]="saving || !form.tcNo.trim() || !form.reason.trim()">
+          @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Issue TC and print
+        </button>
+      }
+    </div>
+  </div>
+</div>

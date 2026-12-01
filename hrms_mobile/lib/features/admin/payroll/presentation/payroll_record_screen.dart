@@ -489,7 +489,7 @@ class _AdjustmentSheetState extends State<_AdjustmentSheet> {
             onChanged: (_) => setState(() {}),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-            decoration: const InputDecoration(labelText: 'Amount', prefixText: 'RM '),
+            decoration: InputDecoration(labelText: 'Amount', prefixText: Fmt.currencyPrefix),
           ),
           const SizedBox(height: 8),
           Text(

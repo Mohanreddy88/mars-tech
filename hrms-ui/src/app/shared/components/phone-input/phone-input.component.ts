@@ -1,7 +1,7 @@
 import { Component, Input, forwardRef, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { PHONE_COUNTRIES, phoneCountryName, MALAYSIA, splitPhone, formatNational, phoneProblem } from '../../phone';
+import { PHONE_COUNTRIES, phoneCountryName, MALAYSIA, INDIA, splitPhone, formatNational, phoneProblem, homeCode, maxNationalDigits } from '../../phone';
 
 /** The number as shown in the box next to the country code: no leading 0 (+60 already says Malaysia). */
 const inBox = (country: string, national: string) => {
@@ -23,10 +23,12 @@ const inBox = (country: string, national: string) => {
     <div class="phone-box" [class.invalid]="showProblem && problem" [class.disabled]="disabled">
       <select [value]="country" (change)="setCountry($any($event.target).value)" [disabled]="disabled"
               aria-label="Country code" [title]="countryName">
-        @for (c of countries; track c.code) { <option [value]="c.code">{{ c.label }}</option> }
+        <!-- [selected] on the option, not only [value] on the select: the options are drawn after the
+             select's value is set, and the browser would otherwise show the first one (Malaysia) -->
+        @for (c of countries; track c.code) { <option [value]="c.code" [selected]="c.code === country">{{ c.label }}</option> }
       </select>
       <input type="tel" [id]="inputId" [value]="display" (input)="onType($any($event.target))" (blur)="onBlur()"
-             [placeholder]="country === malaysia ? '12-345 6789' : 'Phone number'" [disabled]="disabled"
+             [placeholder]="country === malaysia ? '12-345 6789' : country === india ? '98765 43210' : 'Phone number'" [disabled]="disabled"
              inputmode="tel" autocomplete="tel-national" maxlength="20" />
     </div>
     @if (showHint && showProblem && problem) { <div class="phone-problem">{{ problem }}</div> }
@@ -62,6 +64,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
   readonly countries = PHONE_COUNTRIES;
   readonly malaysia = MALAYSIA;
+  readonly india = INDIA;
 
   country = MALAYSIA;
   national = '';
@@ -78,7 +81,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
   writeValue(value: string | null): void {
     const { country, national } = splitPhone(value);
-    this.country = country || MALAYSIA;
+    // An empty box starts with the company's own country code (+60 Malaysia, +91 India)
+    this.country = value ? (country || homeCode()) : homeCode();
     this.national = national;
     this.display = inBox(this.country, national);
     this.showProblem = !!national;          // an old, badly typed number is pointed out straight away
@@ -103,7 +107,9 @@ export class PhoneInputComponent implements ControlValueAccessor {
       if (country) { this.country = country; digits = national; }
     }
     // Malaysia: the leading 0 of 012… is not stored (+60 12…)
-    this.national = this.country === MALAYSIA && digits.startsWith('0') ? digits.substring(1) : digits;
+    this.national = (this.country === MALAYSIA || this.country === INDIA) && digits.startsWith('0') ? digits.substring(1) : digits;
+    // No more digits than the country's numbers have (India: 10)
+    this.national = this.national.substring(0, maxNationalDigits(this.country));
     // A typed or pasted 0 (012…) is dropped: the +60 box already stands for it
     this.display = inBox(this.country, this.national);
     el.value = this.display;              // keep the caret at the end while formatting

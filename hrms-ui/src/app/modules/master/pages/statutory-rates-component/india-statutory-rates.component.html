@@ -1,0 +1,133 @@
+<div class="rates-page">
+  <div class="page-header">
+    <div>
+      <h3>Statutory Rates — India</h3>
+      <p>PF, ESI, Professional Tax and TDS used by payroll. Payroll uses the set that starts on or before the payroll month.
+        When the government changes a rate or slab, add a new set from that date — past payrolls keep what they used.</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" (click)="addNew()" [disabled]="sets.length === 0"><i class="bi bi-plus-lg"></i> New rate set</button>
+    </div>
+  </div>
+
+  <div class="alert alert-warning py-2">
+    <i class="bi bi-exclamation-triangle"></i> The starting rates are the published figures for FY 2025-26 (new tax regime, Telangana PT).
+    Check them with your accountant, and add a new set for FY 2026-27 if anything changed in the Budget.
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+  } @else {
+    @for (s of sets; track s.id) {
+      <div class="india-card" [class.current]="s.isCurrent">
+        <div class="d-flex align-items-start gap-2 flex-wrap">
+          <div>
+            <h5 class="mb-0">{{ s.name }} @if (s.isCurrent) { <span class="badge bg-success ms-1">In use now</span> }</h5>
+            <div class="text-muted small">From {{ s.effectiveFrom | date:'d MMM yyyy' }} · used by {{ s.payrollsUsing ?? 0 }} payroll(s)</div>
+          </div>
+          <div class="ms-auto">
+            <button class="btn btn-sm btn-warning me-1" (click)="edit(s)"><i class="bi bi-pencil"></i> Edit</button>
+            <button class="btn btn-sm btn-outline-danger" (click)="confirmDelete = s" [disabled]="sets.length <= 1"><i class="bi bi-trash"></i></button>
+          </div>
+        </div>
+        <div class="india-grid">
+          <div><strong>PF</strong> {{ s.pfEmployeeRate }}% employee · {{ s.pfEmployerRate }}% employer (EPS {{ s.epsRate }}%) on Basic+DA up to {{ s.pfWageCeiling | money:0 }}{{ s.pfOnActualWages ? ', on actual wages' : '' }}</div>
+          <div><strong>ESI</strong> {{ s.esiEmployeeRate }}% employee · {{ s.esiEmployerRate }}% employer, gross up to {{ s.esiWageLimit | money:0 }}</div>
+          <div><strong>PT ({{ s.ptState }})</strong> {{ slabText(s) }}</div>
+          <div><strong>TDS</strong> new regime · standard deduction {{ s.tdsStandardDeduction | money:0 }} · no tax up to {{ s.tdsRebateLimit | money:0 }} taxable · cess {{ s.tdsCessRate }}%</div>
+        </div>
+      </div>
+    }
+  }
+</div>
+
+@if (form; as f) {
+  <div class="modal-overlay" (click)="form = null">
+    <div class="modal-box india-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit rate set' : 'New rate set' }}</h5>
+        <button class="btn-close-modal" (click)="form = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (error) { <div class="alert alert-danger py-2">{{ error }}</div> }
+        @if (f.payrollsUsing) { <div class="alert alert-info py-2 small">{{ f.payrollsUsing }} payroll(s) used this set. They keep their amounts; changes apply to payrolls generated from now on.</div> }
+
+        <div class="row g-2">
+          <div class="col-md-8"><label class="form-label">Name</label><input class="form-control" [(ngModel)]="f.name" maxlength="100" /></div>
+          <div class="col-md-4"><label class="form-label">Starts on</label><input class="form-control" type="date" [(ngModel)]="f.effectiveFrom" /></div>
+        </div>
+
+        <h6 class="sec">Provident Fund (PF)</h6>
+        <div class="row g-2">
+          <div class="col-md-3"><label class="form-label">Employee %</label><input class="form-control" type="number" step="0.01" [(ngModel)]="f.pfEmployeeRate" /></div>
+          <div class="col-md-3"><label class="form-label">Employer %</label><input class="form-control" type="number" step="0.01" [(ngModel)]="f.pfEmployerRate" /></div>
+          <div class="col-md-3"><label class="form-label">of which EPS %</label><input class="form-control" type="number" step="0.01" [(ngModel)]="f.epsRate" /></div>
+          <div class="col-md-3"><label class="form-label">Wage ceiling ₹</label><input class="form-control" type="number" [(ngModel)]="f.pfWageCeiling" /></div>
+          <div class="col-md-3"><label class="form-label">No EPS from age</label><input class="form-control" type="number" [(ngModel)]="f.epsAgeLimit" /></div>
+          <div class="col-md-9 d-flex align-items-end"><label class="mb-2"><input type="checkbox" [(ngModel)]="f.pfOnActualWages" /> Contribute on actual Basic+DA above the ceiling (EPS stays on the ceiling)</label></div>
+        </div>
+
+        <h6 class="sec">ESI</h6>
+        <div class="row g-2">
+          <div class="col-md-4"><label class="form-label">Employee %</label><input class="form-control" type="number" step="0.01" [(ngModel)]="f.esiEmployeeRate" /></div>
+          <div class="col-md-4"><label class="form-label">Employer %</label><input class="form-control" type="number" step="0.01" [(ngModel)]="f.esiEmployerRate" /></div>
+          <div class="col-md-4"><label class="form-label">Covered up to gross ₹</label><input class="form-control" type="number" [(ngModel)]="f.esiWageLimit" /></div>
+        </div>
+
+        <h6 class="sec">Professional Tax (monthly gross)</h6>
+        <div class="row g-2 mb-1"><div class="col-md-4"><label class="form-label">State</label><input class="form-control" [(ngModel)]="f.ptState" maxlength="40" /></div></div>
+        @for (p of f.ptSlabs; track $index; let i = $index; let last = $last) {
+          <div class="slab-row">
+            <span>{{ last ? 'Above that' : 'Up to ₹' }}</span>
+            @if (!last) { <input class="form-control" type="number" [(ngModel)]="p.upTo" /> }
+            <span>→ ₹</span><input class="form-control" type="number" [(ngModel)]="p.amount" />
+            @if (!last && f.ptSlabs.length > 2) { <button class="btn btn-sm btn-link text-danger" (click)="f.ptSlabs.splice(i, 1)"><i class="bi bi-x-lg"></i></button> }
+          </div>
+        }
+        <button class="btn btn-sm btn-outline-secondary" (click)="addPt()"><i class="bi bi-plus"></i> Slab</button>
+
+        <h6 class="sec">TDS — new tax regime (annual)</h6>
+        <div class="row g-2">
+          <div class="col-md-3"><label class="form-label">Standard deduction ₹</label><input class="form-control" type="number" [(ngModel)]="f.tdsStandardDeduction" /></div>
+          <div class="col-md-3"><label class="form-label">87A: no tax up to ₹</label><input class="form-control" type="number" [(ngModel)]="f.tdsRebateLimit" /></div>
+          <div class="col-md-3"><label class="form-label">87A rebate up to ₹</label><input class="form-control" type="number" [(ngModel)]="f.tdsRebateMax" /></div>
+          <div class="col-md-3"><label class="form-label">Cess %</label><input class="form-control" type="number" step="0.1" [(ngModel)]="f.tdsCessRate" /></div>
+        </div>
+        @for (b of f.tdsBands; track $index; let i = $index; let last = $last) {
+          <div class="slab-row">
+            <span>{{ last ? 'Above that' : 'Taxable up to ₹' }}</span>
+            @if (!last) { <input class="form-control" type="number" [(ngModel)]="b.upTo" /> }
+            <span>→</span><input class="form-control" type="number" step="0.5" [(ngModel)]="b.rate" /><span>%</span>
+            @if (!last && f.tdsBands.length > 2) { <button class="btn btn-sm btn-link text-danger" (click)="f.tdsBands.splice(i, 1)"><i class="bi bi-x-lg"></i></button> }
+          </div>
+        }
+        <button class="btn btn-sm btn-outline-secondary" (click)="addTds()"><i class="bi bi-plus"></i> Slab</button>
+
+        <h6 class="sec">Try it</h6>
+        <div class="slab-row">
+          <span>Monthly gross ₹</span><input class="form-control" type="number" [(ngModel)]="tryGross" />
+          <span>Basic+DA ₹</span><input class="form-control" type="number" [(ngModel)]="tryBasicDa" />
+          <span>Age</span><input class="form-control age" type="number" [(ngModel)]="tryAge" />
+          <button class="btn btn-sm btn-outline-primary" (click)="tryIt()">Work it out</button>
+        </div>
+        @if (preview; as p) {
+          <div class="try-result">
+            <div>PF {{ p.pfEmployee | money:0 }} <small>(employer {{ p.pfEmployer | money:0 }}: EPS {{ p.epsEmployer | money:0 }} + EPF {{ p.epfEmployer | money:0 }})</small></div>
+            <div>ESI {{ p.esiEmployee | money:0 }} <small>{{ p.esiWages == null ? '(not covered)' : '(employer ' + (p.esiEmployer | money:0) + ')' }}</small></div>
+            <div>Professional tax {{ p.professionalTax | money:0 }}</div>
+            <div>TDS {{ p.tds | money:0 }} a month <small>(tax for the year {{ p.annualTax | money:0 }})</small></div>
+            <div><strong>Take-home {{ p.net | money:0 }}</strong></div>
+          </div>
+        }
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="form = null">Cancel</button>
+        <button class="btn btn-primary" (click)="save()" [disabled]="saving || !f.name.trim() || !f.effectiveFrom">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-modal [show]="!!confirmDelete" title="Delete rate set" variant="danger" confirmText="Delete"
+  [message]="'Delete ' + (confirmDelete?.name ?? '') + '? Payrolls that used it keep their amounts.'"
+  (confirmed)="remove()" (cancelled)="confirmDelete = null"></app-confirm-modal>

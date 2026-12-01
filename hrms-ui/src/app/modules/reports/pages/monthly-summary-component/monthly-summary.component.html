@@ -36,16 +36,16 @@
       } @else {
         <div class="tiles">
           <div class="tile"><span class="label">Payslips</span><span class="value">{{ s.payroll.totalPayslips }}</span></div>
-          <div class="tile"><span class="label">Gross pay</span><span class="value">RM {{ s.payroll.totalGross | number:'1.2-2' }}</span></div>
-          <div class="tile"><span class="label">Statutory deductions</span><span class="value">RM {{ statutoryTotal | number:'1.2-2' }}</span></div>
-          <div class="tile accent"><span class="label">Net pay</span><span class="value">RM {{ s.payroll.totalNet | number:'1.2-2' }}</span></div>
-          <div class="tile"><span class="label">Average net salary</span><span class="value">RM {{ s.payroll.averageSalary | number:'1.2-2' }}</span></div>
+          <div class="tile"><span class="label">Gross pay</span><span class="value">{{ s.payroll.totalGross | money }}</span></div>
+          <div class="tile"><span class="label">Statutory deductions</span><span class="value">{{ statutoryTotal | money }}</span></div>
+          <div class="tile accent"><span class="label">Net pay</span><span class="value">{{ s.payroll.totalNet | money }}</span></div>
+          <div class="tile"><span class="label">Average net salary</span><span class="value">{{ s.payroll.averageSalary | money }}</span></div>
         </div>
         <div class="breakdown">
-          <span>EPF RM {{ s.payroll.totalEpf | number:'1.2-2' }}</span>
-          <span>SOCSO RM {{ s.payroll.totalSocso | number:'1.2-2' }}</span>
-          @if (s.payroll.totalEis) { <span>EIS RM {{ s.payroll.totalEis | number:'1.2-2' }}</span> }
-          <span>PCB RM {{ s.payroll.totalTax | number:'1.2-2' }}</span>
+          <span>{{ L.epf }} {{ s.payroll.totalEpf | money }}</span>
+          <span>{{ L.socso }} {{ s.payroll.totalSocso | money }}</span>
+          @if (s.payroll.totalEis) { <span>{{ L.eis }} {{ s.payroll.totalEis | money }}</span> }
+          <span>{{ L.tax }} {{ s.payroll.totalTax | money }}</span>
         </div>
       }
     </section>

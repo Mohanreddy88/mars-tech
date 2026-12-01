@@ -65,7 +65,7 @@
         <div class="employee-info">
           <div class="employee-name">{{ emp.name }}</div>
           <div class="employee-code">{{ emp.employeeCode }}</div>
-          <div class="employee-salary">RM {{ emp.salary | number:'1.2-2' }}</div>
+          <div class="employee-salary">{{ emp.salary | money }}</div>
           <div class="already-generated-label" *ngIf="hasExistingPayroll(emp.id)">
             <i class="bi bi-check-lg"></i> Payroll generated
           </div>
@@ -174,7 +174,7 @@
             </div>
             <div class="net-salary">
               <div class="label">Net Salary</div>
-              <div class="amount">RM {{ calculationPreview.netSalary | number:'1.2-2' }}</div>
+              <div class="amount">{{ calculationPreview.netSalary | money }}</div>
             </div>
           </div>
 
@@ -184,15 +184,15 @@
               <h5>Income</h5>
               <div class="calc-row">
                 <span>Basic Salary</span>
-                <span class="amount">RM {{ calculationPreview.basicSalary | number:'1.2-2' }}</span>
+                <span class="amount">{{ calculationPreview.basicSalary | money }}</span>
               </div>
               <div class="calc-row">
                 <span>Allowances</span>
-                <span class="amount">RM {{ calculationPreview.allowances | number:'1.2-2' }}</span>
+                <span class="amount">{{ calculationPreview.allowances | money }}</span>
               </div>
               <div class="calc-row total">
                 <span>Gross Income</span>
-                <span class="amount">RM {{ calculationPreview.grossIncome | number:'1.2-2' }}</span>
+                <span class="amount">{{ calculationPreview.grossIncome | money }}</span>
               </div>
             </div>
 
@@ -213,7 +213,7 @@
               </div>
               <div class="calc-row">
                 <span>Hourly Rate</span>
-                <span class="amount">RM {{ calculationPreview.hourlyRate | number:'1.2-2' }}</span>
+                <span class="amount">{{ calculationPreview.hourlyRate | money }}</span>
               </div>
             </div>
 
@@ -230,7 +230,7 @@
               </div>
               <div class="calc-row total">
                 <span>Unpaid Leave Deduction</span>
-                <span class="amount negative">-RM {{ calculationPreview.unpaidLeaveDeduction | number:'1.2-2' }}</span>
+                <span class="amount negative">-{{ calculationPreview.unpaidLeaveDeduction | money }}</span>
               </div>
             </div>
 
@@ -238,27 +238,27 @@
             <div class="calc-section">
               <h5>Statutory Deductions</h5>
               <div class="calc-row">
-                <span>EPF ({{ calculationPreview.epfEmployeeRate }}%)</span>
-                <span class="amount negative">-RM {{ calculationPreview.epfAmount | number:'1.2-2' }}</span>
+                <span>{{ L.epf }} ({{ calculationPreview.epfEmployeeRate }}%)</span>
+                <span class="amount negative">-{{ calculationPreview.epfAmount | money }}</span>
               </div>
               <div class="calc-row">
-                <span>SOCSO</span>
-                <span class="amount negative">-RM {{ calculationPreview.socsoAmount | number:'1.2-2' }}</span>
+                <span>{{ L.socso }}</span>
+                <span class="amount negative">-{{ calculationPreview.socsoAmount | money }}</span>
               </div>
               <div class="calc-row" *ngIf="calculationPreview.eisAmount > 0">
-                <span>EIS</span>
-                <span class="amount negative">-RM {{ calculationPreview.eisAmount | number:'1.2-2' }}</span>
+                <span>{{ L.eis }}</span>
+                <span class="amount negative">-{{ calculationPreview.eisAmount | money }}</span>
               </div>
               <div class="calc-row">
-                <span>Tax (PCB)</span>
-                <span class="amount negative">-RM {{ calculationPreview.taxAmount | number:'1.2-2' }}</span>
+                <span>Tax ({{ L.tax }})</span>
+                <span class="amount negative">-{{ calculationPreview.taxAmount | money }}</span>
               </div>
               <div class="calc-row total">
                 <span>Total Deductions</span>
-                <span class="amount negative">-RM {{ calculationPreview.totalDeductions | number:'1.2-2' }}</span>
+                <span class="amount negative">-{{ calculationPreview.totalDeductions | money }}</span>
               </div>
               <div class="calc-row rates-note">
-                <span>Rates: {{ calculationPreview.statutoryRateSetName }} · Employer pays EPF RM {{ calculationPreview.epfEmployerAmount | number:'1.2-2' }} ({{ calculationPreview.epfEmployerRate }}%), SOCSO RM {{ calculationPreview.socsoEmployerAmount | number:'1.2-2' }}<ng-container *ngIf="calculationPreview.eisEmployerAmount > 0">, EIS RM {{ calculationPreview.eisEmployerAmount | number:'1.2-2' }}</ng-container></span>
+                <span>Rates: {{ calculationPreview.statutoryRateSetName }} · Employer pays {{ L.epf }} {{ calculationPreview.epfEmployerAmount | money }} ({{ calculationPreview.epfEmployerRate }}%), {{ L.socso }} {{ calculationPreview.socsoEmployerAmount | money }}<ng-container *ngIf="calculationPreview.eisEmployerAmount > 0">, {{ L.eis }} {{ calculationPreview.eisEmployerAmount | money }}</ng-container></span>
               </div>
             </div>
           </div>
@@ -284,7 +284,7 @@
                 <span>{{ lr.startDate | date:'dd/MM/yyyy' }} - {{ lr.endDate | date:'dd/MM/yyyy' }}</span>
                 <span *ngIf="lr.isPaid" class="badge badge-success">Paid</span>
                 <span *ngIf="!lr.isPaid" class="badge badge-warning">
-                  Unpaid (-RM {{ lr.deductionAmount | number:'1.2-2' }})
+                  Unpaid (-{{ lr.deductionAmount | money }})
                 </span>
               </div>
             </div>

@@ -85,6 +85,15 @@ public class PayrollCalculationResult
     public decimal EpfEmployerRate      { get; set; }
     public decimal TotalDeductions { get; set; }
     public decimal NetSalary { get; set; }
+
+    // India (StatutoryCountry "IN"): EpfAmount = PF, SocsoAmount = ESI, EisAmount = Professional Tax, TaxAmount = TDS
+    public string   StatutoryCountry  { get; set; } = "MY";
+    public decimal? PfWages           { get; set; }
+    public decimal? EpsWages          { get; set; }
+    public decimal? EpsEmployerAmount { get; set; }
+    public decimal? EsiWages          { get; set; }
+    /// <summary>India: pay lost to unpaid leave this month (taxable salary = gross − this; for TDS in later months).</summary>
+    public decimal? LopDeduction      { get; set; }
     // Proration
     public bool    IsProrated      { get; set; } = false;
     public int     ProratedDays    { get; set; }

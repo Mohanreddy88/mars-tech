@@ -12,6 +12,7 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class SelfServiceController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -362,6 +363,18 @@ public class SelfServiceController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// GET /api/selfservice/my-ytd/{year}?month= — the signed-in employee's year-to-date totals
+    /// (India: the April–March financial year containing the month).
+    /// </summary>
+    [HttpGet("my-ytd/{year:int}")]
+    public async Task<IActionResult> GetMyYtd(int year, [FromQuery] int? month = null)
+    {
+        var employeeId = await _db.CurrentEmployeeIdAsync(User);
+        if (employeeId == null) return NotFound(new { message = "Employee profile not found" });
+        var employee = await _db.Employees.Include(e => e.Department).FirstAsync(e => e.Id == employeeId);
+        return Ok(await PayrollYtd.BuildAsync(_db, employee, year, month));
+    }
 
     /// <summary>
     /// GET /api/selfservice/my-payslips - Get current user's payslips
@@ -1316,11 +1329,13 @@ public class SelfServiceController : ControllerBase
             int dataStartRow = exampleRow + 1;
             int currentRow = dataStartRow;
 
+            var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
+
             for (var date = startDate; date <= endDate; date = date.AddDays(1))
             {
                 var dayOfWeek = date.DayOfWeek;
                 var dayName = date.ToString("dddd");
-                var isWeekend = dayOfWeek == DayOfWeek.Saturday || dayOfWeek == DayOfWeek.Sunday;
+                var isWeekend = WorkWeek.IsWeekend(date, saturdayWorks);
                 var holiday = holidays.FirstOrDefault(h => h.Date.Date == date.Date);
 
                 ws.Cell(currentRow, 1).Value = dayName;
@@ -1661,9 +1676,10 @@ public class SelfServiceController : ControllerBase
 
             // Calculate working days inline (excluding weekends and public holidays)
             int workingDays = 0;
+            var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
             for (var date = startDate; date <= endDate; date = date.AddDays(1))
             {
-                if (date.DayOfWeek != DayOfWeek.Saturday && date.DayOfWeek != DayOfWeek.Sunday)
+                if (WorkWeek.IsWorkday(date, saturdayWorks))
                 {
                     if (!publicHolidays.Any(h => h.Date.Date == date.Date))
                     {

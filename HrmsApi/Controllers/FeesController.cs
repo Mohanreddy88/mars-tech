@@ -21,6 +21,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/fees")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class FeesController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -54,6 +55,7 @@ public class FeesController : ControllerBase
             }).ToListAsync());
 
     [HttpPost("items")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> CreateItem([FromBody] FeeItemRequest req)
     {
@@ -68,6 +70,7 @@ public class FeesController : ControllerBase
     }
 
     [HttpPut("items/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateItem(int id, [FromBody] FeeItemRequest req)
     {
@@ -83,6 +86,7 @@ public class FeesController : ControllerBase
 
     /// <summary>DELETE /api/school/fees/items/{id} — invoices already made keep their lines.</summary>
     [HttpDelete("items/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> DeleteItem(int id)
     {
@@ -142,6 +146,7 @@ public class FeesController : ControllerBase
     }
 
     [HttpPut("settings")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> SaveSettings([FromBody] FeeSettingsRequest req)
     {
@@ -281,8 +286,10 @@ public class FeesController : ControllerBase
         var issue = SchoolClock.Today;
         var due = new DateTime(req.Year, req.Month, Math.Min(settings.FeeDueDay, DateTime.DaysInMonth(req.Year, req.Month)));
         if (due < issue) due = issue.AddDays(7);
+        // Numbers per branch ("HYD-INV-…"), counted across every branch
         var prefix = $"INV-{req.Year}{req.Month:00}-";
-        var next = await NextNumberAsync(prefix, _db.FeeInvoices.Select(i => i.InvoiceNo));
+        var codes = await BranchNumbers.CodesAsync(_db, children.Select(c => c.Id));
+        var numbers = new BranchNumbers.Counter(_db.FeeInvoices.IgnoreQueryFilters().Select(i => i.InvoiceNo));
 
         var staffName = await StaffNameAsync();
         var created = new List<FeeInvoice>();
@@ -299,7 +306,7 @@ public class FeesController : ControllerBase
 
             var inv = new FeeInvoice
             {
-                InvoiceNo = prefix + (next++).ToString("0000"), StudentId = c.Id, Year = req.Year, Month = req.Month,
+                InvoiceNo = await numbers.TakeAsync(codes[c.Id] + prefix), StudentId = c.Id, Year = req.Year, Month = req.Month,
                 IssueDate = issue, DueDate = due, CreatedByName = staffName
             };
             var order = 0;
@@ -456,7 +463,7 @@ public class FeesController : ControllerBase
             .Select(sp => new { sp.Parent.FullName, sp.Parent.Email }).ToListAsync();
         if (parents.Count == 0) return 0;
 
-        var pdf = FeePdf.Invoice(company, inv, parents.Select(p => p.FullName).ToList());
+        var pdf = FeePdf.Invoice(await BranchNumbers.DocumentHeaderAsync(_db, company, inv.StudentId), inv, parents.Select(p => p.FullName).ToList());
         string E(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
         foreach (var p in parents)
         {
@@ -532,10 +539,11 @@ public class FeesController : ControllerBase
         var paidOn = (paidOnRaw ?? SchoolClock.Today).Date;
         if (paidOn > SchoolClock.Today) return (null, new { message = "The payment date can't be in the future.", field = "paidOn" });
 
-        var prefix = $"RCP-{paidOn:yyyyMM}-";
+        // Receipt numbers per branch ("HYD-RCP-…"), counted across every branch
+        var prefix = BranchNumbers.Code(await BranchNumbers.OfStudentAsync(_db, inv.StudentId)) + $"RCP-{paidOn:yyyyMM}-";
         var payment = new FeePayment
         {
-            ReceiptNo = prefix + (await NextNumberAsync(prefix, _db.FeePayments.Select(p => p.ReceiptNo))).ToString("0000"),
+            ReceiptNo = prefix + (await NextNumberAsync(prefix, _db.FeePayments.IgnoreQueryFilters().Select(p => p.ReceiptNo))).ToString("0000"),
             Amount = amount, PaidOn = paidOn, Method = method,
             Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(),
             RecordedByName = await StaffNameAsync()
@@ -772,7 +780,7 @@ public class FeesController : ControllerBase
     {
         var inv = await LoadInvoiceAsync(id);
         if (!await CanSeeInvoiceAsync(inv)) return Forbid();
-        var pdf = FeePdf.Invoice(await _settings.GetAsync(), inv, await ParentNamesAsync(inv.StudentId));
+        var pdf = FeePdf.Invoice(await BranchNumbers.DocumentHeaderAsync(_db, await _settings.GetAsync(), inv.StudentId), inv, await ParentNamesAsync(inv.StudentId));
         return File(pdf, "application/pdf", $"{inv.InvoiceNo}.pdf");
     }
 
@@ -785,7 +793,7 @@ public class FeesController : ControllerBase
         var inv = await LoadInvoiceAsync(invoiceId);
         if (!await CanSeeInvoiceAsync(inv)) return Forbid();
         var payment = inv.Payments.First(p => p.Id == id);
-        var pdf = FeePdf.Receipt(await _settings.GetAsync(), inv, payment, await ParentNamesAsync(inv.StudentId));
+        var pdf = FeePdf.Receipt(await BranchNumbers.DocumentHeaderAsync(_db, await _settings.GetAsync(), inv.StudentId), inv, payment, await ParentNamesAsync(inv.StudentId));
         return File(pdf, "application/pdf", $"{payment.ReceiptNo}.pdf");
     }
 

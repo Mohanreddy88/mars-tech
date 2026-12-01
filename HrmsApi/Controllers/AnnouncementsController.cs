@@ -20,6 +20,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/announcements")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class AnnouncementsController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -194,9 +195,11 @@ public class AnnouncementsController : ControllerBase
         if (me.IsParent)
         {
             var classIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.ClassId != null).Select(s => s.ClassId!.Value);
-            return q.Where(a => a.ClassId == null || classIds.Contains(a.ClassId.Value));
+            // School groups: whole-school notices of the children's branches (or of every branch)
+            var branchIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.BranchId != null).Select(s => s.BranchId!.Value);
+            return q.Where(a => (a.ClassId == null && (a.BranchId == null || branchIds.Contains(a.BranchId.Value))) || (a.ClassId != null && classIds.Contains(a.ClassId.Value)));
         }
-        if (me.IsTeacher) return q.Where(a => a.ClassId == null || me.TeacherClassIds.Contains(a.ClassId.Value));
+        if (me.IsTeacher) return q.Where(a => (a.ClassId == null && (a.BranchId == null || a.BranchId == me.BranchId)) || (a.ClassId != null && me.TeacherClassIds.Contains(a.ClassId.Value)));
         return q.Where(_ => false);
     }
 

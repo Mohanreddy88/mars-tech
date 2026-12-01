@@ -236,3 +236,6 @@ input:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }
 .act-edit   { background: #f59e0b; color: #fff; }
 .act-mail   { background: #fff; color: #2563eb; border-color: #93c5fd; }
 .act-delete { background: #dc2626; color: #fff; }
+
+/* School groups: an Admin login limited to one branch */
+.branch-note { margin-top: 4px; font-size: 12px; color: #1e40af; i { margin-right: 3px; } }

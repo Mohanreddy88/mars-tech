@@ -17,6 +17,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/banners")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class BannersController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -96,8 +97,9 @@ public class BannersController : ControllerBase
         }
 
         var classIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.ClassId != null).Select(s => s.ClassId!.Value);
+        var branchIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.BranchId != null).Select(s => s.BranchId!.Value);
         var news = await _db.Announcements.AsNoTracking()
-            .Where(a => (a.ClassId == null || classIds.Contains(a.ClassId.Value))
+            .Where(a => ((a.ClassId == null && (a.BranchId == null || branchIds.Contains(a.BranchId.Value))) || (a.ClassId != null && classIds.Contains(a.ClassId.Value)))
                 && !_db.AnnouncementReads.Any(r => r.AnnouncementId == a.Id && r.UserId == me.UserId))
             .OrderByDescending(a => a.CreatedAt).Select(a => a.Title).ToListAsync();
         if (news.Count > 0)
@@ -298,7 +300,8 @@ public class BannersController : ControllerBase
     private IQueryable<SchoolBanner> ForParent(SchoolViewer me)
     {
         var classIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.ClassId != null).Select(s => s.ClassId!.Value);
-        return _db.SchoolBanners.AsNoTracking().Where(b => b.ClassId == null || classIds.Contains(b.ClassId.Value));
+        var branchIds = _db.Students.Where(s => me.ChildIds.Contains(s.Id) && s.BranchId != null).Select(s => s.BranchId!.Value);
+        return _db.SchoolBanners.AsNoTracking().Where(b => (b.ClassId == null && (b.BranchId == null || branchIds.Contains(b.BranchId.Value))) || (b.ClassId != null && classIds.Contains(b.ClassId.Value)));
     }
 
     /// <summary>Checks the form and copies it onto the banner; a 400 result when something is wrong.</summary>

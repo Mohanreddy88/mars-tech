@@ -1,4 +1,23 @@
 <div class="admin-dashboard">
+  <!-- School groups: a branch admin's dashboard is their branch's school dashboard -->
+  @if (branchAdmin) {
+    <div class="dashboard-content">
+      <div class="dashboard-header">
+        <div class="header-text">
+          <h1>Dashboard</h1>
+          <p class="subtitle">{{ currentMonth }} • {{ branchName || 'Your branch' }}</p>
+        </div>
+        <div class="quick-actions">
+          <button class="action-btn" (click)="navigateTo('/employees/add')">
+            <i class="bi bi-person-plus"></i>
+            <span>Add Teacher/Staff</span>
+          </button>
+        </div>
+      </div>
+      <app-school-dashboard />
+    </div>
+  }
+
   <!-- Loading State -->
   <div class="loading-container" *ngIf="loading">
     <div class="spinner"></div>
@@ -26,7 +45,7 @@
       <div class="quick-actions">
         <button class="action-btn" (click)="navigateTo('/employees/add')">
           <i class="bi bi-person-plus"></i>
-          <span>Add Employee</span>
+          <span>{{ isSchool ? 'Add Teacher/Staff' : 'Add Employee' }}</span>
         </button>
         <button class="action-btn primary" (click)="navigateTo('/leave/requests?status=Pending')">
           <i class="bi bi-calendar-check"></i>
@@ -52,15 +71,21 @@
     <!-- Sliding highlights: what needs attention right now (HR and school) -->
     <app-highlights-carousel />
 
+    <!-- Schools: the school dashboard first; the HR figures below as "Staff & Payroll" -->
+    @if (isSchool) {
+      <app-school-dashboard />
+      <h2 class="section-title"><i class="bi bi-people"></i> Staff &amp; Payroll{{ pickedBranch ? ' — ' + pickedBranch : '' }}</h2>
+    }
+
     <!-- Stats Grid -->
     <div class="stats-grid">
-      <div class="stat-card primary clickable" (click)="navigateTo('/employees')" title="Open Employees">
+      <div class="stat-card primary clickable" (click)="navigateTo('/employees')" [title]="isSchool ? 'Open Teachers & Staff' : 'Open Employees'">
         <div class="stat-icon">
           <i class="bi bi-people-fill"></i>
         </div>
         <div class="stat-content">
           <h3>{{ dashboardData.stats.activeEmployees }}</h3>
-          <p>Active Employees</p>
+          <p>{{ isSchool ? 'Active Teachers & Staff' : 'Active Employees' }}</p>
           <span class="stat-detail">{{ dashboardData.stats.totalEmployees }} total</span>
         </div>
       </div>
@@ -81,7 +106,7 @@
           <i class="bi bi-cash-stack"></i>
         </div>
         <div class="stat-content">
-          <h3>RM {{ dashboardData.stats.currentMonthPayrollAmount | number:'1.2-2' }}</h3>
+          <h3>{{ dashboardData.stats.currentMonthPayrollAmount | money }}</h3>
           <p>Current Month Payroll</p>
           <span class="stat-detail">{{ dashboardData.stats.currentMonthPayrolls }} payslips</span>
         </div>
@@ -172,7 +197,7 @@
           </button>
           <button class="download-btn" (click)="download('employees')" [disabled]="downloading !== null">
             <i class="bi bi-people"></i>
-            <span>{{ downloading === 'employees' ? 'Preparing…' : 'Employee list' }}</span>
+            <span>{{ downloading === 'employees' ? 'Preparing…' : (isSchool ? 'Teacher & staff list' : 'Employee list') }}</span>
           </button>
           <button class="download-btn" (click)="navigateTo('/reports/payroll')">
             <i class="bi bi-receipt"></i><span>Payroll report by department</span>
@@ -181,7 +206,8 @@
       </div>
     </div>
 
-    <!-- ── People ───────────────────────────────────────────── -->
+    <!-- ── People (schools see birthdays and holidays in the school dashboard's side panel) ── -->
+    @if (!isSchool) {
     <h2 class="section-title"><i class="bi bi-people-fill"></i> People</h2>
     <div class="people-grid">
       <div class="dashboard-card">
@@ -231,6 +257,7 @@
         </div>
       </div>
     </div>
+    }
 
     <!-- ── Details ──────────────────────────────────────────── -->
     <h2 class="section-title"><i class="bi bi-list-task"></i> Details</h2>
@@ -429,7 +456,7 @@
               </div>
               <div class="payroll-stats">
                 <span class="count">{{ payroll.count }} payslips</span>
-                <span class="amount">RM {{ payroll.totalAmount | number:'1.2-2' }}</span>
+                <span class="amount">{{ payroll.totalAmount | money }}</span>
               </div>
             </div>
           </div>

@@ -51,7 +51,7 @@ public class UsersController : ControllerBase
             else if (e != null && !e.IsActive && u.IsActive) warning = "Employee is inactive but the login is active";
             return new
             {
-                u.Id, u.Username, u.Email, u.Role, u.IsActive, u.CreatedAt,
+                u.Id, u.Username, u.Email, u.Role, u.IsActive, u.CreatedAt, u.BranchId,
                 employee = e == null ? null : new { e.Id, e.Name, e.EmployeeCode, e.IsActive },
                 warning
             };
@@ -106,7 +106,11 @@ public class UsersController : ControllerBase
         if (await _db.Users.AnyAsync(u => u.Username.ToLower() == username.ToLower()))
             return BadRequest(new { message = $"Username \"{username}\" is already taken.", field = "username" });
 
+        var (branchId, branchError) = await BranchForAsync(req.Role, req.BranchId);
+        if (branchError != null) return BadRequest(new { message = branchError, field = "branchId" });
+
         var user = _accounts.NewUser(email, username, req.Role);
+        user.BranchId = branchId;
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
         var sent = await _accounts.SendWelcomeAsync(user, personName);
@@ -144,15 +148,21 @@ public class UsersController : ControllerBase
             !await _db.Employees.AnyAsync(e => e.Email.ToLower() == email.ToLower()))
             return BadRequest(new { message = $"No employee has the email {email}. Employee logins need an employee record.", field = "role" });
 
-        // Never lock everyone out
-        var losingAdmin = user.Role == "Admin" && user.IsActive && (req.Role != "Admin" || !req.IsActive);
-        if (losingAdmin && await _db.Users.CountAsync(u => u.Role == "Admin" && u.IsActive) <= 1)
-            return BadRequest(new { message = "This is the last active Admin. Make another user Admin first." });
+        // Branch: left out by older clients (e.g. the mobile app) = unchanged; 0 = every branch
+        var (branchId, branchError) = await BranchForAsync(req.Role, req.BranchId ?? (req.Role == "Admin" ? user.BranchId : null));
+        if (branchError != null) return BadRequest(new { message = branchError, field = "branchId" });
+
+        // Never lock everyone out: keep at least one active Admin for every branch (head office)
+        var losingAdmin = user.Role == "Admin" && user.IsActive && user.BranchId == null
+                          && (req.Role != "Admin" || !req.IsActive || branchId != null);
+        if (losingAdmin && await _db.Users.CountAsync(u => u.Role == "Admin" && u.IsActive && u.BranchId == null) <= 1)
+            return BadRequest(new { message = "This is the last active Admin for every branch. Make another user Admin (all branches) first." });
 
         user.Username = username;
         user.Email    = email;
         user.Role     = req.Role;
         user.IsActive = req.IsActive;
+        user.BranchId = branchId;
         if (!string.IsNullOrWhiteSpace(req.Password))
         {
             if (req.Password.Length < 8) return BadRequest(new { message = "Password must be at least 8 characters.", field = "password" });
@@ -187,13 +197,23 @@ public class UsersController : ControllerBase
     {
         var user = await _db.Users.FindAsync(id) ?? throw new KeyNotFoundException($"User {id} not found.");
         if (user.Role == SchoolViewer.ParentRole) return BadRequest(new { message = ParentLoginNote });
-        if (user.Role == "Admin" && user.IsActive && await _db.Users.CountAsync(u => u.Role == "Admin" && u.IsActive) <= 1)
+        if (user.Role == "Admin" && user.IsActive && user.BranchId == null
+            && await _db.Users.CountAsync(u => u.Role == "Admin" && u.IsActive && u.BranchId == null) <= 1)
             throw new InvalidOperationException("Cannot delete the last active Admin user.");
 
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();
         await Audit("Deleted", user, $"Deleted login {user.Username} ({user.Email})");
         return NoContent();
+    }
+
+    /// <summary>School groups: only an Admin login can be tied to a branch (a branch admin); the branch must exist.</summary>
+    private async Task<(int? BranchId, string? Error)> BranchForAsync(string role, int? branchId)
+    {
+        if (branchId is not > 0 || role != "Admin") return (null, null);
+        return await _db.Branches.AnyAsync(b => b.Id == branchId)
+            ? (branchId, null)
+            : (null, "Choose the branch from the list.");
     }
 
     private Task Audit(string action, User user, string description) =>
@@ -210,4 +230,6 @@ public class UserCreateRequest
     public int?    EmployeeId { get; set; }
     public string? Username   { get; set; }
     public string? Email      { get; set; }
+    /// <summary>School groups, Admin role: a branch admin of this branch (null = every branch).</summary>
+    public int?    BranchId   { get; set; }
 }

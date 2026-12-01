@@ -154,8 +154,9 @@ export class PayrollService {
   /**
    * Get Year-to-Date summary for an employee
    */
-  getYtd(employeeId: number, year: number): Observable<YtdSummary> {
-    return this.http.get<YtdSummary>(`${this.apiUrl}/ytd/${employeeId}/${year}`);
+  /** Year-to-date totals; India counts the April–March financial year containing <month>. */
+  getYtd(employeeId: number, year: number, month?: number): Observable<YtdSummary> {
+    return this.http.get<YtdSummary>(`${this.apiUrl}/ytd/${employeeId}/${year}`, { params: month ? { month } : {} });
   }
 
   /**

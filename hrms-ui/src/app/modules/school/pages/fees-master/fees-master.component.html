@@ -1,0 +1,215 @@
+<div class="school-page">
+
+  <div class="page-header">
+    <div>
+      <h3>Fees Master</h3>
+      <p>The fees your school charges. They are added to each child's monthly invoice under
+        <a routerLink="/school/fees">Fee Invoices</a>, where you collect them and print receipts.</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-primary" (click)="add()" [disabled]="loading"><i class="bi bi-plus-lg"></i> New fee</button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+  } @else if (data) {
+
+    <!-- Fee heads -->
+    @if (data.heads.length === 0) {
+      <div class="table-card empty-state">
+        <i class="bi bi-cash-stack"></i>
+        <h5>No fees yet</h5>
+        <p>Start with the fees every child pays, for example <strong>Tuition fee</strong> (every month, an amount per class),
+          <strong>Annual charge</strong> (every year in August) or <strong>ID card</strong> (every year in April).</p>
+        <button class="btn btn-primary" (click)="add()"><i class="bi bi-plus-lg"></i> Add the first fee</button>
+      </div>
+    } @else {
+      <div class="table-card">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>Fee</th><th>When</th><th>Amount</th><th>Added</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            @for (h of data.heads; track h.id) {
+              <tr [class.text-muted]="!h.isActive">
+                <td><strong>{{ h.name }}</strong>@if (branches.length > 0) { <div class="cell-sub"><i class="bi bi-buildings"></i> {{ branchName(h.branchId) }}</div> }</td>
+                <td>{{ when(h) }}</td>
+                <td>{{ amountText(h) }}</td>
+                <td class="cell-sub">{{ h.autoGenerate ? 'Automatically' : 'When you generate' }}</td>
+                <td><span class="tag" [class.ok]="h.isActive">{{ h.isActive ? 'On' : 'Off' }}</span></td>
+                <td class="actions-cell">
+                  <button class="btn btn-sm btn-outline-primary me-1" (click)="edit(h)"><i class="bi bi-pencil"></i> Edit</button>
+                  @if (dueThisMonth(h)) {
+                    <button class="btn btn-sm btn-outline-success me-1" (click)="generateNow(h)" [disabled]="busy"
+                            title="Add this fee to this month's invoices now">
+                      <i class="bi bi-lightning-charge"></i> Add to this month
+                    </button>
+                  }
+                  <button class="btn btn-sm btn-outline-secondary me-1" (click)="toggle(h)">{{ h.isActive ? 'Switch off' : 'Switch on' }}</button>
+                  <button class="btn btn-sm btn-outline-danger" (click)="deleting = h" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Session months -->
+      <div class="table-card session-card">
+        <div class="session-head">
+          <div>
+            <h5 class="mb-1">Session {{ data.session }}</h5>
+            <p class="cell-sub mb-0">Fees marked "Automatically" are added on their own when they fall due. To add a whole
+              session at once (for example when you start using the system mid-year), tick the months and generate.
+              Months already done are skipped fee by fee, so generating again never charges twice.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-sm btn-outline-secondary" (click)="selectAll(selected.size < data.months.length)">
+              {{ selected.size < data.months.length ? 'Select all' : 'Clear' }}
+            </button>
+            <button class="btn btn-sm btn-primary" (click)="generateSelected()" [disabled]="busy || selected.size === 0">
+              <i class="bi bi-gear"></i> {{ busy ? 'Generating…' : 'Generate ' + selected.size + ' month' + (selected.size === 1 ? '' : 's') }}
+            </button>
+          </div>
+        </div>
+        <div class="month-grid">
+          @for (m of data.months; track key(m)) {
+            <button type="button" class="month" [class.on]="selected.has(key(m))" [class.current]="m.isCurrent"
+                    [class.done]="m.lines > 0" (click)="toggleMonth(m)" [attr.aria-pressed]="selected.has(key(m))">
+              <span class="month-top">
+                <i class="bi" [class.bi-check-square-fill]="selected.has(key(m))" [class.bi-square]="!selected.has(key(m))"></i>
+                <strong>{{ m.label }}</strong>
+                @if (m.isCurrent) { <span class="tag ok">Now</span> }
+              </span>
+              <span class="cell-sub">
+                @if (m.lines > 0) { {{ m.amount | money:0 }} · {{ m.children }} child{{ m.children === 1 ? '' : 'ren' }} }
+                @else { Not generated }
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  }
+</div>
+
+@if (form; as f) {
+  <div class="modal-overlay" (click)="close()">
+    <div class="modal-box wide" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit fee' : 'New fee' }}</h5>
+        <button class="btn-close-modal" (click)="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label for="fh-name">Fee name</label>
+            <input id="fh-name" type="text" maxlength="100" [(ngModel)]="f.name" placeholder="e.g. Tuition fee, Annual charge, ID card"
+                   [class.is-invalid]="f.field === 'name'">
+          </div>
+
+          <!-- School groups: which branch this fee is for (fees differ per branch) -->
+          @if (pickBranch) {
+            <div class="form-group span-2">
+              <label for="fh-branch">Branch</label>
+              <select id="fh-branch" [(ngModel)]="f.branchId">
+                <option [ngValue]="null">All branches</option>
+                @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }} only</option> }
+              </select>
+            </div>
+          }
+
+          <div class="form-group span-2">
+            <label>How often</label>
+            <div class="choice-row">
+              <label class="choice"><input type="radio" name="fh-freq" value="Monthly" [(ngModel)]="f.frequency"> Every month</label>
+              <label class="choice"><input type="radio" name="fh-freq" value="Yearly" [(ngModel)]="f.frequency"> Every year</label>
+              <label class="choice"><input type="radio" name="fh-freq" value="OneTime" [(ngModel)]="f.frequency"> Once</label>
+            </div>
+          </div>
+          @if (f.frequency !== 'Monthly') {
+            <div class="form-group">
+              <label for="fh-date">{{ f.frequency === 'Yearly' ? 'Date (repeats every year)' : 'Date' }}</label>
+              <input id="fh-date" type="date" [(ngModel)]="f.dueDate" [class.is-invalid]="f.field === 'dueDate'">
+            </div>
+            <div class="form-group">
+              <label>&nbsp;</label>
+              <div class="hint">Added to the invoices of that month{{ f.frequency === 'Yearly' ? ', every year' : '' }}.</div>
+            </div>
+          }
+
+          <div class="section-title">Amount</div>
+          <div class="form-group span-2">
+            <div class="choice-row">
+              <label class="choice"><input type="radio" name="fh-all" [value]="true" [(ngModel)]="f.allClasses"> Same amount for every class</label>
+              <label class="choice"><input type="radio" name="fh-all" [value]="false" [(ngModel)]="f.allClasses"> An amount per class</label>
+            </div>
+          </div>
+          @if (f.allClasses) {
+            <div class="form-group">
+              <label for="fh-amount">Amount</label>
+              <input id="fh-amount" type="number" min="0" step="0.01" [(ngModel)]="f.amount" [class.is-invalid]="f.field === 'amount'">
+            </div>
+          } @else {
+            <div class="form-group span-2">
+              @if (classRows(f).length === 0) {
+                <div class="hint">Add your classes first under <a routerLink="/school/classes" (click)="close()">Classes &amp; Sections</a>.</div>
+              } @else {
+                <div class="class-amounts" [class.is-invalid]="f.field === 'classes'">
+                  @for (c of classRows(f); track c.classId; let i = $index) {
+                    <label class="class-row" [for]="'fh-class-' + i">
+                      <span>{{ c.name }}</span>
+                      <input [id]="'fh-class-' + i" type="number" min="0" step="0.01" [(ngModel)]="c.amount"
+                             placeholder="—" (keydown.enter)="nextAmount($event, i)">
+                    </label>
+                  }
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+                  <span class="hint">Leave a class empty if the fee isn't charged there. Press Enter to move to the next class.</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="fillDown(f)">Copy first amount to empty classes</button>
+                </div>
+              }
+            </div>
+          }
+
+          <div class="section-title">Options</div>
+          <div class="form-group span-2">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="fh-auto" [(ngModel)]="f.autoGenerate">
+              <label class="form-check-label" for="fh-auto">
+                Add automatically {{ f.frequency === 'Monthly' ? 'on the 1st of every month' : 'when it falls due' }}
+              </label>
+            </div>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" id="fh-active" [(ngModel)]="f.isActive">
+              <label class="form-check-label" for="fh-active">Fee is on</label>
+            </div>
+          </div>
+        </div>
+        @if (f.error) { <div class="field-error mt-2">{{ f.error }}</div> }
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="close()">Cancel</button>
+        <button class="btn btn-primary" (click)="save()" [disabled]="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (deleting) {
+  <div class="modal-overlay" (click)="deleting = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Delete "{{ deleting.name }}"?</h5>
+        <button class="btn-close-modal" (click)="deleting = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <p class="mb-0">If this fee is already on invoices it is switched off instead, and the invoices keep it.
+          To stop it only for now, switch it off.</p>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="deleting = null">Cancel</button>
+        <button class="btn btn-danger" (click)="confirmDelete()" [disabled]="busy">Delete</button>
+      </div>
+    </div>
+  </div>
+}

@@ -40,12 +40,14 @@
               @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
             </select>
           </div>
-          <div class="form-group">
-            <label for="rg-session">Session</label>
-            <select id="rg-session" [(ngModel)]="child.sessionType">
-              @for (s of sessionTypes; track s) { <option [value]="s">{{ s }}</option> }
-            </select>
-          </div>
+          @if (!isIndia) {
+            <div class="form-group">
+              <label for="rg-session">Session</label>
+              <select id="rg-session" [(ngModel)]="child.sessionType">
+                @for (s of sessionTypes; track s) { <option [value]="s">{{ s }}</option> }
+              </select>
+            </div>
+          }
           <div class="form-group">
             <label for="rg-adm">Admission no. (optional)</label>
             <input id="rg-adm" type="text" [(ngModel)]="child.admissionNo" maxlength="30" />
@@ -137,7 +139,7 @@
       @if (step === 3) {
         <div class="review">
           <div class="review-row"><span>Child</span><strong>{{ child.fullName }}</strong></div>
-          <div class="review-row"><span>Class · session</span><strong>{{ className(child.classId) }} · {{ child.sessionType }}</strong></div>
+          <div class="review-row"><span>{{ isIndia ? 'Class' : 'Class · session' }}</span><strong>{{ className(child.classId) }}{{ isIndia ? '' : ' · ' + child.sessionType }}</strong></div>
           @if (child.dateOfBirth) { <div class="review-row"><span>Date of birth</span><strong>{{ child.dateOfBirth | date: 'd MMM yyyy' }}</strong></div> }
           @for (s of sides; track s) {
             <div class="review-row">

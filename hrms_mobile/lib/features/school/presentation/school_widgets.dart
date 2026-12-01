@@ -200,6 +200,8 @@ String noteWhen(ParentNote n) {
 /// Malaysian numbers shown locally: +60123456789 → 012-345 6789.
 String phoneText(String? stored) {
   if (stored == null || stored.isEmpty) return '';
+  // Indian numbers: +919876543210 → 98765 43210
+  if (stored.startsWith('+91') && stored.length == 13) return '${stored.substring(3, 8)} ${stored.substring(8)}';
   if (!stored.startsWith('+60')) return stored;
   final n = stored.substring(3);
   final d = '0$n';

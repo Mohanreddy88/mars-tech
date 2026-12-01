@@ -89,7 +89,7 @@ public class HighlightsController : ControllerBase
         }
 
         // ── Today and coming up (information) ──
-        if (settings.SchoolFeaturesEnabled && today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+        if (settings.SchoolFeaturesEnabled && SchoolClock.IsSchoolWeekday(today))
         {
             var children = await _db.Students.CountAsync(s => s.IsActive);
             if (children > 0)

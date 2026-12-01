@@ -1,0 +1,20 @@
+.india-card {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+  &.current { border-color: #16a34a; box-shadow: 0 0 0 1px #16a34a22; }
+}
+.india-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-top: 10px; font-size: 13px; color: #374151;
+  strong { margin-right: 4px; color: #111827; }
+  @media (max-width: 800px) { grid-template-columns: 1fr; }
+}
+.modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-start; justify-content: center; z-index: 1050; overflow: auto; padding: 30px 12px; }
+.modal-box.india-modal { background: #fff; border-radius: 12px; width: 100%; max-width: 820px; }
+.modal-header-row, .modal-footer-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; gap: 8px; }
+.modal-header-row { border-bottom: 1px solid #e5e7eb; h5 { margin: 0; } }
+.modal-footer-row { border-top: 1px solid #e5e7eb; justify-content: flex-end; }
+.btn-close-modal { border: none; background: none; font-size: 18px; }
+.modal-form { padding: 16px 18px; max-height: 70vh; overflow: auto; }
+.sec { margin: 18px 0 8px; font-weight: 700; color: #1e3a8a; }
+.slab-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;
+  input { max-width: 140px; } input.age { max-width: 80px; } span { font-size: 13px; color: #4b5563; }
+}
+.try-result { background: #f8fafc; border-radius: 8px; padding: 10px 14px; margin-top: 8px; font-size: 14px; div { margin: 2px 0; } small { color: #6b7280; } }

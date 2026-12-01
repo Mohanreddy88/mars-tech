@@ -16,6 +16,14 @@ public class SchoolClass
     public int      SortOrder      { get; set; }
     public bool     IsActive       { get; set; } = true;
     public DateTime CreatedAt      { get; set; } = DateTime.UtcNow;
+    /// <summary>India: the standard ("LKG", "6th" — StandardClasses.India), its section ("B") and medium
+    /// of instruction ("English", "Telugu"). Used for promotion to the next class. Null in Malaysia.</summary>
+    public string?  Standard       { get; set; }
+    public string?  Section        { get; set; }
+    public string?  Medium         { get; set; }
+    /// <summary>The branch the class belongs to (null only while the company has no branches).</summary>
+    public int?     BranchId       { get; set; }
+    public Branch?  Branch         { get; set; }
 
     public Employee? ClassTeacher { get; set; }
     public List<Student> Students { get; set; } = new();
@@ -49,6 +57,8 @@ public class Student
     public DateTime? DateOfBirth           { get; set; }
     public string?   Gender                { get; set; }
     public int?      ClassId               { get; set; }
+    /// <summary>The branch (follows the class; set when the child has no class yet).</summary>
+    public int?      BranchId              { get; set; }
     public string    SessionType           { get; set; } = FullDay;
     public DateTime? JoinedOn              { get; set; }
     /// <summary>Allergies, medication, conditions the teachers must know about.</summary>
@@ -82,7 +92,13 @@ public class Parent
     public string?  Email        { get; set; }
     public string?  Phone        { get; set; }
     public string   Relationship { get; set; } = "Mother";
+    /// <summary>India admission form: occupation, education and annual income.</summary>
+    public string?  Occupation   { get; set; }
+    public string?  Qualification { get; set; }
+    public decimal? AnnualIncome { get; set; }
     public int?     UserId       { get; set; }
+    /// <summary>Branch the parent was added in (a parent also shows in every branch where they have a child).</summary>
+    public int?     BranchId     { get; set; }
     public bool     IsActive     { get; set; } = true;
     public DateTime CreatedAt    { get; set; } = DateTime.UtcNow;
     /// <summary>When the profile photo (<see cref="ProfilePhoto"/>) last changed; null = no photo. Used to refresh cached images.</summary>
@@ -110,6 +126,8 @@ public class Announcement
     public string   Body            { get; set; } = string.Empty;
     /// <summary>Null = every parent in the school.</summary>
     public int?     ClassId         { get; set; }
+    /// <summary>Branch: set from the class, or the branch picked when it was written; null = every branch.</summary>
+    public int?     BranchId        { get; set; }
     public int      CreatedByUserId { get; set; }
     public string   CreatedByName   { get; set; } = string.Empty;
     public DateTime CreatedAt       { get; set; } = DateTime.UtcNow;
@@ -229,6 +247,8 @@ public class SchoolBanner
     public string    Theme         { get; set; } = "purple";
     /// <summary>Null = every parent in the school.</summary>
     public int?      ClassId       { get; set; }
+    /// <summary>Branch: from the class, or the branch picked when it was made; null = every branch.</summary>
+    public int?      BranchId      { get; set; }
     /// <summary>School dates (Malaysia), both inclusive; null = no limit.</summary>
     public DateTime? StartsOn      { get; set; }
     public DateTime? EndsOn        { get; set; }

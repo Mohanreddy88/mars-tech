@@ -18,6 +18,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/parents")]
 [Authorize(Roles = UserAccess.Admin)]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class ParentsController : ControllerBase
 {
     private readonly HrmsDbContext _db;
@@ -37,6 +38,7 @@ public class ParentsController : ControllerBase
             .Select(p => new
             {
                 p.Id, p.FullName, p.Email, p.Phone, p.Relationship, p.IsActive, p.CreatedAt, p.PhotoUpdatedAt,
+                p.Occupation, p.Qualification, p.AnnualIncome,
                 hasLogin    = p.UserId != null,
                 username    = p.User != null ? p.User.Username : null,
                 loginActive = p.User != null && p.User.IsActive,
@@ -161,6 +163,8 @@ public class ParentsController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.FullName)) return new { message = "Enter the parent's name.", field = "fullName" };
         if (!Parent.Relationships.Contains(req.Relationship))
             return new { message = "Choose mother, father or guardian.", field = "relationship" };
+        if (req.Details?.AnnualIncome is < 0 or > 1_000_000_000)
+            return new { message = "Enter the annual income in rupees (or leave it empty).", field = "annualIncome" };
 
         var email = req.Email?.Trim();
         if (!string.IsNullOrEmpty(email) && (!email.Contains('@') || email.Length > 150))
@@ -231,6 +235,13 @@ public class ParentsController : ControllerBase
         p.Phone        = string.IsNullOrWhiteSpace(req.Phone) ? null : req.Phone.Trim();
         p.Relationship = req.Relationship;
         p.IsActive     = req.IsActive;
+        // India admission details; clients that don't send them leave them as they are
+        if (req.Details != null)
+        {
+            p.Occupation    = string.IsNullOrWhiteSpace(req.Details.Occupation) ? null : req.Details.Occupation.Trim();
+            p.Qualification = string.IsNullOrWhiteSpace(req.Details.Qualification) ? null : req.Details.Qualification.Trim();
+            p.AnnualIncome  = req.Details.AnnualIncome;
+        }
     }
 
     /// <summary>Links the parent to exactly these children; null leaves the links as they are.</summary>
@@ -284,4 +295,13 @@ public class ParentRequest
     public bool CreateLogin { get; set; }
     /// <summary>Optional new password for an existing login (the parent must change it when signing in).</summary>
     [StringLength(100)] public string? Password { get; set; }
+    /// <summary>India admission form: occupation, qualification, annual income; null = unchanged.</summary>
+    public ParentDetailsRequest? Details { get; set; }
+}
+
+public class ParentDetailsRequest
+{
+    [StringLength(100)] public string? Occupation { get; set; }
+    [StringLength(100)] public string? Qualification { get; set; }
+    public decimal? AnnualIncome { get; set; }
 }

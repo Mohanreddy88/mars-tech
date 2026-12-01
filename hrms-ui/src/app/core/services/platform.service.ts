@@ -24,6 +24,11 @@ export interface PlatformTenant {
   employerTaxNo: string | null;
   brandColor: string;
   logoUrl: string | null;
+  /** "MY" or "IN" */
+  country: string;
+  /** "Both", "Company" or "School" */
+  companyType: string;
+  schoolFeatures: boolean;
   employees: number | null;
   users: number | null;
   error: string | null;
@@ -40,6 +45,8 @@ export interface CreateTenantRequest {
   adminEmail: string;
   adminUsername: string;
   sendWelcomeEmail: boolean;
+  country: string;
+  companyType: string;
 }
 
 export interface CreateTenantResult {
@@ -56,6 +63,8 @@ export interface UpdateTenantRequest {
   employerTaxNo: string | null;
   brandColor: string;
   contactEmail: string | null;
+  country: string;
+  companyType: string;
 }
 
 export interface PlatformAuditEntry {

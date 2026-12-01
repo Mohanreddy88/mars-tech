@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,15 +8,18 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-my-payslips',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './my-payslips-component.html',
   styleUrls: ['./my-payslips-component.scss']
 })
 export class MyPayslipsComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   payslips: any[] = [];
   filteredPayslips: any[] = [];
   selectedPayslip: any = null;
@@ -127,13 +131,11 @@ export class MyPayslipsComponent implements OnInit {
   }
 
   // ── YTD ───────────────────────────────────────────────────────────────────────
-  openYtd(year: number): void {
-    const empId = this.authService.getEmployeeId();
-    if (!empId) return;
+  openYtd(year: number, month?: number): void {
     this.ytdData = null;
     this.showYtdModal = true;
     this.ytdLoading = true;
-    this.payrollService.getYtd(empId, year).subscribe({
+    this.http.get<YtdSummary>(`${environment.apiUrl}/selfservice/my-ytd/${year}`, { params: month ? { month } : {} }).subscribe({
       next: (data) => { this.ytdData = data; this.ytdLoading = false; },
       error: (err) => {
         this.ytdLoading = false;

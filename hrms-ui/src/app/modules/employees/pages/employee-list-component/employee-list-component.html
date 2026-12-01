@@ -2,8 +2,8 @@
 
   <div class="page-header">
     <div>
-      <h3>Employees</h3>
-      <p>Manage employee information</p>
+      <h3>{{ isSchool ? 'Teachers & Staff' : 'Employees' }}</h3>
+      <p>{{ isSchool ? 'Manage teacher and staff information' : 'Manage employee information' }}</p>
     </div>
 
     <div class="header-actions">
@@ -14,7 +14,7 @@
         </button>
         <button class="btn btn-primary" (click)="addEmployee()">
           <i class="bi bi-plus-lg"></i>
-          Add Employee
+          Add {{ noun }}
         </button>
       }
     </div>
@@ -24,7 +24,7 @@
 
   <div class="text-center py-5">
     <div class="spinner-border text-primary" role="status"></div>
-    <p class="mt-2 text-muted">Loading employees...</p>
+    <p class="mt-2 text-muted">Loading {{ isSchool ? 'teachers & staff' : 'employees' }}...</p>
   </div>
 
   } @else {
@@ -32,7 +32,7 @@
   <div class="list-toolbar">
     <div class="list-search">
       <i class="bi bi-search" aria-hidden="true"></i>
-      <input type="search" [(ngModel)]="search" placeholder="Search name, code, email, IC or phone" aria-label="Search employees" />
+      <input type="search" [(ngModel)]="search" placeholder="Search name, code, email, IC or phone" [attr.aria-label]="isSchool ? 'Search teachers and staff' : 'Search employees'" />
     </div>
     <select [(ngModel)]="department" aria-label="Department">
       <option value="">All departments</option>
@@ -55,7 +55,7 @@
 
       <thead>
         <tr>
-          <th>Employee Code</th>
+          <th>{{ isSchool ? 'Staff Code' : 'Employee Code' }}</th>
           <th>Name</th>
           <th>Department</th>
           <th>Designation</th>
@@ -71,7 +71,7 @@
         @if (filteredEmployees.length === 0) {
         <tr>
           <td colspan="8" class="text-center text-muted py-4">
-            {{ employees.length === 0 ? 'No employees found.' : 'No employees match your search.' }}
+            {{ employees.length === 0 ? (isSchool ? 'No teachers or staff found.' : 'No employees found.') : (isSchool ? 'No teachers or staff match your search.' : 'No employees match your search.') }}
           </td>
         </tr>
         }
@@ -129,14 +129,14 @@
           <td class="actions-cell">
             @if (isAdmin) {
               <div class="row-actions">
-              <button class="act act-edit" (click)="editEmployee(emp.id)" title="Edit employee" aria-label="Edit employee">
+              <button class="act act-edit" (click)="editEmployee(emp.id)" [title]="'Edit ' + noun" [attr.aria-label]="'Edit ' + noun">
                 <i class="bi bi-pencil"></i>
               </button>
               <button class="act act-mail" (click)="sendLoginEmail(emp)" aria-label="Send login email"
                       [disabled]="sendingId === emp.id" title="Send login email (Set my password link)">
                 <i class="bi" [class.bi-envelope]="sendingId !== emp.id" [class.bi-hourglass-split]="sendingId === emp.id"></i>
               </button>
-              <button class="act act-delete" (click)="deleteEmployee(emp.id, emp.name)" title="Delete employee" aria-label="Delete employee">
+              <button class="act act-delete" (click)="deleteEmployee(emp.id, emp.name)" [title]="'Delete ' + noun" [attr.aria-label]="'Delete ' + noun">
                 <i class="bi bi-trash"></i>
               </button>
               </div>

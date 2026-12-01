@@ -62,6 +62,9 @@
                       <strong>{{ t.name }}</strong>
                       @if (t.isRoot) { <span class="tag">Main site</span> }
                       <small>{{ t.legalName || 'Company details not filled in' }}</small>
+                      @if (t.country !== 'MY' || t.companyType !== 'Both') {
+                        <small>{{ countryLabel(t.country) }} · {{ typeLabel(t.companyType) }}</small>
+                      }
                     </div>
                   </div>
                 </td>
@@ -192,12 +195,28 @@
             <span class="help">Shown on screens and in emails.</span>
           </div>
           <div class="field">
-            <label for="wz-reg">SSM registration no.</label>
-            <input id="wz-reg" name="reg" [(ngModel)]="w.req.registrationNo" placeholder="202001012345 (1234567-A)" />
+            <label for="wz-country">Country</label>
+            <select id="wz-country" name="country" [(ngModel)]="w.req.country">
+              @for (c of countries; track c.code) { <option [value]="c.code">{{ c.label }}</option> }
+            </select>
+            <span class="help">Currency and local time.</span>
           </div>
           <div class="field">
-            <label for="wz-tax">LHDN employer no. (E number)</label>
-            <input id="wz-tax" name="tax" [(ngModel)]="w.req.employerTaxNo" placeholder="E 1234567890" />
+            <label for="wz-type">Type</label>
+            <select id="wz-type" name="companyType" [(ngModel)]="w.req.companyType">
+              @for (t of companyTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+            </select>
+            <span class="help">Which menus the company sees.</span>
+          </div>
+          <div class="field">
+            <label for="wz-reg">{{ w.req.country === 'IN' ? 'Company registration no. (CIN)' : 'SSM registration no.' }}</label>
+            <input id="wz-reg" name="reg" [(ngModel)]="w.req.registrationNo"
+                   [placeholder]="w.req.country === 'IN' ? 'U12345DL2020PTC123456' : '202001012345 (1234567-A)'" />
+          </div>
+          <div class="field">
+            <label for="wz-tax">{{ w.req.country === 'IN' ? 'TAN (tax deduction account no.)' : 'LHDN employer no. (E number)' }}</label>
+            <input id="wz-tax" name="tax" [(ngModel)]="w.req.employerTaxNo"
+                   [placeholder]="w.req.country === 'IN' ? 'DELA12345B' : 'E 1234567890'" />
           </div>
         </div>
         <p class="help">You can fill in the rest (address, phone, EA officer) later, or the company admin can.</p>
@@ -274,7 +293,8 @@
           <dt>Display name</dt><dd>{{ w.req.displayName }}</dd>
           <dt>Web address</dt><dd class="mono">{{ slugHost(w.req.slug) }}</dd>
           <dt>Database</dt><dd class="mono">hrms_{{ w.req.slug.split('-').join('_') }} (new, empty)</dd>
-          <dt>Registration / E no.</dt><dd>{{ w.req.registrationNo || '—' }} / {{ w.req.employerTaxNo || '—' }}</dd>
+          <dt>Country / type</dt><dd>{{ countryLabel(w.req.country) }} · {{ typeLabel(w.req.companyType) }}</dd>
+          <dt>Registration / tax no.</dt><dd>{{ w.req.registrationNo || '—' }} / {{ w.req.employerTaxNo || '—' }}</dd>
           <dt>Admin</dt><dd>{{ w.req.adminUsername }} · {{ w.req.adminEmail }}</dd>
           <dt>Welcome email</dt><dd>{{ w.req.sendWelcomeEmail ? 'Yes' : 'No' }}</dd>
         </dl>
@@ -339,9 +359,28 @@
       <div class="field"><label for="ed-legal">Legal name (on payslips)</label>
         <input id="ed-legal" name="legalName" [(ngModel)]="e.legalName" /></div>
       <div class="grid2">
-        <div class="field"><label for="ed-reg">SSM registration no.</label>
+        <div class="field"><label for="ed-country">Country</label>
+          <select id="ed-country" name="country" [(ngModel)]="e.country">
+            @for (c of countries; track c.code) { <option [value]="c.code">{{ c.label }}</option> }
+          </select></div>
+        <div class="field"><label for="ed-type">Type</label>
+          <select id="ed-type" name="companyType" [(ngModel)]="e.companyType">
+            @for (t of companyTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+          </select></div>
+      </div>
+      @if (e.companyType !== e.originalType) {
+        <p class="help">
+          @switch (e.companyType) {
+            @case ('Company') { School menus will be hidden and school features switched off. School data is kept. }
+            @case ('School') { School features will be switched on and the School menu opens first. }
+            @default { The company admin can switch school features on or off in Company Settings. }
+          }
+        </p>
+      }
+      <div class="grid2">
+        <div class="field"><label for="ed-reg">{{ e.country === 'IN' ? 'Company registration no. (CIN)' : 'SSM registration no.' }}</label>
           <input id="ed-reg" name="reg" [(ngModel)]="e.registrationNo" /></div>
-        <div class="field"><label for="ed-tax">LHDN employer no.</label>
+        <div class="field"><label for="ed-tax">{{ e.country === 'IN' ? 'TAN' : 'LHDN employer no.' }}</label>
           <input id="ed-tax" name="tax" [(ngModel)]="e.employerTaxNo" /></div>
       </div>
       <div class="field"><label for="ed-mail">Contact email</label>

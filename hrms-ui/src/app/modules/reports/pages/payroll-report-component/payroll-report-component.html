@@ -45,7 +45,7 @@
           <i class="bi bi-cash-stack"></i>
         </div>
         <div class="stat-details">
-          <h3>RM {{ reportData.totals.totalGross | number:'1.2-2' }}</h3>
+          <h3>{{ reportData.totals.totalGross | money }}</h3>
           <p>Total Gross Income</p>
         </div>
       </div>
@@ -55,7 +55,7 @@
           <i class="bi bi-wallet2"></i>
         </div>
         <div class="stat-details">
-          <h3>RM {{ reportData.totals.totalNet | number:'1.2-2' }}</h3>
+          <h3>{{ reportData.totals.totalNet | money }}</h3>
           <p>Total Net Salary</p>
         </div>
       </div>
@@ -65,7 +65,7 @@
           <i class="bi bi-receipt"></i>
         </div>
         <div class="stat-details">
-          <h3>RM {{ reportData.totals.totalEpf + reportData.totals.totalSocso + (reportData.totals.totalEis || 0) + reportData.totals.totalTax | number:'1.2-2' }}</h3>
+          <h3>{{ reportData.totals.totalEpf + reportData.totals.totalSocso + (reportData.totals.totalEis || 0) + reportData.totals.totalTax | money }}</h3>
           <p>Total Deductions</p>
         </div>
       </div>
@@ -81,8 +81,8 @@
               <th>Department</th>
               <th>Employees</th>
               <th>Gross Income</th>
-              <th>EPF</th>
-              <th>{{ reportData.totals.totalEis ? 'SOCSO + EIS' : 'SOCSO' }}</th>
+              <th>{{ L.epf }}</th>
+              <th>{{ reportData.totals.totalEis ? L.socso + ' + ' + L.eis : L.socso }}</th>
               <th>Tax</th>
               <th>Deductions</th>
               <th>Net Salary</th>
@@ -93,25 +93,25 @@
             <tr *ngFor="let dept of reportData.departments">
               <td class="dept-name">{{ dept.departmentName }}</td>
               <td>{{ dept.employeeCount }}</td>
-              <td>RM {{ dept.totalGross | number:'1.2-2' }}</td>
-              <td>RM {{ dept.totalEpf | number:'1.2-2' }}</td>
-              <td>RM {{ dept.totalSocso + (dept.totalEis || 0) | number:'1.2-2' }}</td>
-              <td>RM {{ dept.totalTax | number:'1.2-2' }}</td>
-              <td>RM {{ dept.totalDeductions | number:'1.2-2' }}</td>
-              <td class="net-amount">RM {{ dept.totalNet | number:'1.2-2' }}</td>
-              <td>RM {{ dept.averageSalary | number:'1.2-2' }}</td>
+              <td>{{ dept.totalGross | money }}</td>
+              <td>{{ dept.totalEpf | money }}</td>
+              <td>{{ dept.totalSocso + (dept.totalEis || 0) | money }}</td>
+              <td>{{ dept.totalTax | money }}</td>
+              <td>{{ dept.totalDeductions | money }}</td>
+              <td class="net-amount">{{ dept.totalNet | money }}</td>
+              <td>{{ dept.averageSalary | money }}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr class="total-row">
               <td><strong>Total</strong></td>
               <td><strong>{{ reportData.totals.totalEmployees }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalGross | number:'1.2-2' }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalEpf | number:'1.2-2' }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalSocso + (reportData.totals.totalEis || 0) | number:'1.2-2' }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalTax | number:'1.2-2' }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalDeductions | number:'1.2-2' }}</strong></td>
-              <td><strong>RM {{ reportData.totals.totalNet | number:'1.2-2' }}</strong></td>
+              <td><strong>{{ reportData.totals.totalGross | money }}</strong></td>
+              <td><strong>{{ reportData.totals.totalEpf | money }}</strong></td>
+              <td><strong>{{ reportData.totals.totalSocso + (reportData.totals.totalEis || 0) | money }}</strong></td>
+              <td><strong>{{ reportData.totals.totalTax | money }}</strong></td>
+              <td><strong>{{ reportData.totals.totalDeductions | money }}</strong></td>
+              <td><strong>{{ reportData.totals.totalNet | money }}</strong></td>
               <td>-</td>
             </tr>
           </tfoot>

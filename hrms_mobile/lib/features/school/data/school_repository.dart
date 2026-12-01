@@ -314,6 +314,9 @@ final schoolMeProvider = FutureProvider<SchoolMe>((ref) async {
   }
 });
 
+/// School features are on for this company: "Employees" are called "Teachers & Staff".
+final schoolOnProvider = Provider<bool>((ref) => ref.watch(schoolMeProvider).valueOrNull?.enabled ?? false);
+
 /// Unread messages + announcements, for badges. Failures just hide the badge.
 final schoolUnreadProvider = FutureProvider.autoDispose<({int messages, int announcements})>((ref) async {
   final me = await ref.watch(schoolMeProvider.future);

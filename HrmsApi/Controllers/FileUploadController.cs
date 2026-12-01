@@ -1,3 +1,4 @@
+using HrmsApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using HrmsApi.Platform;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Admin")]   // company data and admin actions: not for employee logins
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class FileUploadController : ControllerBase
 {
     private readonly IWebHostEnvironment _env;

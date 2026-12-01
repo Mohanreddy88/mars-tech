@@ -1,3 +1,4 @@
+using HrmsApi.Services;
 using HrmsApi.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +9,7 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Admin")]   // company data and admin actions: not for employee logins
+[StaffFollowsBranch]   // school groups: staff figures of the branch picked at the top
 public class AnalyticsController : ControllerBase
 {
     private readonly HrmsDbContext _db;

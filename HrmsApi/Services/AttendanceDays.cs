@@ -50,11 +50,12 @@ public static class AttendanceDays
             })
             .ToListAsync();
 
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(db);
         var result = new List<AttendanceDayRecord>(rows.Count);
         foreach (var d in rows)
         {
             var leave   = string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim();
-            var weekend = d.IsWeekend || d.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+            var weekend = WorkWeek.IsWeekend(d.Date, saturdayWorks);
 
             string status;
             if (leave != null)                      status = "Leave";

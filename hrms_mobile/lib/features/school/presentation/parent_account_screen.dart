@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/phone.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/parent_account.dart';
@@ -375,8 +376,10 @@ class _PersonalInfoScreenState extends ConsumerState<_PersonalInfoScreen> {
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            maxLength: 20,
-            decoration: boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined).copyWith(errorText: _error),
+            maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)),
+            inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+            decoration: phoneDecoration(boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined),
+                ref.watch(indiaPhonesProvider)).copyWith(errorText: _error),
           ),
         ]),
         const SizedBox(height: 8),
@@ -513,8 +516,10 @@ class _AddPickupPersonScreenState extends ConsumerState<_AddPickupPersonScreen> 
         ]),
         formGap,
         ...spaced([
-          TextField(controller: _phone, maxLength: 20, keyboardType: TextInputType.phone,
-              decoration: boxDecoration('Phone *', hint: '012-345 6789', icon: Icons.phone_outlined)),
+          TextField(controller: _phone, maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)), keyboardType: TextInputType.phone,
+              inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+              decoration: phoneDecoration(boxDecoration('Phone *', hint: '012-345 6789', icon: Icons.phone_outlined),
+                  ref.watch(indiaPhonesProvider))),
           TextField(controller: _note, maxLength: 300, minLines: 2, maxLines: 3,
               decoration: boxDecoration('Note for the office (optional)', hint: 'e.g. picks up on Tuesdays', icon: Icons.notes_outlined)),
         ]),

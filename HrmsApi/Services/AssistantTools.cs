@@ -41,8 +41,15 @@ public sealed class AssistantTools
     private bool Parent => _me.IsParent && _me.School;
     private bool Employee => _me.EmployeeId != null && !_me.IsParent;
     private bool Staff => _me.School && (_me.IsAdmin || _me.TeacherClassIds.Count > 0);
-    private bool Admin => _me.IsAdmin;
+    /// <summary>
+    /// HR / payroll look-ups (approvals, payroll, staff on leave, overview): head-office admins only —
+    /// a school group's branch admin gets the school tools for their branch (the branch filter limits them).
+    /// </summary>
+    private bool Admin => _me.IsAdmin && !BranchAdmin;
     private bool SchoolAdmin => _me.IsAdmin && _me.School;
+    private bool? _branchAdmin;
+    private bool BranchAdmin => _branchAdmin ??=
+        _db.Users.AsNoTracking().Where(u => u.Id == _me.UserId).Select(u => u.BranchId).FirstOrDefault() != null;
 
     /// <summary>Files this user may be offered, by key (see offer_download).</summary>
     private IEnumerable<string> Reports()
@@ -495,8 +502,12 @@ public sealed class AssistantTools
     {
         var classIds = await _db.Students.Where(s => _me.ChildIds.Contains(s.Id) && s.ClassId != null)
             .Select(s => s.ClassId!.Value).ToListAsync();
+        // School groups: whole-school notices of the children's branches (or of every branch)
+        var branchIds = await _db.Students.Where(s => _me.ChildIds.Contains(s.Id) && s.BranchId != null)
+            .Select(s => s.BranchId!.Value).ToListAsync();
         return await _db.Announcements.AsNoTracking()
-            .Where(a => a.ClassId == null || classIds.Contains(a.ClassId.Value))
+            .Where(a => (a.ClassId == null && (a.BranchId == null || branchIds.Contains(a.BranchId.Value)))
+                     || (a.ClassId != null && classIds.Contains(a.ClassId.Value)))
             .OrderByDescending(a => a.CreatedAt).Take(limit)
             .Select(a => new { a.Title, a.Body, date = a.CreatedAt, from = a.CreatedByName, forClass = a.Class != null ? a.Class.Name : null })
             .ToListAsync();

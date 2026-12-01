@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { selectedBranchId } from '../services/branch.service';
 
 /** localStorage flags the login page reads to explain why the user was signed out. */
 export const SIGNED_OUT_REASON = {
@@ -17,7 +18,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   if (!token) return next(req);
 
-  const cloned = req.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
+  // School groups: the branch picked at the top (the server ignores it for branch admins and non-admins)
+  const branch = selectedBranchId();
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (branch != null) headers['X-Branch-Id'] = String(branch);
+  const cloned = req.clone({ setHeaders: headers });
   return next(cloned).pipe(
     catchError((err: unknown) => {
       // The company login was refused: signed in elsewhere (one login at a time) or the token expired.

@@ -27,6 +27,8 @@ public sealed class SchoolViewer
     public List<int>  TeacherClassIds { get; init; } = new();
     /// <summary>Children of this parent (active links only).</summary>
     public List<int>  ChildIds        { get; init; } = new();
+    /// <summary>School groups: the branch a teacher works in (null: no branch / head office).</summary>
+    public int?       BranchId        { get; init; }
 
     public bool IsParent  => ParentId != null;
     public bool IsTeacher => TeacherClassIds.Count > 0;
@@ -62,7 +64,7 @@ public sealed class SchoolViewer
         var email = (user.Email ?? "").ToLower();
         var employee = string.IsNullOrEmpty(email) ? null : await db.Employees.AsNoTracking()
             .Where(e => e.Email.ToLower() == email && e.IsActive)
-            .Select(e => new { e.Id, e.Name })
+            .Select(e => new { e.Id, e.Name, e.BranchId })
             .FirstOrDefaultAsync();
         var classIds = employee == null ? new List<int>() : await db.SchoolClasses
             // Lead teacher or one of the other teachers of the class
@@ -75,7 +77,8 @@ public sealed class SchoolViewer
             Name = employee?.Name ?? user.Username,
             IsAdmin = isAdmin,
             EmployeeId = employee?.Id,
-            TeacherClassIds = classIds
+            TeacherClassIds = classIds,
+            BranchId = employee?.BranchId
         };
     }
 
@@ -130,7 +133,11 @@ public static class SchoolParticipants
     /// </summary>
     public static async Task<List<int>> StaffUserIdsAsync(HrmsDbContext db, string kind, int? classId)
     {
-        var ids = await db.Users.Where(u => u.Role == "Admin" && u.IsActive).Select(u => u.Id).ToListAsync();
+        // School groups: the head office's admins, and the branch admins of the class's branch only
+        var branchId = classId == null ? null
+            : await db.SchoolClasses.IgnoreQueryFilters().Where(c => c.Id == classId).Select(c => c.BranchId).FirstOrDefaultAsync();
+        var ids = await db.Users.Where(u => u.Role == "Admin" && u.IsActive && (u.BranchId == null || u.BranchId == branchId))
+            .Select(u => u.Id).ToListAsync();
         if (kind == Conversation.Teacher && classId != null)
         {
             var lead = await db.SchoolClasses

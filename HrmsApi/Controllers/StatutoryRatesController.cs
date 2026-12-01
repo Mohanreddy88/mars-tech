@@ -35,7 +35,7 @@ public class StatutoryRatesController : ControllerBase
         await StatutoryRates.EnsureDefaultAsync(_db);
         var sets = await _db.StatutoryRateSets.OrderByDescending(r => r.EffectiveFrom).ToListAsync();
         var usage = await _db.Payrolls
-            .Where(p => p.StatutoryRateSetId != null)
+            .Where(p => p.StatutoryRateSetId != null && p.StatutoryCountry != Countries.IndiaCode)
             .GroupBy(p => p.StatutoryRateSetId)
             .Select(g => new { Id = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Id!.Value, x => x.Count);
@@ -52,7 +52,7 @@ public class StatutoryRatesController : ControllerBase
     {
         var set = await _db.StatutoryRateSets.FindAsync(id);
         if (set is null) return NotFound(new { message = "Rate set not found." });
-        var used = await _db.Payrolls.CountAsync(p => p.StatutoryRateSetId == id);
+        var used = await _db.Payrolls.CountAsync(p => p.StatutoryRateSetId == id && p.StatutoryCountry != Countries.IndiaCode);
         return Ok(ToDto(set, used, false));
     }
 
@@ -133,7 +133,7 @@ public class StatutoryRatesController : ControllerBase
 
         await Audit("Updated", set.Id, $"Updated statutory rates \"{set.Name}\" effective {set.EffectiveFrom:dd MMM yyyy}",
             before, Snapshot(set));
-        var used = await _db.Payrolls.CountAsync(p => p.StatutoryRateSetId == id);
+        var used = await _db.Payrolls.CountAsync(p => p.StatutoryRateSetId == id && p.StatutoryCountry != Countries.IndiaCode);
         return Ok(ToDto(set, used, false));
     }
 

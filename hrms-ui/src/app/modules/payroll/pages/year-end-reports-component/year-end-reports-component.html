@@ -1,3 +1,14 @@
+@if (isIndia) {
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h2><i class="bi bi-file-earmark-ruled-fill"></i> Year-End Reports</h2>
+      <p>EA Forms (Borang EA) are for Malaysian income tax. Form 16 (TDS certificate) for India is not available yet —
+        TDS deducted each month shows on the payslips and in the payroll reports.</p>
+    </div>
+  </div>
+</div>
+} @else {
 <div class="page-container">
 
   <!-- Header -->
@@ -56,7 +67,7 @@
     </div>
     <div class="summary-card teal">
       <div class="summary-icon"><i class="bi bi-cash-coin"></i></div>
-      <div><div class="summary-value">RM {{ totalNet | number:'1.2-2' }}</div><div class="summary-label">Total Net Paid {{ selectedYear }}</div></div>
+      <div><div class="summary-value">{{ totalNet | money }}</div><div class="summary-label">Total Net Paid {{ selectedYear }}</div></div>
     </div>
   </div>
 
@@ -127,11 +138,11 @@
               <span>{{ emp.monthsProcessed }}/12 months</span>
             </div>
           </td>
-          <td class="amount">RM {{ emp.ytdGross | number:'1.2-2' }}</td>
-          <td class="amount negative">RM {{ emp.ytdEpf | number:'1.2-2' }}</td>
-          <td class="amount negative">RM {{ emp.ytdSocso | number:'1.2-2' }}</td>
-          <td class="amount negative">RM {{ emp.ytdTax | number:'1.2-2' }}</td>
-          <td class="amount net">RM {{ emp.ytdNet | number:'1.2-2' }}</td>
+          <td class="amount">{{ emp.ytdGross | money }}</td>
+          <td class="amount negative">{{ emp.ytdEpf | money }}</td>
+          <td class="amount negative">{{ emp.ytdSocso | money }}</td>
+          <td class="amount negative">{{ emp.ytdTax | money }}</td>
+          <td class="amount net">{{ emp.ytdNet | money }}</td>
           <td>
             <span class="ea-badge" [class.ready]="emp.isEaReady" [class.not-ready]="!emp.isEaReady">
               <i class="bi" [class.bi-check-circle-fill]="emp.isEaReady" [class.bi-x-circle-fill]="!emp.isEaReady"></i>
@@ -201,23 +212,23 @@
         <div class="ea-section">
           <div class="ea-section-title">Part B &mdash; Employment Income</div>
           <div class="ea-grid">
-            <div class="ea-row"><span class="ea-label">B1. Gross Salary</span><span class="ea-value amount">RM {{ eaData.totalBasicSalary | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">B2. Allowances &amp; Benefits</span><span class="ea-value amount">RM {{ eaData.totalAllowances | number:'1.2-2' }}</span></div>
-            <div class="ea-row total"><span class="ea-label">B. Total Gross Income</span><span class="ea-value amount">RM {{ eaData.totalGrossIncome | number:'1.2-2' }}</span></div>
+            <div class="ea-row"><span class="ea-label">B1. Gross Salary</span><span class="ea-value amount">{{ eaData.totalBasicSalary | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">B2. Allowances &amp; Benefits</span><span class="ea-value amount">{{ eaData.totalAllowances | money }}</span></div>
+            <div class="ea-row total"><span class="ea-label">B. Total Gross Income</span><span class="ea-value amount">{{ eaData.totalGrossIncome | money }}</span></div>
           </div>
         </div>
         <div class="ea-section">
           <div class="ea-section-title">Part C &mdash; Statutory Deductions</div>
           <div class="ea-grid">
-            <div class="ea-row"><span class="ea-label">C1. EPF (Employee)</span><span class="ea-value amount negative">RM {{ eaData.totalEpfEmployee | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C2. SOCSO (Employee)</span><span class="ea-value amount negative">RM {{ eaData.totalSocsoEmployee | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C3. PCB / MTD</span><span class="ea-value amount negative">RM {{ eaData.totalPcbMtd | number:'1.2-2' }}</span></div>
-            <div class="ea-row"><span class="ea-label">C4. Other Deductions</span><span class="ea-value amount negative">RM {{ eaData.totalOtherDeductions | number:'1.2-2' }}</span></div>
+            <div class="ea-row"><span class="ea-label">C1. EPF (Employee)</span><span class="ea-value amount negative">{{ eaData.totalEpfEmployee | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C2. SOCSO (Employee)</span><span class="ea-value amount negative">{{ eaData.totalSocsoEmployee | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C3. PCB / MTD</span><span class="ea-value amount negative">{{ eaData.totalPcbMtd | money }}</span></div>
+            <div class="ea-row"><span class="ea-label">C4. Other Deductions</span><span class="ea-value amount negative">{{ eaData.totalOtherDeductions | money }}</span></div>
           </div>
         </div>
         <div class="ea-section ea-summary">
-          <div class="ea-row total"><span class="ea-label">Taxable Income (Gross &minus; EPF)</span><span class="ea-value amount">RM {{ eaData.taxableIncome | number:'1.2-2' }}</span></div>
-          <div class="ea-row net"><span class="ea-label">Total Net Salary Paid</span><span class="ea-value amount">RM {{ eaData.totalNetSalary | number:'1.2-2' }}</span></div>
+          <div class="ea-row total"><span class="ea-label">Taxable Income (Gross &minus; EPF)</span><span class="ea-value amount">{{ eaData.taxableIncome | money }}</span></div>
+          <div class="ea-row net"><span class="ea-label">Total Net Salary Paid</span><span class="ea-value amount">{{ eaData.totalNetSalary | money }}</span></div>
         </div>
         <div class="ea-generated">Generated: {{ eaData.generatedOn }}</div>
       </ng-container>
@@ -237,3 +248,4 @@
     </div>
   </div>
 </div>
+}

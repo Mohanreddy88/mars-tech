@@ -1,3 +1,4 @@
+import { country as companyCountry } from '../country';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -120,9 +121,9 @@ export const MOODS: { value: string; icon: string }[] = [
 ];
 export const moodIcon = (m: string | null | undefined) => MOODS.find(x => x.value === m)?.icon ?? '';
 
-/** yyyy-mm-dd in Malaysia (the school's calendar), whatever the browser's time zone. */
+/** yyyy-mm-dd in the company's own time (Malaysia UTC+8, India UTC+5:30), whatever the browser's time zone. */
 export function schoolToday(): string {
-  return new Date(Date.now() + 8 * 3600_000).toISOString().substring(0, 10);
+  return new Date(Date.now() + (companyCountry().utcOffsetMinutes ?? 480) * 60_000).toISOString().substring(0, 10);
 }
 
 /** "2026-11-21" ± days. */

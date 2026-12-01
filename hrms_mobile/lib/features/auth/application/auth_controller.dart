@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/push/push_notifications.dart';
 import '../../../core/storage/session_storage.dart';
+import '../../../core/utils/branches.dart';
 import '../data/auth_repository.dart';
 import '../data/session.dart';
 
@@ -82,6 +83,7 @@ class AuthController extends Notifier<Session?> {
     if (state != null) {
       unawaited(ref.read(authRepositoryProvider).logout(deviceToken: deviceToken));
     }
+    await BranchChoice.save(null);   // the next login starts on all branches
     await _storage.clear();
     state = null;
   }

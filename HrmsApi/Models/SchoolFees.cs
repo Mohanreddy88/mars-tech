@@ -91,6 +91,8 @@ public class FeeInvoiceLine
     public string  Description { get; set; } = string.Empty;
     public decimal Amount      { get; set; }
     public int?    FeeItemId   { get; set; }
+    /// <summary>The Fees Master head this line came from (never added twice to the same invoice).</summary>
+    public int?    FeeHeadId   { get; set; }
     public int     SortOrder   { get; set; }
 
     public FeeInvoice Invoice { get; set; } = null!;
@@ -111,6 +113,8 @@ public class FeePayment
     public string?  Reference      { get; set; }
     public string   RecordedByName { get; set; } = string.Empty;
     public DateTime CreatedAt      { get; set; } = DateTime.UtcNow;
+    /// <summary>The Fee Collection receipt this payment is part of (India: one receipt, several months).</summary>
+    public int?     FeeReceiptId   { get; set; }
 
     public FeeInvoice Invoice { get; set; } = null!;
 }

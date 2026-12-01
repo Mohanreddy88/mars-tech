@@ -1,10 +1,33 @@
 <div class="school-page">
   <div class="page-header">
     <div>
-      <h3>Registrations</h3>
-      <p>Children, their parents and families. Use <strong>New registration</strong> to add a child with their mother and father in one go.</p>
+      <h3>{{ isIndia ? 'Admission' : 'Registrations' }}</h3>
+      @if (isIndia) {
+        <p>Children, their parents and families. <strong>Add Child</strong> opens the admission form; use <strong>New registration</strong> to add a child with their mother and father in one go.</p>
+      } @else {
+        <p>Children, their parents and families. Use <strong>New registration</strong> to add a child with their mother and father in one go.</p>
+      }
     </div>
     <div class="header-actions">
+      @if (isIndia) {
+        <div class="downloads">
+          <button class="btn btn-outline-primary" (click)="menuOpen = !menuOpen" [disabled]="downloading" aria-haspopup="menu" [attr.aria-expanded]="menuOpen">
+            @if (downloading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-download"></i> }
+            Downloads <i class="bi bi-chevron-down small"></i>
+          </button>
+          @if (menuOpen) {
+            <div class="downloads-backdrop" (click)="menuOpen = false"></div>
+            <div class="downloads-menu" role="menu">
+              <button role="menuitem" (click)="download('register')"><i class="bi bi-file-earmark-spreadsheet"></i> Admission Register (Excel)</button>
+              <button role="menuitem" (click)="download('idcards')"><i class="bi bi-person-badge"></i> ID cards — all children (PDF)</button>
+              <button role="menuitem" (click)="download('udise')"><i class="bi bi-cloud-arrow-up"></i> UDISE+ export (Aadhaar masked)</button>
+              <button role="menuitem" (click)="download('udise-full')"><i class="bi bi-shield-exclamation"></i> UDISE+ export with full Aadhaar</button>
+            </div>
+          }
+        </div>
+        <button class="btn btn-outline-primary" (click)="importing = true"><i class="bi bi-file-earmark-arrow-up"></i> Import from Excel</button>
+        <button class="btn btn-outline-secondary" (click)="openSettings()" title="Admission numbers"><i class="bi bi-gear"></i> Settings</button>
+      }
       <button class="btn btn-primary" (click)="wizard = true"><i class="bi bi-person-plus"></i> New registration</button>
     </div>
   </div>
@@ -28,3 +51,49 @@
 </div>
 
 @if (wizard) { <app-registration-wizard (closed)="wizardClosed($event)" /> }
+
+@if (importing) { <app-admission-import (closed)="importClosed($event)" /> }
+
+@if (settings; as s) {
+  <div class="modal-overlay" (click)="settings = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Admission settings</h5>
+        <button class="btn-close-modal" (click)="settings = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (settingsError) { <div class="alert alert-danger py-2 mb-3">{{ settingsError }}</div> }
+        <label class="toggle-wrap mb-3">
+          <input type="checkbox" [(ngModel)]="s.auto" />
+          <span class="toggle-track" [class.on]="s.auto"></span>
+          <span class="toggle-text">Give admission numbers automatically</span>
+        </label>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="adm-prefix">Prefix (optional)</label>
+            <input id="adm-prefix" type="text" [(ngModel)]="s.prefix" maxlength="20" placeholder="e.g. SVS/" [disabled]="!s.auto" />
+          </div>
+          <div class="form-group">
+            <label for="adm-next">Next number</label>
+            <input id="adm-next" type="number" [(ngModel)]="s.next" min="1" [disabled]="!s.auto" />
+          </div>
+        </div>
+        <div class="form-group mt-3">
+          <label for="adm-udise">School UDISE code</label>
+          <input id="adm-udise" type="text" inputmode="numeric" [(ngModel)]="s.udiseCode" maxlength="11" placeholder="11 digits" />
+          <div class="hint">Printed on Transfer Certificates and bonafide certificates, and on the UDISE+ export.</div>
+        </div>
+        <div class="hint">
+          @if (s.auto) { The next child gets <strong>{{ (s.prefix ?? '') + s.next }}</strong> when the admission number is left empty. Numbers already used are skipped. }
+          @else { Admission numbers are typed by the office (optional). }
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="settings = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveSettings()" [disabled]="savingSettings">
+          @if (savingSettings) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+        </button>
+      </div>
+    </div>
+  </div>
+}

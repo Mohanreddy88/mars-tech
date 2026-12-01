@@ -7,6 +7,7 @@ namespace HrmsApi.Models;
 /// Rules for an employee's identification and mobile number (same rules as the employee form):
 ///   NRIC     → exactly 12 digits (dashes/spaces are removed first), country is always Malaysia
 ///   Passport → 8–10 letters or digits (stored in capitals), issuing country required
+///   PAN      → India: 5 letters, 4 digits, 1 letter (stored in capitals), country India
 ///   Mobile   → country code like "+60" and a valid number for it (Malaysia: 012-345 6789, 03-1234 5678 —
 ///              see PhoneNumbers); stored without the code and without the leading 0
 /// </summary>
@@ -14,6 +15,7 @@ public static class EmployeeIdentity
 {
     private static readonly Regex Nric       = new(@"^\d{12}$", RegexOptions.Compiled);
     private static readonly Regex Passport   = new(@"^[A-Z0-9]{8,10}$", RegexOptions.Compiled);
+    private static readonly Regex Pan        = new(@"^[A-Z]{5}[0-9]{4}[A-Z]$", RegexOptions.Compiled);
 
     public record Result(string IdType, string IdNumber, string IdCountry, string PhoneCountryCode, string Phone, DateTime DateOfBirth);
 
@@ -23,13 +25,20 @@ public static class EmployeeIdentity
     /// <summary>Normalised values, or the first problem as (field, message).</summary>
     public static (Result? value, string? field, string? error) Check(EmployeeRequest req)
     {
-        var idType = string.Equals(req.IdType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase)
-            ? IdTypes.Passport
-            : IdTypes.Nric;
+        var idType = string.Equals(req.IdType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase) ? IdTypes.Passport
+                   : string.Equals(req.IdType, IdTypes.Pan, StringComparison.OrdinalIgnoreCase) ? IdTypes.Pan
+                   : IdTypes.Nric;
 
         var raw = (req.IcPassport ?? "").Trim();
         string idNumber, country;
-        if (idType == IdTypes.Nric)
+        if (idType == IdTypes.Pan)
+        {
+            idNumber = raw.Replace(" ", "").ToUpperInvariant();
+            if (idNumber.Length == 0) return (null, "icPassport", "PAN is required.");
+            if (!Pan.IsMatch(idNumber)) return (null, "icPassport", "PAN has 10 characters: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).");
+            country = "India";
+        }
+        else if (idType == IdTypes.Nric)
         {
             idNumber = raw.Replace("-", "").Replace(" ", "");
             if (idNumber.Length == 0) return (null, "icPassport", "NRIC number is required.");
@@ -60,7 +69,8 @@ public static class EmployeeIdentity
         return (new Result(idType, idNumber, country, code!, phone!, dob), null, null);
     }
 
-    /// <summary>Label for documents: "NRIC No." or "Passport No."</summary>
+    /// <summary>Label for documents: "NRIC No.", "Passport No." or "PAN".</summary>
     public static string Label(string? idType) =>
-        string.Equals(idType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase) ? "Passport No." : "NRIC No.";
+        string.Equals(idType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase) ? "Passport No."
+        : string.Equals(idType, IdTypes.Pan, StringComparison.OrdinalIgnoreCase) ? "PAN" : "NRIC No.";
 }

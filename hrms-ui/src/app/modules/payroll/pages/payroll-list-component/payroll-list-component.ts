@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,15 +8,18 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-payroll-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoneyInputDirective, RouterLink],
+  imports: [CommonModule, FormsModule, MoneyInputDirective, RouterLink, MoneyPipe],
   templateUrl: './payroll-list-component.html',
   styleUrls: ['./payroll-list-component.scss']
 })
 export class PayrollListComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   payrolls: any[] = [];
   filteredPayrolls: any[] = [];
   employees: any[] = [];

@@ -145,7 +145,7 @@
                 <span class="payslip-status" [ngClass]="getStatusClass(payslip.status)">{{ payslip.status }}</span>
               </div>
               <div class="payslip-amount">
-                <span class="amount">RM {{ payslip.netSalary | number:'1.2-2' }}</span>
+                <span class="amount">{{ payslip.netSalary | money }}</span>
                 <button class="btn-icon" (click)="navigateTo('/self-service/my-payslips')" title="View Details">
                   <i class="bi bi-eye"></i>
                 </button>

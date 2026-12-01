@@ -28,6 +28,7 @@ public class HrmsDbContext : DbContext
     public DbSet<AuditLog>              AuditLogs             => Set<AuditLog>();
     public DbSet<CompanySettings>       CompanySettings       => Set<CompanySettings>();
     public DbSet<StatutoryRateSet>      StatutoryRateSets     => Set<StatutoryRateSet>();
+    public DbSet<IndiaStatutoryRateSet> IndiaStatutoryRateSets => Set<IndiaStatutoryRateSet>();
     public DbSet<LeaveAttachment>       LeaveAttachments      => Set<LeaveAttachment>();
     public DbSet<DeviceToken>           DeviceTokens          => Set<DeviceToken>();
 
@@ -37,6 +38,18 @@ public class HrmsDbContext : DbContext
     public DbSet<Student>               Students              => Set<Student>();
     public DbSet<Parent>                Parents               => Set<Parent>();
     public DbSet<StudentParent>         StudentParents        => Set<StudentParent>();
+    public DbSet<AcademicYear>          AcademicYears         => Set<AcademicYear>();
+    public DbSet<StudentEnrolment>      StudentEnrolments     => Set<StudentEnrolment>();
+    public DbSet<StudentAdmission>      StudentAdmissions     => Set<StudentAdmission>();
+    public DbSet<StudentDocument>       StudentDocuments      => Set<StudentDocument>();
+    public DbSet<TransferCertificate>   TransferCertificates  => Set<TransferCertificate>();
+    public DbSet<Subject>               Subjects              => Set<Subject>();
+    public DbSet<ClassSubject>          ClassSubjects         => Set<ClassSubject>();
+    public DbSet<Exam>                  Exams                 => Set<Exam>();
+    public DbSet<ExamClass>             ExamClasses           => Set<ExamClass>();
+    public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
+    public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
+    public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -58,6 +71,10 @@ public class HrmsDbContext : DbContext
     public DbSet<FeePriceList>          FeePriceLists         => Set<FeePriceList>();
     public DbSet<FeePriceSession>       FeePriceSessions      => Set<FeePriceSession>();
     public DbSet<FeePriceCharge>        FeePriceCharges       => Set<FeePriceCharge>();
+    public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
+    public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
+    public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
+    public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<TimetableSlot>         TimetableSlots        => Set<TimetableSlot>();
     public DbSet<TimetableLog>          TimetableLogs         => Set<TimetableLog>();
@@ -67,6 +84,7 @@ public class HrmsDbContext : DbContext
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
+    public DbSet<Branch>                Branches              => Set<Branch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +95,23 @@ public class HrmsDbContext : DbContext
         {
             e.ToTable("CompanySettings");
             e.Property(x => x.Id).ValueGeneratedNever();
+        });
+
+        // ── IndiaStatutoryRateSet (PF / ESI / PT / TDS rates by effective date) ──
+        modelBuilder.Entity<IndiaStatutoryRateSet>(e =>
+        {
+            e.ToTable("IndiaStatutoryRateSets");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.EffectiveFrom).HasColumnType("date");
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.PtState).IsRequired().HasMaxLength(40);
+            e.Property(x => x.PtSlabsJson).IsRequired();
+            e.Property(x => x.TdsBandsJson).IsRequired();
+            foreach (var p in new[] { "PfEmployeeRate", "PfEmployerRate", "EpsRate", "EsiEmployeeRate", "EsiEmployerRate", "TdsCessRate" })
+                e.Property<decimal>(p).HasPrecision(6, 3);
+            foreach (var p in new[] { "PfWageCeiling", "EsiWageLimit", "TdsStandardDeduction", "TdsRebateLimit", "TdsRebateMax" })
+                e.Property<decimal>(p).HasPrecision(18, 2);
+            e.HasIndex(x => x.EffectiveFrom).IsUnique();
         });
 
         // ── StatutoryRateSet (EPF / SOCSO / EIS / PCB rates by effective date) ──
@@ -134,6 +169,9 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.EmployeeCode).IsUnique();
             e.Property(x => x.Salary).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployeeRateOverride).HasPrecision(6, 3);
+            e.Property(x => x.Uan).HasMaxLength(12);
+            e.Property(x => x.EsiNumber).HasMaxLength(17);
+            e.Property(x => x.PfBasicDa).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployerRateOverride).HasPrecision(6, 3);
 
             e.HasOne(x => x.Department)
@@ -164,6 +202,12 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.EpfEmployeeRate).HasPrecision(6, 3);
             e.Property(x => x.EpfEmployerRate).HasPrecision(6, 3);
             e.Property(x => x.StatutoryRateSetName).HasMaxLength(100);
+            e.Property(x => x.StatutoryCountry).IsRequired().HasMaxLength(2).HasDefaultValue("MY");
+            e.Property(x => x.PfWages).HasPrecision(18, 2);
+            e.Property(x => x.EpsWages).HasPrecision(18, 2);
+            e.Property(x => x.EpsEmployerAmount).HasPrecision(18, 2);
+            e.Property(x => x.EsiWages).HasPrecision(18, 2);
+            e.Property(x => x.LopDeduction).HasPrecision(18, 2);
             e.Property(x => x.GrossIncome).HasPrecision(18, 2);
             e.Property(x => x.NetSalary).HasPrecision(18, 2);
             e.Property(x => x.AttendanceHours).HasPrecision(10, 2);
@@ -390,6 +434,7 @@ public class HrmsDbContext : DbContext
         });
 
         ConfigureSchool(modelBuilder);
+        ConfigureBranches(modelBuilder);   // after the school tables: branch filters and keys
     }
 
     /// <summary>School features: classes, children, parents, announcements, messages.</summary>
@@ -399,6 +444,9 @@ public class HrmsDbContext : DbContext
         {
             e.Property(x => x.Name).IsRequired().HasMaxLength(50);
             e.Property(x => x.Description).HasMaxLength(200);
+            e.Property(x => x.Standard).HasMaxLength(20);
+            e.Property(x => x.Section).HasMaxLength(10);
+            e.Property(x => x.Medium).HasMaxLength(20);
             e.HasIndex(x => x.Name).IsUnique();
             // Deleting a teacher's employee record leaves the class without a teacher
             e.HasOne(x => x.ClassTeacher).WithMany().HasForeignKey(x => x.ClassTeacherId).OnDelete(DeleteBehavior.SetNull);
@@ -434,6 +482,9 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Email).HasMaxLength(150);
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Relationship).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Occupation).HasMaxLength(100);
+            e.Property(x => x.Qualification).HasMaxLength(100);
+            e.Property(x => x.AnnualIncome).HasPrecision(14, 2);
             e.HasIndex(x => x.UserId).IsUnique();
             // The login is removed with the parent (ParentsController deletes both)
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
@@ -517,6 +568,8 @@ public class HrmsDbContext : DbContext
 
         ConfigureSchoolDay(modelBuilder);
         ConfigureSchoolFees(modelBuilder);
+        ConfigureAdmission(modelBuilder);
+        ConfigureExams(modelBuilder);
         ConfigureAssistant(modelBuilder);
     }
 
@@ -681,6 +734,169 @@ public class HrmsDbContext : DbContext
         });
     }
 
+    private static void ConfigureExams(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Subject>(e =>
+        {
+            e.ToTable("Subjects");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<ClassSubject>(e =>
+        {
+            e.ToTable("ClassSubjects");
+            e.HasKey(x => new { x.ClassId, x.SubjectId });
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Subject).WithMany(s => s.Classes).HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Exam>(e =>
+        {
+            e.ToTable("Exams");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(40);
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.MaxMarks).HasPrecision(6, 2);
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.HasIndex(x => new { x.AcademicYearId, x.Name }).IsUnique();
+            e.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExamClass>(e =>
+        {
+            e.ToTable("ExamClasses");
+            e.HasKey(x => new { x.ExamId, x.ClassId });
+            e.HasOne(x => x.Exam).WithMany(x => x.Classes).HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamMark>(e =>
+        {
+            e.ToTable("ExamMarks");
+            e.Property(x => x.Marks).HasPrecision(6, 2);
+            e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.ExamId, x.StudentId, x.SubjectId }).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            // A subject with marks can't be deleted (SubjectsController); no second cascade path for SQL Server
+            e.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExamRemark>(e =>
+        {
+            e.ToTable("ExamRemarks");
+            e.HasKey(x => new { x.ExamId, x.StudentId });
+            e.Property(x => x.Remark).IsRequired().HasMaxLength(300);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GradeBand>(e =>
+        {
+            e.ToTable("GradeBands");
+            e.Property(x => x.Grade).IsRequired().HasMaxLength(5);
+            e.Property(x => x.MinPercent).HasPrecision(5, 2);
+            e.Property(x => x.GradePoint).HasPrecision(4, 1);
+            e.Property(x => x.Remark).HasMaxLength(40);
+        });
+    }
+
+    private static void ConfigureAdmission(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AcademicYear>(e =>
+        {
+            e.ToTable("AcademicYears");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(20);
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<StudentEnrolment>(e =>
+        {
+            e.ToTable("StudentEnrolments");
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.HasIndex(x => new { x.StudentId, x.AcademicYearId }).IsUnique();
+            e.HasIndex(x => new { x.AcademicYearId, x.ClassId });
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.AcademicYear).WithMany(y => y.Enrolments).HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Cascade);
+            // A deleted class leaves the year's record without a class (SchoolController.DeleteClass clears
+            // it first; no database cascade: SQL Server refuses a second path from classes via students)
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<StudentAdmission>(e =>
+        {
+            e.ToTable("StudentAdmissions");
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.BloodGroup).HasMaxLength(5);
+            e.Property(x => x.Religion).HasMaxLength(30);
+            e.Property(x => x.Category).HasMaxLength(10);
+            e.Property(x => x.SubCaste).HasMaxLength(60);
+            e.Property(x => x.MotherTongue).HasMaxLength(30);
+            e.Property(x => x.Nationality).HasMaxLength(30);
+            e.Property(x => x.Cwsn).HasMaxLength(60);
+            e.Property(x => x.IdentificationMark1).HasMaxLength(150);
+            e.Property(x => x.IdentificationMark2).HasMaxLength(150);
+            e.Property(x => x.AadhaarEncrypted).HasMaxLength(200);
+            e.Property(x => x.AadhaarLast4).HasMaxLength(4);
+            e.Property(x => x.Pen).HasMaxLength(11);
+            e.Property(x => x.ApaarId).HasMaxLength(12);
+            e.Property(x => x.ChildInfoId).HasMaxLength(20);
+            e.Property(x => x.AdmittedClass).HasMaxLength(50);
+            e.Property(x => x.PreviousSchool).HasMaxLength(200);
+            e.Property(x => x.PreviousClass).HasMaxLength(50);
+            e.Property(x => x.PreviousTcNo).HasMaxLength(30);
+            e.Property(x => x.PreviousTcDate).HasColumnType("date");
+            e.Property(x => x.AddressLine).HasMaxLength(250);
+            e.Property(x => x.Village).HasMaxLength(100);
+            e.Property(x => x.Mandal).HasMaxLength(100);
+            e.Property(x => x.District).HasMaxLength(100);
+            e.Property(x => x.State).HasMaxLength(60);
+            e.Property(x => x.PinCode).HasMaxLength(6);
+            e.Property(x => x.LeftOn).HasColumnType("date");
+            e.Property(x => x.LeavingReason).HasMaxLength(200);
+            e.HasIndex(x => x.Pen);
+            e.HasIndex(x => x.ApaarId);
+            e.HasOne(x => x.Student).WithOne().HasForeignKey<StudentAdmission>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudentDocument>(e =>
+        {
+            e.ToTable("StudentDocuments");
+            e.Property(x => x.DocType).IsRequired().HasMaxLength(50);
+            e.Property(x => x.FileName).IsRequired().HasMaxLength(255);
+            e.Property(x => x.ContentType).IsRequired().HasMaxLength(100);
+            e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
+            e.Property(x => x.UploadedBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TransferCertificate>(e =>
+        {
+            e.ToTable("TransferCertificates");
+            e.Property(x => x.TcNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.IssueDate).HasColumnType("date");
+            e.Property(x => x.LeavingDate).HasColumnType("date");
+            e.Property(x => x.ClassAtLeaving).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Promotion).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Concession).HasMaxLength(100);
+            e.Property(x => x.Conduct).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Reason).IsRequired().HasMaxLength(200);
+            e.Property(x => x.Remarks).HasMaxLength(300);
+            e.Property(x => x.CancelReason).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.TcNo).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            // A child with a TC can't be deleted (SchoolController.DeleteStudent): the register keeps it
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
     private static void ConfigureSchoolFees(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CompanySettings>().Property(x => x.SiblingDiscountPercent).HasPrecision(5, 2);
@@ -727,6 +943,59 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Fee Collection (India)
+        modelBuilder.Entity<FeeReceipt>(e =>
+        {
+            e.ToTable("FeeReceipts");
+            e.Property(x => x.ReceiptNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.HasIndex(x => x.FamilyReceiptNo);
+            e.Property(x => x.PaidOn).HasColumnType("date");
+            e.Property(x => x.AmountReceived).HasPrecision(12, 2);
+            e.Property(x => x.AdvanceUsed).HasPrecision(12, 2);
+            e.Property(x => x.AdvanceAdded).HasPrecision(12, 2);
+            e.Property(x => x.Methods).IsRequired().HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.CancelledByName).HasMaxLength(150);
+            e.Property(x => x.RecordedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.ReceiptNo).IsUnique();
+            e.HasIndex(x => new { x.StudentId, x.PaidOn });
+            e.HasIndex(x => x.PaidOn);
+            // Receipts are financial records: a child with receipts can't be deleted (mark inactive instead)
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Payments).WithOne().HasForeignKey(p => p.FeeReceiptId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<StudentCredit>(e =>
+        {
+            e.ToTable("StudentCredits");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Description).IsRequired().HasMaxLength(200);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Fees Master (India)
+        modelBuilder.Entity<FeeHead>(e =>
+        {
+            e.ToTable("FeeHeads");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Frequency).IsRequired().HasMaxLength(20);
+            e.Property(x => x.DueDate).HasColumnType("date");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+        });
+        modelBuilder.Entity<FeeHeadClass>(e =>
+        {
+            e.ToTable("FeeHeadClasses");
+            e.HasKey(x => new { x.FeeHeadId, x.ClassId });
+            e.HasIndex(x => x.ClassId);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.HasOne(x => x.FeeHead).WithMany(h => h.Classes).HasForeignKey(x => x.FeeHeadId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<FeeItem>(e =>
         {
             e.Property(x => x.Name).IsRequired().HasMaxLength(100);
@@ -769,6 +1038,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Description).IsRequired().HasMaxLength(150);
             e.Property(x => x.Amount).HasPrecision(10, 2);
             e.HasIndex(x => x.InvoiceId);
+            e.HasIndex(x => x.FeeHeadId);   // no FK: deleting a fee head keeps invoices as they are
             e.HasOne(x => x.Invoice).WithMany(i => i.Lines).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -802,5 +1072,177 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.Status);
             e.HasOne(x => x.Invoice).WithMany(i => i.Claims).HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
+    }
+
+    // ── Branches ─────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The branch this request is limited to (set by BranchScopeMiddleware for admins); null = every
+    /// branch — also for teachers, parents, employees and background work. The query filters below
+    /// read it, so every school query of a branch admin (or of an admin who picked a branch) only
+    /// returns that branch's classes, children and everything that hangs off them.
+    /// </summary>
+    public int? BranchFilter { get; set; }
+
+    /// <summary>
+    /// Staff of one branch only — set just for the report pages (Insights, Analytics, the HR part of
+    /// the Dashboard; see <c>StaffFollowsBranchAttribute</c>) when the head office picked a branch.
+    /// Payroll runs, leave approvals and the statutory returns always see every employee.
+    /// </summary>
+    public int? StaffBranchFilter { get; set; }
+
+    private void ConfigureBranches(ModelBuilder b)
+    {
+        b.Entity<Branch>(e =>
+        {
+            e.ToTable("Branches");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Code).HasMaxLength(10);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        // A branch with classes, children, staff or logins can't be deleted (Restrict)
+        b.Entity<SchoolClass>(e =>
+        {
+            e.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+            // Class names are unique within a branch (both branches can have "LKG-A")
+            e.HasIndex(x => x.Name).IsUnique(false);
+            e.HasIndex(x => new { x.BranchId, x.Name }).IsUnique();
+        });
+        b.Entity<Student>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Employee>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<User>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeeHead>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Announcement>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SchoolBanner>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Story>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Parent>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+
+        // ── What a branch-limited request sees ──
+        // Classes and children of the branch
+        b.Entity<SchoolClass>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<Student>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Everything kept per child
+        b.Entity<StudentParent>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentAttendance>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ParentNote>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<PickupPerson>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<DailyReport>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<Conversation>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ChatMessage>().HasQueryFilter(x => BranchFilter == null || x.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<FeeInvoice>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<FeeInvoiceLine>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeePayment>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeePaymentClaim>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
+        b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentCredit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentDeposit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentFeeAddOn>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentAdmission>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentDocument>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<StudentEnrolment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<TransferCertificate>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamMark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        // Everything kept per class
+        b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<ClassSubject>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<ExamClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<FeeHeadClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        // Parents with a child in the branch (Children is already limited to the branch), or added in it
+        b.Entity<Parent>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter || x.Children.Any());
+        // Fees for every branch or this one; notices, banners and stories of this branch
+        b.Entity<FeeHead>().HasQueryFilter(x => BranchFilter == null || x.BranchId == null || x.BranchId == BranchFilter);
+        b.Entity<Announcement>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<SchoolBanner>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<Story>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Report pages only: staff and their HR records of the branch picked
+        b.Entity<Employee>().HasQueryFilter(x => StaffBranchFilter == null || x.BranchId == StaffBranchFilter);
+        b.Entity<Payroll>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<Attendance>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<AttendancePeriod>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<Timesheet>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<LeaveRequest>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+        b.Entity<EmployeeLeaveBalance>().HasQueryFilter(x => StaffBranchFilter == null || x.Employee.BranchId == StaffBranchFilter);
+
+        // Rows that hang off the filtered ones follow them (no orphans in a branch view)
+        b.Entity<AnnouncementRead>().HasQueryFilter(x => BranchFilter == null || x.Announcement.BranchId == BranchFilter);
+        b.Entity<ConversationRead>().HasQueryFilter(x => BranchFilter == null || x.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<ChatAttachment>().HasQueryFilter(x => BranchFilter == null || x.Message.Conversation.Student.BranchId == BranchFilter);
+        b.Entity<DailyReportPhoto>().HasQueryFilter(x => BranchFilter == null || x.Report.Student.BranchId == BranchFilter);
+        b.Entity<StoryMedia>().HasQueryFilter(x => BranchFilter == null || x.Story.BranchId == BranchFilter);
+        b.Entity<TimetableLog>().HasQueryFilter(x => BranchFilter == null || x.Slot.Class.BranchId == BranchFilter);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampBranches();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampBranches();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Keeps branch tags right on every save, in one place:
+    ///   • a child's branch follows their class;
+    ///   • notices, banners and stories for a class get the class's branch;
+    ///   • a branch-limited request (branch admin, or a branch picked in the header) can only add to,
+    ///     or move things into, its own branch — whatever the client sent.
+    /// </summary>
+    private void StampBranches()
+    {
+        var entries = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .ToList();
+        if (entries.Count == 0) return;
+
+        // The class's branch: a class saved in this same call is only in memory yet
+        (bool Found, int? BranchId) ClassBranchOf(int classId)
+        {
+            var local = SchoolClasses.Local.FirstOrDefault(c => c.Id == classId);
+            if (local != null) return (true, local.BranchId);
+            var row = SchoolClasses.IgnoreQueryFilters().Where(c => c.Id == classId).Select(c => new { c.BranchId }).FirstOrDefault();
+            return row == null ? (false, null) : (true, row.BranchId);
+        }
+        // Unknown class: keep what is there
+        int? ClassBranch(int? classId, int? keep) =>
+            classId is { } id && ClassBranchOf(id) is { Found: true } c ? c.BranchId : keep;
+
+        foreach (var entry in entries)
+        {
+            switch (entry.Entity)
+            {
+                case Student s:
+                    if (entry.State == EntityState.Added || entry.Property(nameof(Student.ClassId)).IsModified)
+                        s.BranchId = s.ClassId != null ? ClassBranch(s.ClassId, s.BranchId) : s.BranchId ?? BranchFilter;
+                    break;
+                case Announcement a when a.ClassId != null:
+                    a.BranchId = ClassBranch(a.ClassId, a.BranchId);
+                    break;
+                case SchoolBanner bn when bn.ClassId != null:
+                    bn.BranchId = ClassBranch(bn.ClassId, bn.BranchId);
+                    break;
+                case Story st when st.ClassId != null:
+                    st.BranchId = ClassBranch(st.ClassId, st.BranchId);
+                    break;
+            }
+
+            if (BranchFilter == null) continue;
+            // Branch-limited: new things go into this branch; nothing is moved to another one
+            var prop = entry.Metadata.FindProperty("BranchId");
+            if (prop == null || entry.Entity is User || entry.Entity is Branch) continue;
+            var p = entry.Property("BranchId");
+            if (entry.State == EntityState.Added && (p.CurrentValue == null || !Equals(p.CurrentValue, BranchFilter)))
+                p.CurrentValue = BranchFilter;
+            else if (entry.State == EntityState.Modified && p.IsModified && !Equals(p.CurrentValue, BranchFilter))
+                p.CurrentValue = p.OriginalValue;
+        }
     }
 }

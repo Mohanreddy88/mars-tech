@@ -1,3 +1,4 @@
+@if (isIndia) { <app-india-statutory-rates /> } @else {
 <div class="rates-page">
 
   <div class="page-header">
@@ -312,3 +313,4 @@
   (confirmed)="onConfirmDelete()"
   (cancelled)="onCancelDelete()"
 ></app-confirm-modal>
+}

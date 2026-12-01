@@ -1,0 +1,181 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Academic Year &amp; Promotion</h3>
+      <p>School years, the current year, and moving each class up at the end of the year.</p>
+    </div>
+    @if (data) {
+      <div class="header-actions">
+        <button class="btn btn-primary" (click)="openAdd()"><i class="bi bi-plus-lg"></i> Add {{ data.suggested.name }}</button>
+      </div>
+    }
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+  } @else if (data && data.years.length === 0) {
+    <div class="table-card empty-state">
+      <i class="bi bi-calendar-range"></i>
+      <h5>No academic year yet</h5>
+      <p>Add {{ data.suggested.name }}: it becomes the current year and your {{ data.activeChildren }} children are put on it in their present class.
+        Roll numbers and year-end promotion work from there.</p>
+      <button class="btn btn-primary" (click)="openAdd()"><i class="bi bi-plus-lg"></i> Add {{ data.suggested.name }}</button>
+    </div>
+  } @else if (data) {
+    <div class="table-card mb-4">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr><th>Year</th><th>From</th><th>To</th><th>Children</th><th>Year-end decisions</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          @for (y of data.years; track y.id) {
+            <tr>
+              <td><strong>{{ y.name }}</strong> @if (y.isCurrent) { <span class="status-pill active-pill ms-1">Current</span> }</td>
+              <td>{{ y.startDate | date:'d MMM yyyy' }}</td>
+              <td>{{ y.endDate | date:'d MMM yyyy' }}</td>
+              <td>{{ y.children }}</td>
+              <td>@if (y.isCurrent) { {{ y.decided }} of {{ y.children }} } @else { <span class="text-muted">—</span> }</td>
+              <td class="actions-cell">
+                @if (!y.isCurrent) {
+                  <button class="btn btn-sm btn-outline-primary me-1" (click)="confirmCurrent = y">Make current</button>
+                }
+                <button class="btn btn-sm btn-warning me-1" (click)="openEdit(y)" title="Edit"><i class="bi bi-pencil"></i></button>
+                @if (canDelete(y)) {
+                  <button class="btn btn-sm btn-danger" (click)="confirmDelete = y" title="Delete"><i class="bi bi-trash"></i></button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Year-end promotion -->
+    <div class="table-card p-3">
+      <h5 class="mb-1"><i class="bi bi-arrow-up-circle"></i> Year-end promotion</h5>
+      @if (!current) {
+        <p class="text-muted mb-0">Make one of the years current first.</p>
+      } @else if (!next) {
+        <p class="text-muted mb-0">Add the next year (after {{ current.name }}) first, then promote each class into it.</p>
+      } @else {
+        <p class="text-muted small">From <strong>{{ current.name }}</strong> to <strong>{{ next.name }}</strong>. Choose a class, decide for each child,
+          and save. Children move to their new class when you make {{ next.name }} current.</p>
+        <div class="filters-row">
+          <select [(ngModel)]="classId" (ngModelChange)="loadPromotion()" aria-label="Class">
+            <option [ngValue]="null">— Choose a class —</option>
+            @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }} ({{ c.studentCount }})</option> }
+          </select>
+        </div>
+
+        @if (promotionError) { <div class="alert alert-danger py-2">{{ promotionError }}</div> }
+        @if (loadingView) { <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div> }
+
+        @if (view; as v) {
+          @if (rows.length === 0) {
+            <p class="text-muted">No children in this class.</p>
+          } @else {
+            <div class="promo-bar">
+              <label for="promo-to">Promote to</label>
+              <select id="promo-to" [(ngModel)]="toClassId">
+                <option [ngValue]="null">— Choose —</option>
+                @for (c of v.classes; track c.id) { @if (c.id !== classId) { <option [ngValue]="c.id">{{ c.name }}</option> } }
+              </select>
+              @if (v.suggestedClassId && toClassId === v.suggestedClassId) { <span class="cell-sub">(the next class)</span> }
+              <span class="ms-auto"></span>
+              <button class="btn btn-sm btn-outline-success" (click)="setAll('Promote')">All promoted</button>
+            </div>
+            <table class="table align-middle mb-3">
+              <thead><tr><th>Roll</th><th>Child</th><th>Decision</th><th>Next year</th></tr></thead>
+              <tbody>
+                @for (r of rows; track r.id) {
+                  <tr>
+                    <td class="text-muted">{{ r.rollNo ?? '—' }}</td>
+                    <td><strong>{{ r.fullName }}</strong> @if (r.admissionNo) { <div class="cell-sub">#{{ r.admissionNo }}</div> }</td>
+                    <td>
+                      <div class="decision">
+                        <label><input type="radio" [name]="'d' + r.id" value="Promote" [(ngModel)]="r.action" /> Promote</label>
+                        <label><input type="radio" [name]="'d' + r.id" value="Detain" [(ngModel)]="r.action" /> Keep back</label>
+                        <label><input type="radio" [name]="'d' + r.id" value="Leave" [(ngModel)]="r.action" /> Left the school</label>
+                      </div>
+                      @if (r.action === 'Leave') {
+                        <input type="text" class="mt-1" [(ngModel)]="r.leavingReason" maxlength="200" placeholder="Reason (e.g. Completed 10th, Moved to another town)" />
+                      }
+                    </td>
+                    <td>
+                      @switch (r.action) {
+                        @case ('Promote') { {{ className(toClassId) }} }
+                        @case ('Detain') { {{ className(classId) }} (same class) }
+                        @case ('Leave') { <span class="text-muted">Marked inactive</span> }
+                        @default { <span class="tag warn">No decision</span> }
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <div class="d-flex justify-content-end">
+              <button class="btn btn-primary" (click)="promote()" [disabled]="promoting || chosen === 0">
+                @if (promoting) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                Save decisions for {{ chosen }} child{{ chosen === 1 ? '' : 'ren' }}
+              </button>
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+</div>
+
+@if (yearForm; as f) {
+  <div class="modal-overlay" (click)="yearForm = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit academic year' : 'Add academic year' }}</h5>
+        <button class="btn-close-modal" (click)="yearForm = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (yearError) { <div class="alert alert-danger py-2 mb-3">{{ yearError }}</div> }
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label for="ay-name">Name</label>
+            <input id="ay-name" type="text" [(ngModel)]="f.name" maxlength="20" placeholder="2026-27" />
+          </div>
+          <div class="form-group">
+            <label for="ay-start">First day</label>
+            <input id="ay-start" type="date" [(ngModel)]="f.startDate" />
+          </div>
+          <div class="form-group">
+            <label for="ay-end">Last day</label>
+            <input id="ay-end" type="date" [(ngModel)]="f.endDate" />
+          </div>
+        </div>
+        <div class="hint">The same April–March session as the fees. Change the dates if your school counts the year differently.</div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="yearForm = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveYear()" [disabled]="savingYear || !f.name.trim() || !f.startDate || !f.endDate">
+          @if (savingYear) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-modal
+  [show]="!!confirmCurrent"
+  title="Change the current year"
+  [message]="currentMessage(confirmCurrent)"
+  confirmText="Make current"
+  (confirmed)="makeCurrent()"
+  (cancelled)="confirmCurrent = null">
+</app-confirm-modal>
+
+<app-confirm-modal
+  [show]="!!confirmDelete"
+  title="Delete academic year"
+  [message]="'Delete ' + (confirmDelete?.name ?? '') + '? The promotion decisions made into it are removed too.'"
+  variant="danger"
+  confirmText="Delete"
+  (confirmed)="deleteYear()"
+  (cancelled)="confirmDelete = null">
+</app-confirm-modal>

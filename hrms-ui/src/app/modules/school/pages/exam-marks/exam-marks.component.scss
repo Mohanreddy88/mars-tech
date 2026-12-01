@@ -1,0 +1,20 @@
+.seg {
+  display: inline-flex; border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden;
+  button {
+    border: none; background: #fff; padding: 6px 14px; font-weight: 600; color: #4b5563; cursor: pointer;
+    i { margin-right: 4px; }
+    &.on { background: #2563eb; color: #fff; }
+  }
+}
+.subject-tabs {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;
+  button {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 16px; padding: 4px 12px; font-size: 13px; cursor: pointer;
+    &.on { background: #1e3a8a; border-color: #1e3a8a; color: #fff; }
+  }
+}
+.marks-table input[type="number"] { width: 90px; }
+.results-wrap { overflow-x: auto; }
+.results-table { font-size: 13px; }
+.nowrap { white-space: nowrap; }
+.remark { min-width: 180px; width: 100%; }

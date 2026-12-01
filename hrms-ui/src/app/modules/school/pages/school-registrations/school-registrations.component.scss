@@ -9,3 +9,14 @@
   }
 }
 
+.downloads { position: relative; display: inline-block; }
+.downloads-backdrop { position: fixed; inset: 0; z-index: 20; }
+.downloads-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 21; min-width: 290px;
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px;
+  button {
+    display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; text-align: left;
+    padding: 8px 12px; border-radius: 6px; font-size: 14px; color: #1f2937; cursor: pointer;
+    &:hover { background: #f3f4f6; }
+  }
+}

@@ -8,11 +8,13 @@ import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { formatPhone, joinPhone } from '../../../../shared/phone';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { SchoolService } from '../../../../core/services/school.service';
 
 @Component({
   selector: 'app-employee-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './employee-directory-component.html',
   styleUrl: './employee-directory-component.scss'
 })
@@ -25,16 +27,20 @@ export class EmployeeDirectoryComponent implements OnInit {
   searchTerm = '';
   selectedDepartment = 'All';
   apiUrl = environment.apiUrl;
+  /** School features on: "Staff Directory". */
+  isSchool = false;
 
   constructor(
     private reportsService: ReportsService,
     private loadingService: LoadingService,
-    private toast: ToastService
-  ,
-    private router: Router
+    private toast: ToastService,
+    private router: Router,
+    private schoolService: SchoolService
   ) {}
 
   ngOnInit(): void {
+    this.schoolService.me$.subscribe(me => this.isSchool = !!me?.enabled);
+    this.schoolService.loadMe().subscribe();
     this.loadDirectory();
   }
 

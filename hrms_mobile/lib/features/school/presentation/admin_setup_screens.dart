@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/phone.dart';
+import '../../../core/utils/branches.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_admin.dart';
 import '../data/school_models.dart' show ymdToDate, schoolToday;
@@ -106,7 +108,15 @@ class _ClassSheetState extends ConsumerState<_ClassSheet> {
   /// Other teachers of the class (besides the lead).
   late final Set<int> _others = {...?widget.item?.teacherIds};
   late bool _active = widget.item?.isActive ?? true;
+  /// School groups: the class's branch (head office on "All branches" chooses it).
+  late int? _branch = widget.item?.branchId;
   List<EmployeeRef> _teachers = [];
+
+  /// The head office on "All branches" picks the branch; otherwise it is the branch shown.
+  bool get _pickBranch {
+    final info = ref.watch(branchInfoProvider).valueOrNull;
+    return info != null && info.hasBranches && !info.isBranchAdmin && BranchChoice.id == null;
+  }
   bool _saving = false;
   String? _error;
 
@@ -139,6 +149,7 @@ class _ClassSheetState extends ConsumerState<_ClassSheet> {
         'teacherIds': _others.where((t) => t != _teacher).toList(),
         'sortOrder': int.tryParse(_order.text.trim()) ?? 0,
         'isActive': _active,
+        'branchId': _branch,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -167,6 +178,23 @@ class _ClassSheetState extends ConsumerState<_ClassSheet> {
           Text(widget.item == null ? 'Add class' : 'Edit class', style: Theme.of(context).textTheme.titleLarge),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
           TextField(controller: _name, maxLength: 50, decoration: const InputDecoration(labelText: 'Name', hintText: 'e.g. N2 or K1 Sunflower')),
+          // School groups: which branch the class belongs to
+          if (_pickBranch)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<int?>(
+                initialValue: _branch,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: 'Branch',
+                    helperText: widget.item != null ? 'Moving the class moves its children too' : null),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Choose the branch')),
+                  for (final b in ref.watch(branchInfoProvider).valueOrNull?.active ?? const <BranchItem>[])
+                    DropdownMenuItem<int?>(value: b.id, child: Text(b.name)),
+                ],
+                onChanged: (v) => setState(() => _branch = v),
+              ),
+            ),
           DropdownButtonFormField<int?>(
             value: _teacher != null && !teacherIds.contains(_teacher) && _teachers.isNotEmpty ? null : _teacher,
             isExpanded: true,
@@ -555,8 +583,10 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
               decoration: boxDecoration('Allergies / medical notes', hint: 'Shown to the class teacher', icon: Icons.medical_information_outlined)),
           TextField(controller: _ecName, maxLength: 150, textCapitalization: TextCapitalization.words,
               decoration: boxDecoration('Emergency contact name', icon: Icons.contact_emergency_outlined)),
-          TextField(controller: _ecPhone, maxLength: 20, keyboardType: TextInputType.phone,
-              decoration: boxDecoration('Emergency contact phone', hint: '012-345 6789', icon: Icons.phone_outlined)),
+          TextField(controller: _ecPhone, maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)), keyboardType: TextInputType.phone,
+              inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+              decoration: phoneDecoration(boxDecoration('Emergency contact phone', hint: '012-345 6789', icon: Icons.phone_outlined),
+                  ref.watch(indiaPhonesProvider))),
           TextField(controller: _notes, maxLength: 1000, maxLines: 3, minLines: 2,
               decoration: boxDecoration('Other notes (optional)', icon: Icons.notes_outlined)),
         ]),
@@ -775,8 +805,10 @@ class _ParentFormScreenState extends ConsumerState<ParentFormScreen> {
           TextField(controller: _email, maxLength: 150, keyboardType: TextInputType.emailAddress, autocorrect: false,
               decoration: boxDecoration('Email', icon: Icons.email_outlined,
                   helper: hasLogin ? 'The login (${p!.username}) uses this email.' : 'Needed for the parent app login.')),
-          TextField(controller: _phone, maxLength: 20, keyboardType: TextInputType.phone,
-              decoration: boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined)),
+          TextField(controller: _phone, maxLength: phoneMaxLength(ref.watch(indiaPhonesProvider)), keyboardType: TextInputType.phone,
+              inputFormatters: phoneFormatters(ref.watch(indiaPhonesProvider)),
+              decoration: phoneDecoration(boxDecoration('Phone', hint: '012-345 6789', icon: Icons.phone_outlined),
+                  ref.watch(indiaPhonesProvider))),
         ]),
         if (p != null) ...[
           const SectionTitle('Children', subtitle: 'Linked on the child\'s screen or under Families.'),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/back_to_home.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
 
@@ -25,13 +26,14 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   Widget build(BuildContext context) {
     final employees = ref.watch(employeesProvider);
     final theme = Theme.of(context);
+    final school = ref.watch(schoolOnProvider);
 
     return Scaffold(
-      appBar: AppBar(leading: const BackToHomeButton(), title: const Text('Employees')),
+      appBar: AppBar(leading: const BackToHomeButton(), title: Text(school ? 'Teachers & Staff' : 'Employees')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push(Routes.employeeForm),
         icon: const Icon(Icons.person_add_alt),
-        label: const Text('Add employee'),
+        label: Text(school ? 'Add teacher/staff' : 'Add employee'),
       ),
       body: Column(
         children: [
@@ -83,7 +85,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                           children: [
                             const SizedBox(height: 80),
                             Center(
-                              child: Text('No employees found',
+                              child: Text(school ? 'No teachers or staff found' : 'No employees found',
                                   style: theme.textTheme.bodyLarge
                                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                             ),

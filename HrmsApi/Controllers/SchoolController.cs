@@ -16,15 +16,22 @@ namespace HrmsApi.Controllers;
 [ApiController]
 [Route("api/school")]
 [Authorize]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class SchoolController : ControllerBase
 {
     private readonly HrmsDbContext _db;
     private readonly ICompanySettingsService _settings;
     private readonly IAuditService _audit;
+    /// <summary>Server secret for the Aadhaar numbers on the India admission form (SecretBox).</summary>
+    private readonly string _secret;
 
-    public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    private readonly IMediaStore? _media;
+
+    public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit,
+        IConfiguration? config = null, IMediaStore? media = null)
     {
-        _db = db; _settings = settings; _audit = audit;
+        _db = db; _settings = settings; _audit = audit; _media = media;
+        _secret = config?["Jwt:Key"] ?? "";
     }
 
     // ── Switch and "me" ─────────────────────────────────────────────
@@ -61,6 +68,11 @@ public class SchoolController : ControllerBase
             isParent  = me.IsParent,
             classes,
             children,
+            // The School menu for this company's country (empty when it doesn't apply to this login)
+            menu = !enabled ? Array.Empty<SchoolMenuItem>()
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country)
+                 : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country)
+                 : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),
             // The school's contact details (Company Settings), for the parent app's "School" page
             school = new
             {
@@ -106,10 +118,16 @@ public class SchoolController : ControllerBase
 
     /// <summary>PUT /api/school/settings — switch the school features on or off (Company Settings).</summary>
     [HttpPut("settings")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateSettings([FromBody] SchoolSettingsRequest req)
     {
         var settings = await _settings.GetAsync();
+        // "Company" / "School" companies have the switch fixed by their type (Super Admin portal)
+        if (!CompanyTypes.AdminControlsSchoolSwitch(settings.CompanyType) && settings.SchoolFeaturesEnabled != req.Enabled)
+            return BadRequest(new { message = settings.CompanyType == CompanyTypes.School
+                ? "School features are always on for a school. Ask Mars HRMS support to change the company type."
+                : "School features are off for this company type. Ask Mars HRMS support to change the company type." });
         if (settings.SchoolFeaturesEnabled != req.Enabled)
         {
             settings.SchoolFeaturesEnabled = req.Enabled;
@@ -143,6 +161,7 @@ public class SchoolController : ControllerBase
     /// automatic check-out, and whether the automatic steps run.
     /// </summary>
     [HttpPut("times")]
+    [HeadOfficeOnly]   // shared by every branch
     [Authorize(Roles = UserAccess.Admin)]
     public async Task<IActionResult> UpdateTimes([FromBody] SchoolTimesRequest req)
     {
@@ -194,7 +213,8 @@ public class SchoolController : ControllerBase
         return Ok(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
             .Select(c => new
             {
-                c.Id, c.Name, c.Description, c.SortOrder, c.IsActive, c.ClassTeacherId,
+                c.Id, c.Name, c.Description, c.SortOrder, c.IsActive, c.ClassTeacherId, c.Standard, c.Section, c.Medium,
+                c.BranchId, branchName = c.Branch != null ? c.Branch.Name : null,
                 classTeacherName = c.ClassTeacher != null ? c.ClassTeacher.Name : null,
                 // Other teachers of the class (parents see only the lead, ClassTeacherName)
                 teacherIds   = c.Teachers.Select(t => t.EmployeeId).ToList(),
@@ -208,10 +228,12 @@ public class SchoolController : ControllerBase
     [RequiresSchoolFeatures]
     public async Task<IActionResult> CreateClass([FromBody] SchoolClassRequest req)
     {
-        var error = await ValidateClassAsync(req, null);
+        var (branchId, branchError) = await TargetBranchAsync(req.BranchId, null);
+        if (branchError != null) return BadRequest(branchError);
+        var error = await ValidateClassAsync(req, null, branchId);
         if (error != null) return BadRequest(error);
 
-        var c = new SchoolClass();
+        var c = new SchoolClass { BranchId = branchId };
         ApplyClass(c, req);
         _db.SchoolClasses.Add(c);
         await _db.SaveChangesAsync();
@@ -220,16 +242,65 @@ public class SchoolController : ControllerBase
         return Ok(new { c.Id });
     }
 
+    /// <summary>
+    /// POST /api/school/classes/standard — add the usual Indian classes (Play … 12th) from one class
+    /// to another, with sections ("1st-A", "1st-B"). Classes that already exist (same name) are left
+    /// as they are, so it can be run again to add more.
+    /// </summary>
+    [HttpPost("classes/standard")]
+    [Authorize(Roles = UserAccess.Admin)]
+    [RequiresSchoolFeatures]
+    public async Task<IActionResult> CreateStandardClasses([FromBody] StandardClassesRequest req)
+    {
+        var names = StandardClasses.Names(req.From ?? "", req.To ?? "", req.Sections ?? new());
+        if (names.Count == 0) return BadRequest(new { message = "Choose the first and last class (the last can't come before the first)." });
+        var (branchId, branchError) = await TargetBranchAsync(req.BranchId, null);
+        if (branchError != null) return BadRequest(branchError);
+
+        var medium = string.IsNullOrWhiteSpace(req.Medium) ? null : req.Medium.Trim();
+        if (medium != null && !IndiaSchool.Mediums.Contains(medium)) return BadRequest(new { message = "Choose the medium from the list." });
+        // Names already used in this branch (another branch may have the same classes)
+        var existing = (await _db.SchoolClasses.IgnoreQueryFilters().Where(c => c.BranchId == branchId).Select(c => c.Name).ToListAsync())
+            .Select(n => n.Trim().ToLowerInvariant()).ToHashSet();
+        var order = (await _db.SchoolClasses.MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1;
+        var added = new List<string>();
+        foreach (var name in names.Where(n => !existing.Contains(n.ToLowerInvariant())))
+        {
+            // "1st-A" → standard "1st", section "A" (used for promotion to the next class)
+            var dash = name.LastIndexOf('-');
+            var hasSection = dash > 0 && StandardClasses.Sections.Contains(name[(dash + 1)..]);
+            _db.SchoolClasses.Add(new SchoolClass
+            {
+                Name = name, SortOrder = order++, Medium = medium, BranchId = branchId,
+                Standard = hasSection ? name[..dash] : name,
+                Section  = hasSection ? name[(dash + 1)..] : null
+            });
+            added.Add(name);
+        }
+        await _db.SaveChangesAsync();
+        if (added.Count > 0)
+            await Audit("Created", "SchoolClass", "0", $"Set up {added.Count} standard class(es): {string.Join(", ", added.Take(20))}{(added.Count > 20 ? " …" : "")}");
+        return Ok(new { added = added.Count, skipped = names.Count - added.Count });
+    }
+
     [HttpPut("classes/{id:int}")]
     [Authorize(Roles = UserAccess.Admin)]
     [RequiresSchoolFeatures]
     public async Task<IActionResult> UpdateClass(int id, [FromBody] SchoolClassRequest req)
     {
         var c = await _db.SchoolClasses.FindAsync(id) ?? throw new KeyNotFoundException("Class not found.");
-        var error = await ValidateClassAsync(req, id);
+        var (branchId, branchError) = await TargetBranchAsync(req.BranchId, c.BranchId);
+        if (branchError != null) return BadRequest(branchError);
+        var error = await ValidateClassAsync(req, id, branchId);
         if (error != null) return BadRequest(error);
 
         ApplyClass(c, req);
+        if (c.BranchId != branchId)
+        {
+            // The head office moved the class to another branch: its children go with it
+            c.BranchId = branchId;
+            foreach (var s in await _db.Students.IgnoreQueryFilters().Where(s => s.ClassId == id).ToListAsync()) s.BranchId = branchId;
+        }
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
         await Audit("Updated", "SchoolClass", c.Id.ToString(), $"Updated class {c.Name}");
@@ -247,23 +318,57 @@ public class SchoolController : ControllerBase
         if (children > 0)
             return BadRequest(new { message = $"{c.Name} still has {children} child{(children == 1 ? "" : "ren")}. Move them to another class first, or mark the class inactive." });
 
+        // Past academic years keep their records, without the class
+        foreach (var e in await _db.StudentEnrolments.Where(e => e.ClassId == id).ToListAsync()) e.ClassId = null;
+
         _db.SchoolClasses.Remove(c);
         await _db.SaveChangesAsync();
         await Audit("Deleted", "SchoolClass", id.ToString(), $"Deleted class {c.Name}");
         return NoContent();
     }
 
-    private async Task<object?> ValidateClassAsync(SchoolClassRequest req, int? id)
+    /// <summary>
+    /// The branch a class goes into: a branch-limited request's own branch; otherwise the one the head
+    /// office chose (required once the company has branches).
+    /// </summary>
+    private async Task<(int? BranchId, object? Error)> TargetBranchAsync(int? requested, int? current)
     {
+        if (_db.BranchFilter != null) return (_db.BranchFilter, null);
+        var target = requested ?? current;
+        if (target != null && !await _db.Branches.AnyAsync(b => b.Id == target))
+            return (null, new { message = "Choose the branch from the list.", field = "branchId" });
+        if (target == null && await _db.Branches.AnyAsync())
+            return (null, new { message = "Choose the branch for this class (or pick the branch at the top first).", field = "branchId" });
+        return (target, null);
+    }
+
+    private async Task<object?> ValidateClassAsync(SchoolClassRequest req, int? id, int? branchId)
+    {
+        // India: standard + section + medium; the name defaults to "6th-B"
+        req.Standard = string.IsNullOrWhiteSpace(req.Standard) ? null : req.Standard.Trim();
+        req.Section  = string.IsNullOrWhiteSpace(req.Section) ? null : req.Section.Trim().ToUpperInvariant();
+        req.Medium   = string.IsNullOrWhiteSpace(req.Medium) ? null : req.Medium.Trim();
+        if (req.Standard != null && !StandardClasses.India.Contains(req.Standard))
+            return new { message = "Choose the class (standard) from the list.", field = "standard" };
+        if (req.Section != null && req.Standard == null)
+            return new { message = "Choose the class (standard) for this section.", field = "standard" };
+        if (req.Medium != null && !IndiaSchool.Mediums.Contains(req.Medium))
+            return new { message = "Choose the medium from the list.", field = "medium" };
+        if (string.IsNullOrWhiteSpace(req.Name) && req.Standard != null)
+            req.Name = IndiaSchool.ClassName(req.Standard, req.Section);
+
         var name = (req.Name ?? "").Trim();
         if (name.Length == 0) return new { message = "Enter the class name.", field = "name" };
-        if (await _db.SchoolClasses.AnyAsync(c => c.Id != id && c.Name.ToLower() == name.ToLower()))
+        // Unique within the branch (two branches can both have "LKG-A")
+        if (await _db.SchoolClasses.IgnoreQueryFilters().AnyAsync(c => c.Id != id && c.BranchId == branchId && c.Name.ToLower() == name.ToLower()))
             return new { message = $"There is already a class called {name}.", field = "name" };
-        if (req.ClassTeacherId != null && !await _db.Employees.AnyAsync(e => e.Id == req.ClassTeacherId && e.IsActive))
-            return new { message = "Choose an active employee as class teacher.", field = "classTeacherId" };
+        // Teachers work in one branch: only staff of the class's branch (or not tied to a branch)
+        var staff = _db.Employees.Where(e => e.IsActive && (branchId == null || e.BranchId == null || e.BranchId == branchId));
+        if (req.ClassTeacherId != null && !await staff.AnyAsync(e => e.Id == req.ClassTeacherId))
+            return new { message = "Choose an active teacher of this branch as class teacher.", field = "classTeacherId" };
         var others = (req.TeacherIds ?? new()).Distinct().Where(t => t != req.ClassTeacherId).ToList();
-        if (others.Count > 0 && await _db.Employees.CountAsync(e => others.Contains(e.Id) && e.IsActive) != others.Count)
-            return new { message = "One of the other teachers is not an active employee.", field = "teacherIds" };
+        if (others.Count > 0 && await staff.CountAsync(e => others.Contains(e.Id)) != others.Count)
+            return new { message = "One of the other teachers is not an active teacher of this branch.", field = "teacherIds" };
         if (others.Count > 0 && req.ClassTeacherId == null)
             return new { message = "Choose the lead teacher first (the one parents see).", field = "classTeacherId" };
         return null;
@@ -288,6 +393,14 @@ public class SchoolController : ControllerBase
         c.ClassTeacherId = req.ClassTeacherId;
         c.SortOrder      = req.SortOrder;
         c.IsActive       = req.IsActive;
+        // Old clients don't send these: only changed when the request has a standard, or the India
+        // form emptied it (ClearStandard)
+        if (req.Standard != null || req.ClearStandard)
+        {
+            c.Standard = req.Standard;
+            c.Section  = req.Section;
+            c.Medium   = req.Medium;
+        }
     }
 
     // ── Children ────────────────────────────────────────────────────
@@ -312,7 +425,23 @@ public class SchoolController : ControllerBase
             .ThenBy(s => s.Class != null ? s.Class.Name : "").ThenBy(s => s.FullName)
             .Select(StudentDetail).ToListAsync();
         if (me.IsAdmin) await FillSiblingsAsync(list);
+        await FillRollNumbersAsync(list);
+        // India: in roll-number order within each class
+        if (list.Any(s => s.RollNo != null))
+            list = list.GroupBy(s => s.ClassId, (_, g) => g.OrderBy(s => s.RollNo ?? int.MaxValue).ThenBy(s => s.FullName))
+                .SelectMany(g => g).ToList();
         return Ok(list);
+    }
+
+    /// <summary>Roll numbers from the current academic year (none while the school has no academic year).</summary>
+    private async Task FillRollNumbersAsync(List<StudentDto> list)
+    {
+        if (list.Count == 0) return;
+        var ids = list.Select(s => s.Id).ToList();
+        var rolls = await _db.StudentEnrolments.AsNoTracking()
+            .Where(e => e.AcademicYear.IsCurrent && e.RollNo != null && ids.Contains(e.StudentId))
+            .Select(e => new { e.StudentId, e.RollNo }).ToListAsync();
+        foreach (var r in rolls) list.First(s => s.Id == r.StudentId).RollNo = r.RollNo;
     }
 
     /// <summary>GET /api/school/students/{id} — one child (admin, their class teacher or their parent).</summary>
@@ -325,6 +454,7 @@ public class SchoolController : ControllerBase
         if (s == null) throw new KeyNotFoundException("Child not found.");
         if (me == null || !me.CanSeeStudent(s.Id, s.ClassId)) return Forbid();
         if (me.IsAdmin) await FillSiblingsAsync(new List<StudentDto> { s });
+        await FillRollNumbersAsync(new List<StudentDto> { s });
         return Ok(s);
     }
 
@@ -369,16 +499,40 @@ public class SchoolController : ControllerBase
     [RequiresSchoolFeatures]
     public async Task<IActionResult> CreateStudent([FromBody] StudentRequest req)
     {
+        var company = await _settings.GetAsync();
+        var india = Countries.For(company.Country).Code == Countries.IndiaCode;
+        if (!india) req.Admission = null;   // the admission form's details are for Indian schools
         var error = await ValidateStudentAsync(req, null);
         if (error != null) return BadRequest(error);
+        // School groups: a child's branch comes from the class, or from the branch picked at the top
+        if (req.ClassId == null && _db.BranchFilter == null && await _db.Branches.AnyAsync())
+            return BadRequest(new { message = "Choose the child's class, or pick the branch at the top first.", field = "classId" });
+
+        // India: the next admission number when the office left it empty (School → Admission → Settings)
+        if (india && company.AdmissionNoAuto && string.IsNullOrWhiteSpace(req.AdmissionNo))
+        {
+            // School groups: the child's branch (from the class, or the branch picked) numbers it
+            var branchId = req.ClassId != null
+                ? await _db.SchoolClasses.Where(c => c.Id == req.ClassId).Select(c => c.BranchId).FirstOrDefaultAsync()
+                : _db.BranchFilter;
+            req.AdmissionNo = await IndiaSchool.TakeAdmissionNoAsync(_db, company, branchId);
+        }
 
         var s = new Student();
         ApplyStudent(s, req);
         _db.Students.Add(s);
         await _db.SaveChangesAsync();
+        if (req.Admission != null)
+        {
+            var a = new StudentAdmission { StudentId = s.Id };
+            AdmissionForm.Apply(a, req.Admission, _secret);
+            _db.StudentAdmissions.Add(a);
+            await _db.SaveChangesAsync();
+        }
         await SetParentsAsync(s.Id, req.ParentIds);
-        await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}");
-        return Ok(new { s.Id });
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
+        await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}{(s.AdmissionNo != null ? $" (admission no. {s.AdmissionNo})" : "")}");
+        return Ok(new { s.Id, s.AdmissionNo });
     }
 
     [HttpPut("students/{id:int}")]
@@ -387,6 +541,8 @@ public class SchoolController : ControllerBase
     public async Task<IActionResult> UpdateStudent(int id, [FromBody] StudentRequest req)
     {
         var s = await _db.Students.FindAsync(id) ?? throw new KeyNotFoundException("Child not found.");
+        var company = await _settings.GetAsync();
+        if (Countries.For(company.Country).Code != Countries.IndiaCode) req.Admission = null;
         // Name and date of birth unchanged: the "already on the list" question was answered when the child was added
         if (string.Equals(s.FullName, req.FullName?.Trim(), StringComparison.OrdinalIgnoreCase) && s.DateOfBirth == req.DateOfBirth?.Date)
             req.AllowDuplicate = true;
@@ -394,8 +550,15 @@ public class SchoolController : ControllerBase
         if (error != null) return BadRequest(error);
 
         ApplyStudent(s, req);
+        if (req.Admission != null)
+        {
+            var a = await _db.StudentAdmissions.FindAsync(id);
+            if (a == null) _db.StudentAdmissions.Add(a = new StudentAdmission { StudentId = id });
+            AdmissionForm.Apply(a, req.Admission, _secret);
+        }
         await _db.SaveChangesAsync();
         await SetParentsAsync(s.Id, req.ParentIds);
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
         await Audit("Updated", "Student", s.Id.ToString(), $"Updated child {s.FullName}");
         return Ok(new { s.Id });
     }
@@ -414,9 +577,14 @@ public class SchoolController : ControllerBase
             return BadRequest(new { message = $"{s.FullName} has message history. Mark the child inactive instead, so the messages are kept." });
         if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
+        if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
+            return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
 
+        var hasDocuments = await _db.StudentDocuments.AnyAsync(d => d.StudentId == id);
         _db.Students.Remove(s);
         await _db.SaveChangesAsync();
+        // Uploaded admission documents (their records went with the child)
+        if (hasDocuments && _media != null) _media.DeleteFolder($"{_media.CompanyFolder}/students/{id}");
         await Audit("Deleted", "Student", id.ToString(), $"Deleted child {s.FullName}");
         return NoContent();
     }
@@ -433,6 +601,17 @@ public class SchoolController : ControllerBase
         var adm = req.AdmissionNo?.Trim();
         if (!string.IsNullOrEmpty(adm) && await _db.Students.AnyAsync(s => s.Id != id && s.AdmissionNo == adm))
             return new { message = $"Admission no. {adm} is already used.", field = "admissionNo" };
+        if (req.Admission != null)
+        {
+            var admissionError = AdmissionForm.Validate(req.Admission);
+            if (admissionError != null) return admissionError;
+            var pen = IndiaSchool.Digits(req.Admission.Pen);
+            if (pen.Length > 0 && await _db.StudentAdmissions.AnyAsync(a => a.StudentId != (id ?? 0) && a.Pen == pen))
+                return new { message = $"PEN {pen} is already on another child.", field = "admission.pen" };
+            var apaar = IndiaSchool.Digits(req.Admission.ApaarId);
+            if (apaar.Length > 0 && await _db.StudentAdmissions.AnyAsync(a => a.StudentId != (id ?? 0) && a.ApaarId == apaar))
+                return new { message = $"APAAR ID {apaar} is already on another child.", field = "admission.apaarId" };
+        }
 
         var (phone, phoneError) = PhoneNumbers.Normalize(req.EmergencyContactPhone);
         if (phoneError != null) return new { message = "Emergency contact phone: " + phoneError, field = "emergencyContactPhone" };
@@ -578,6 +757,20 @@ public class SchoolSettingsRequest
     public bool Enabled { get; set; }
 }
 
+public class StandardClassesRequest
+{
+    /// <summary>First class, e.g. "Play" or "1st" (StandardClasses.India).</summary>
+    public string? From { get; set; }
+    /// <summary>Last class, e.g. "8th".</summary>
+    public string? To { get; set; }
+    /// <summary>Sections, e.g. ["A", "B"]; empty = one class per level without a section.</summary>
+    public List<string>? Sections { get; set; }
+    /// <summary>Medium of instruction for the new classes (IndiaSchool.Mediums), optional.</summary>
+    public string? Medium { get; set; }
+    /// <summary>School groups: the branch for the new classes (head office, "All branches" view).</summary>
+    public int? BranchId { get; set; }
+}
+
 public class SchoolClassRequest
 {
     [StringLength(50)]  public string? Name { get; set; }
@@ -588,6 +781,14 @@ public class SchoolClassRequest
     public List<int>? TeacherIds { get; set; }
     public int  SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>India: standard ("6th"), section ("B") and medium; empty name = "6th-B".</summary>
+    [StringLength(20)] public string? Standard { get; set; }
+    [StringLength(10)] public string? Section { get; set; }
+    [StringLength(20)] public string? Medium { get; set; }
+    /// <summary>The India form emptied the standard: clear standard, section and medium.</summary>
+    public bool ClearStandard { get; set; }
+    /// <summary>School groups: the class's branch (head office only; a branch admin's classes stay in their branch).</summary>
+    public int? BranchId { get; set; }
 }
 
 public class StudentRequest
@@ -615,6 +816,8 @@ public class StudentRequest
     public bool? NoFatherOnRecord { get; set; }
     /// <summary>Save even though a child with the same name and date of birth exists (the office confirmed).</summary>
     public bool AllowDuplicate { get; set; }
+    /// <summary>India admission form details (ignored for other countries); null = leave unchanged.</summary>
+    public AdmissionDetailsRequest? Admission { get; set; }
 }
 
 public class StudentDto
@@ -638,6 +841,8 @@ public class StudentDto
     public bool NoFatherOnRecord { get; set; }
     /// <summary>Profile photo version (null = none): GET /api/school/students/{id}/photo?v=…</summary>
     public DateTime? PhotoUpdatedAt { get; set; }
+    /// <summary>Roll number in the current academic year (India; null without academic years).</summary>
+    public int? RollNo { get; set; }
     public List<StudentParentDto> Parents { get; set; } = new();
     /// <summary>Children sharing a parent (admins only; empty for others).</summary>
     public List<SiblingDto> Siblings { get; set; } = new();

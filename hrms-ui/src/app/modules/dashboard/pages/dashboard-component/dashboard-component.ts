@@ -3,13 +3,14 @@ import { RouterModule } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
 import { AnalyticsService, DashboardSummary } from '../../../../core/services/analytics.service';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-dashboard-component',
   standalone: true,
-  imports: [RouterModule, CommonModule],
+  imports: [RouterModule, CommonModule, MoneyPipe],
   templateUrl: './dashboard-component.html',
   styleUrl: './dashboard-component.scss',
 })

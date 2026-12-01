@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import {
   provideRouter,
   RouteReuseStrategy,
@@ -11,6 +11,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { loadingInterceptor } from './core/interceptors/loading.interceptor';
 import { NoReuseStrategy } from './core/strategies/reuse.strategy';
+import { CompanySettingsService } from './core/services/company-settings.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -29,6 +30,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([loadingInterceptor, authInterceptor])),
     // NoReuseStrategy: every route navigation recreates the component fresh
     // so ngOnInit always fires and data is always fetched from the API
-    { provide: RouteReuseStrategy, useClass: NoReuseStrategy }
+    { provide: RouteReuseStrategy, useClass: NoReuseStrategy },
+    // Company branding and country (currency, local time) before the first page shows
+    provideAppInitializer(() => inject(CompanySettingsService).init())
   ]
 };

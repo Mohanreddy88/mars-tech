@@ -7,8 +7,13 @@
     @if (branding?.isConfigured) {
       <div class="brand-company">{{ branding!.displayName }}</div>
     }
-    <h2 class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</h2>
-    <p class="brand-subtitle">{{ isAdmin ? 'Manage Employees & Data' : isParent ? 'Your children at school' : 'Employee Self-Service' }}</p>
+    @if (isAdmin && branding?.companyType === 'School') {
+      <h2 class="brand-title">School Dashboard</h2>
+      <p class="brand-subtitle">Manage Students, Staff & Fees</p>
+    } @else {
+      <h2 class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</h2>
+      <p class="brand-subtitle">{{ isAdmin ? 'Manage Employees & Data' : isParent ? 'Your children at school' : 'Employee Self-Service' }}</p>
+    }
     @if (isAdmin && branding && !branding.isConfigured) {
       <a class="brand-setup" routerLink="/master/company-settings">
         <i class="bi bi-exclamation-triangle-fill"></i> Set up company details
@@ -29,10 +34,10 @@
         <span>Dashboard</span>
       </li>
 
-      <!-- 3. Employees -->
+      <!-- 3. Employees (a school calls them Teachers & Staff) -->
       <li routerLink="/employees" routerLinkActive="active-menu">
         <i class="bi bi-people-fill"></i>
-        <span>Employees</span>
+        <span>{{ school ? 'Teachers & Staff' : 'Employees' }}</span>
       </li>
 
       <!-- School (only for companies with school features on) -->
@@ -40,58 +45,34 @@
         <li class="menu-parent" [class.open]="schoolMenuOpen" (click)="toggleSchoolMenu($event)">
           <div class="menu-parent-header">
             <i class="bi bi-mortarboard-fill"></i>
-            <span>School</span>
+            <span>School Management</span>
             @if (unreadMessages > 0 && !schoolMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
             <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="schoolMenuOpen"></i>
           </div>
         </li>
         @if (schoolMenuOpen) {
           <ul class="submenu">
-            <li routerLink="/school/classes" routerLinkActive="active-submenu">
-              <i class="bi bi-easel2"></i>
-              <span>Classes</span>
-            </li>
-            <li routerLink="/school/timetable" routerLinkActive="active-submenu">
-              <i class="bi bi-clock-history"></i>
-              <span>Timetable</span>
-            </li>
-            <li routerLink="/school/registrations" routerLinkActive="active-submenu">
-              <i class="bi bi-person-vcard"></i>
-              <span>Registrations</span>
-            </li>
-            <li routerLink="/school/pickup-people" routerLinkActive="active-submenu">
-              <i class="bi bi-person-check"></i>
-              <span>Pick-up People</span>
-            </li>
-            <li routerLink="/school/attendance" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar2-check"></i>
-              <span>Attendance &amp; Reports</span>
-            </li>
-            <li routerLink="/school/announcements" routerLinkActive="active-submenu">
-              <i class="bi bi-megaphone"></i>
-              <span>Announcements</span>
-            </li>
-            <li routerLink="/school/stories" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Stories</span>
-            </li>
-            <li routerLink="/school/banners" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Banners</span>
-            </li>
-            <li routerLink="/school/messages" routerLinkActive="active-submenu">
-              <i class="bi bi-chat-dots"></i>
-              <span>Messages</span>
-              @if (unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
-            </li>
-            <li routerLink="/school/fees" routerLinkActive="active-submenu">
-              <i class="bi bi-cash-coin"></i>
-              <span>Fees</span>
-            </li>
+            <!-- Pages and names come from the company's country (API: school/me → menu) -->
+            @for (item of schoolMenu('admin'); track item.key) {
+              <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                <i class="bi {{ item.icon }}"></i>
+                <span>{{ item.label }}</span>
+                @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              </li>
+            }
+            <!-- Branch admins have no Master menu: their branch's banners are here -->
+            @if (branchAdmin) {
+              <li routerLink="/school/banners" routerLinkActive="active-submenu">
+                <i class="bi bi-images"></i>
+                <span>Banners</span>
+              </li>
+            }
           </ul>
         }
       }
 
+      <!-- Branch admins (school groups): only the school pages and staff; HR, payroll and settings are the head office's -->
+      @if (!branchAdmin) {
       <!-- 4. Attendance -->
       <li class="menu-parent" [class.open]="attendanceMenuOpen" (click)="toggleAttendanceMenu($event)">
         <div class="menu-parent-header">
@@ -169,6 +150,12 @@
             <i class="bi bi-file-earmark-ruled-fill"></i>
             <span>Year-End Reports</span>
           </li>
+          @if (isIndia) {
+            <li routerLink="/payroll/india-returns" routerLinkActive="active-submenu">
+              <i class="bi bi-bank"></i>
+              <span>India Returns</span>
+            </li>
+          }
         </ul>
       }
 
@@ -200,7 +187,7 @@
           </li>
           <li routerLink="/reports/directory" routerLinkActive="active-submenu">
             <i class="bi bi-people"></i>
-            <span>Employee Directory</span>
+            <span>{{ school ? 'Staff Directory' : 'Employee Directory' }}</span>
           </li>
           <li routerLink="/audit" routerLinkActive="active-submenu">
             <i class="bi bi-shield-check"></i>
@@ -247,7 +234,22 @@
             <i class="bi bi-robot"></i>
             <span>Chatbot</span>
           </li>
+          <!-- Parent home banners: set-up data, so here rather than under School Management -->
+          @if (school) {
+            <li routerLink="/school/banners" routerLinkActive="active-submenu">
+              <i class="bi bi-images"></i>
+              <span>Banners</span>
+            </li>
+          }
+          <!-- School groups: branches at one web address (Master → Branches) -->
+          @if (school) {
+            <li routerLink="/master/branches" routerLinkActive="active-submenu">
+              <i class="bi bi-buildings"></i>
+              <span>Branches</span>
+            </li>
+          }
         </ul>
+      }
       }
     }
 
@@ -275,31 +277,14 @@
         </li>
         @if (schoolMenuOpen) {
           <ul class="submenu">
-            <li routerLink="/school/my-class" routerLinkActive="active-submenu">
-              <i class="bi bi-easel2"></i>
-              <span>My Class</span>
-            </li>
-            <li routerLink="/school/attendance" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar2-check"></i>
-              <span>Attendance &amp; Reports</span>
-            </li>
-            <li routerLink="/school/timetable" routerLinkActive="active-submenu">
-              <i class="bi bi-calendar3-week"></i>
-              <span>Class Timetable</span>
-            </li>
-            <li routerLink="/school/messages" routerLinkActive="active-submenu">
-              <i class="bi bi-chat-dots"></i>
-              <span>Messages</span>
-              @if (unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
-            </li>
-            <li routerLink="/school/announcements" routerLinkActive="active-submenu">
-              <i class="bi bi-megaphone"></i>
-              <span>Announcements</span>
-            </li>
-            <li routerLink="/school/stories" routerLinkActive="active-submenu">
-              <i class="bi bi-images"></i>
-              <span>Stories</span>
-            </li>
+            <!-- Pages and names come from the company's country (API: school/me → menu) -->
+            @for (item of schoolMenu('teacher'); track item.key) {
+              <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                <i class="bi {{ item.icon }}"></i>
+                <span>{{ item.label }}</span>
+                @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              </li>
+            }
           </ul>
         }
       }

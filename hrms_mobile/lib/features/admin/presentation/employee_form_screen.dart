@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../profile/data/profile_repository.dart' show banksProvider;
+import '../../../core/utils/phone.dart';
+import '../../../core/utils/branches.dart';
+import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
 
@@ -32,10 +35,21 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
   Widget build(BuildContext context) {
     final departments = ref.watch(departmentsProvider).valueOrNull ?? const <Department>[];
     final banks = ref.watch(banksProvider).valueOrNull ?? const [];
+    final noun = ref.watch(schoolOnProvider) ? 'teacher/staff' : 'employee';
+    final branches = ref.watch(branchInfoProvider).valueOrNull;
+    // New staff start in the branch picked at the top
+    if (_isNew && !_d.branchChosen && BranchChoice.id != null && _d.branchId == null) {
+      _d.branchId = BranchChoice.id;
+      _d.branchChosen = true;
+    }
+    // A new employee in an Indian company starts at +91
+    if (_isNew && ref.watch(indiaPhonesProvider) && _d.phone.isEmpty && _d.phoneCountryCode == '+60') {
+      _d.phoneCountryCode = '+91';
+    }
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'Add employee' : 'Edit ${widget.employee!.name}')),
+      appBar: AppBar(title: Text(_isNew ? 'Add $noun' : 'Edit ${widget.employee!.name}')),
       body: AbsorbPointer(
         absorbing: _saving,
         child: ListView(
@@ -79,6 +93,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                 SizedBox(
                   width: 110,
                   child: DropdownButtonFormField<String>(
+                    key: ValueKey(_d.phoneCountryCode),   // shows +91 once the company's country is known
                     initialValue: _dialCodes.contains(_d.phoneCountryCode) ? _d.phoneCountryCode : '+60',
                     decoration: const InputDecoration(labelText: 'Code'),
                     items: [for (final c in _dialCodes) DropdownMenuItem(value: c, child: Text(c))],
@@ -88,7 +103,8 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _text('Mobile number', _d.phone, (v) => _d.phone = v,
-                      keyboard: TextInputType.phone, digitsOnly: true),
+                      keyboard: TextInputType.phone, digitsOnly: true,
+                      maxDigits: _d.phoneCountryCode == '+91' ? 10 : null),   // India: 10 digits
                 ),
               ],
             ),
@@ -100,12 +116,29 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             _text('Designation', _d.designation, (v) => _d.designation = v,
                 caps: TextCapitalization.words),
             _gap,
+            // School groups: the head office chooses the branch (a branch admin's staff are in their branch)
+            if (branches != null && branches.hasBranches && !branches.isBranchAdmin) ...[
+              DropdownButtonFormField<int?>(
+                initialValue: branches.active.any((b) => b.id == _d.branchId) ? _d.branchId : null,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Branch', helperText: 'Teachers work in one branch'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Head office (no branch)')),
+                  for (final b in branches.active) DropdownMenuItem<int?>(value: b.id, child: Text(b.name)),
+                ],
+                onChanged: (v) => setState(() {
+                  _d.branchId = v;
+                  _d.branchChosen = true;
+                }),
+              ),
+              _gap,
+            ],
             _dateField('Join date', _d.joinDate, (v) => setState(() => _d.joinDate = v),
                 first: DateTime(1980), last: DateTime(DateTime.now().year + 1, 12, 31)),
             _gap,
             _text('Basic salary (monthly)', _d.salary == null ? '' : _fmtNum(_d.salary!),
                 (v) => _d.salary = double.tryParse(v),
-                keyboard: const TextInputType.numberWithOptions(decimal: true), prefix: 'RM ', decimal: true),
+                keyboard: const TextInputType.numberWithOptions(decimal: true), prefix: Fmt.currencyPrefix, decimal: true),
             if (!_isNew)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -165,7 +198,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             onPressed: _saving ? null : _save,
             child: _saving
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                : Text(_isNew ? 'Create employee' : 'Save changes'),
+                : Text(_isNew ? 'Create $noun' : 'Save changes'),
           ),
         ),
       ),
@@ -186,6 +219,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     String? prefix,
     bool digitsOnly = false,
     bool decimal = false,
+    int? maxDigits,
   }) =>
       TextFormField(
         key: key,
@@ -194,6 +228,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
         textCapitalization: caps,
         inputFormatters: [
           if (digitsOnly) FilteringTextInputFormatter.digitsOnly,
+          if (maxDigits != null) LengthLimitingTextInputFormatter(maxDigits),
           if (decimal) FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
         ],
         decoration: InputDecoration(labelText: label, prefixText: prefix),
@@ -247,7 +282,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     try {
       final message = _isNew
           ? await repo.createEmployee(_d)
-          : await repo.updateEmployee(widget.employee!.id, _d).then((_) => 'Employee updated');
+          : await repo.updateEmployee(widget.employee!.id, _d).then((_) => ref.read(schoolOnProvider) ? 'Teacher/staff updated' : 'Employee updated');
       ref.invalidate(employeesProvider);
       ref.invalidate(adminDashboardProvider);
       messenger.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 5)));

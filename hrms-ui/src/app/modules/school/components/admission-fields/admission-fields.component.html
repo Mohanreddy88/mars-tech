@@ -1,0 +1,206 @@
+<div class="form-grid">
+  <div class="section-title">Personal details</div>
+  <div class="form-group">
+    <label for="ad-religion">Religion</label>
+    <select id="ad-religion" [(ngModel)]="details.religion">
+      <option [ngValue]="null">—</option>
+      @for (r of options.religions; track r) { <option [value]="r">{{ r }}</option> }
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="ad-mt">Mother tongue</label>
+    <input id="ad-mt" type="text" [(ngModel)]="details.motherTongue" maxlength="30" list="ad-mt-list" />
+    <datalist id="ad-mt-list">@for (m of options.motherTongues; track m) { <option [value]="m"></option> }</datalist>
+  </div>
+  <div class="form-group">
+    <label for="ad-cat">Category</label>
+    <select id="ad-cat" [(ngModel)]="details.category">
+      <option [ngValue]="null">—</option>
+      @for (c of options.categories; track c) { <option [value]="c">{{ c }}</option> }
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="ad-sub">Sub-caste (optional)</label>
+    <input id="ad-sub" type="text" [(ngModel)]="details.subCaste" maxlength="60" />
+  </div>
+  <div class="form-group">
+    <label for="ad-blood">Blood group</label>
+    <select id="ad-blood" [(ngModel)]="details.bloodGroup">
+      <option [ngValue]="null">—</option>
+      @for (b of options.bloodGroups; track b) { <option [value]="b">{{ b }}</option> }
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="ad-nat">Nationality</label>
+    <input id="ad-nat" type="text" [(ngModel)]="details.nationality" maxlength="30" />
+  </div>
+  <div class="form-group">
+    <label class="check mt-4"><input type="checkbox" [(ngModel)]="details.isEws" /> EWS (economically weaker section)</label>
+  </div>
+  <div class="form-group">
+    <label for="ad-cwsn">Child with special needs (CWSN)</label>
+    <select id="ad-cwsn" [(ngModel)]="details.cwsn">
+      <option [ngValue]="null">No</option>
+      @for (c of options.cwsnTypes; track c) { <option [value]="c">{{ c }}</option> }
+    </select>
+  </div>
+  <div class="form-group">
+    <label for="ad-mark1">Identification mark 1</label>
+    <input id="ad-mark1" type="text" [(ngModel)]="details.identificationMark1" maxlength="150" placeholder="e.g. A mole on the right cheek" />
+  </div>
+  <div class="form-group">
+    <label for="ad-mark2">Identification mark 2</label>
+    <input id="ad-mark2" type="text" [(ngModel)]="details.identificationMark2" maxlength="150" />
+    <div class="hint">Printed on the Transfer Certificate.</div>
+  </div>
+
+  <div class="section-title">Identity numbers</div>
+  <div class="form-group span-2">
+    <label for="ad-aadhaar">Aadhaar number</label>
+    @if (!editingAadhaar) {
+      <div class="aadhaar-row">
+        <span class="aadhaar-value"><i class="bi bi-shield-lock"></i> {{ revealed ?? details.aadhaarMasked }}</span>
+        @if (!revealed && studentId) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showAadhaar()">Show</button> }
+        <button type="button" class="btn btn-sm btn-outline-primary" (click)="changeAadhaar()">Change</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAadhaar()">Remove</button>
+      </div>
+      <div class="hint">Kept encrypted. Lists and the register show only the last 4 digits; "Show" is recorded in the audit log.</div>
+    } @else {
+      <div class="aadhaar-row">
+        <input id="ad-aadhaar" type="text" inputmode="numeric" autocomplete="off" [ngModel]="aadhaarText" (ngModelChange)="onAadhaar($event)"
+               placeholder="1234 5678 9012" maxlength="14" [class.is-invalid]="aadhaarProblem" />
+        @if (details.hasAadhaar) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelAadhaar()">Keep the saved number</button> }
+      </div>
+      @if (aadhaarProblem) { <div class="field-error">{{ aadhaarProblem }}</div> }
+      @else { <div class="hint">12 digits from the child's Aadhaar card. Kept encrypted.</div> }
+    }
+  </div>
+  <div class="form-group">
+    <label for="ad-pen">PEN (UDISE+)</label>
+    <input id="ad-pen" type="text" inputmode="numeric" [(ngModel)]="details.pen" maxlength="11" placeholder="11 digits" />
+  </div>
+  <div class="form-group">
+    <label for="ad-apaar">APAAR ID</label>
+    <input id="ad-apaar" type="text" inputmode="numeric" [(ngModel)]="details.apaarId" maxlength="12" placeholder="12 digits" />
+  </div>
+  <div class="form-group">
+    <label for="ad-childinfo">Child Info ID (optional)</label>
+    <input id="ad-childinfo" type="text" [(ngModel)]="details.childInfoId" maxlength="20" />
+  </div>
+
+  <div class="section-title">Admission and previous school</div>
+  <div class="form-group">
+    <label for="ad-admitted">Class admitted to</label>
+    <input id="ad-admitted" type="text" [(ngModel)]="details.admittedClass" maxlength="50" list="ad-std-list" placeholder="e.g. LKG" />
+    <datalist id="ad-std-list">@for (s of options.standards; track s) { <option [value]="s"></option> }</datalist>
+  </div>
+  <div class="form-group">
+    <label for="ad-prev">Previous school</label>
+    <input id="ad-prev" type="text" [(ngModel)]="details.previousSchool" maxlength="200" />
+  </div>
+  <div class="form-group">
+    <label for="ad-prevclass">Class studied there</label>
+    <input id="ad-prevclass" type="text" [(ngModel)]="details.previousClass" maxlength="50" />
+  </div>
+  <div class="form-group">
+    <label for="ad-tcno">TC number</label>
+    <input id="ad-tcno" type="text" [(ngModel)]="details.previousTcNo" maxlength="30" />
+  </div>
+  <div class="form-group">
+    <label for="ad-tcdate">TC date</label>
+    <input id="ad-tcdate" type="date" [(ngModel)]="details.previousTcDate" />
+  </div>
+
+  <div class="section-title">Address</div>
+  <div class="form-group span-2">
+    <label for="ad-addr">House no. and street</label>
+    <input id="ad-addr" type="text" [(ngModel)]="details.addressLine" maxlength="250" />
+  </div>
+  <div class="form-group">
+    <label for="ad-village">Village / town</label>
+    <input id="ad-village" type="text" [(ngModel)]="details.village" maxlength="100" />
+  </div>
+  <div class="form-group">
+    <label for="ad-mandal">Mandal</label>
+    <input id="ad-mandal" type="text" [(ngModel)]="details.mandal" maxlength="100" />
+  </div>
+  <div class="form-group">
+    <label for="ad-state">State</label>
+    <input id="ad-state" type="text" [(ngModel)]="details.state" maxlength="60" list="ad-state-list" />
+    <datalist id="ad-state-list">@for (s of options.states; track s) { <option [value]="s"></option> }</datalist>
+  </div>
+  <div class="form-group">
+    <label for="ad-district">District</label>
+    @if (telangana) {
+      <select id="ad-district" [(ngModel)]="details.district">
+        <option [ngValue]="null">—</option>
+        @for (d of options.districts; track d) { <option [value]="d">{{ d }}</option> }
+      </select>
+    } @else {
+      <input id="ad-district" type="text" [(ngModel)]="details.district" maxlength="100" />
+    }
+  </div>
+  <div class="form-group">
+    <label for="ad-pin">PIN code</label>
+    <input id="ad-pin" type="text" inputmode="numeric" [(ngModel)]="details.pinCode" maxlength="6" placeholder="500001" />
+  </div>
+
+  @if (details.leftOn) {
+    <div class="form-group span-2">
+      <div class="alert alert-secondary py-2 mb-0">
+        <i class="bi bi-box-arrow-right"></i> Left the school on {{ details.leftOn | date:'d MMM yyyy' }}{{ details.leavingReason ? ' — ' + details.leavingReason : '' }}.
+      </div>
+    </div>
+  }
+
+  @if (studentId) {
+    <div class="section-title">Certificates</div>
+    <div class="span-2 cert-row">
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="showTc = true">
+        <i class="bi bi-file-earmark-text"></i> Transfer Certificate…
+      </button>
+      <span class="cert-sep"></span>
+      <input type="text" [(ngModel)]="purpose" maxlength="150" placeholder="Purpose (e.g. passport, scholarship)" aria-label="Purpose of the bonafide certificate" />
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="bonafide()" [disabled]="printing">
+        @if (printing) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-award"></i> }
+        Bonafide &amp; Study certificate
+      </button>
+    </div>
+  }
+
+  <div class="section-title">Documents</div>
+  @if (!studentId) {
+    <div class="hint span-2" style="margin-top:-4px">Save the child first, then open it again to upload the birth certificate, Aadhaar card, TC and other documents.</div>
+  } @else {
+    <div class="span-2">
+      @for (d of documents; track d.id) {
+        <div class="doc-row">
+          <i class="bi" [class.bi-file-earmark-pdf]="d.contentType === 'application/pdf'" [class.bi-file-earmark-image]="d.contentType !== 'application/pdf'"></i>
+          <div class="doc-main">
+            <strong>{{ d.docType }}</strong>
+            <div class="cell-sub">{{ d.fileName }} · {{ size(d.sizeBytes) }} · {{ d.uploadedAt | date:'d MMM yyyy' }}</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="open(d)" title="Download"><i class="bi bi-download"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeDocument(d)" title="Delete"><i class="bi bi-trash"></i></button>
+        </div>
+      } @empty {
+        <div class="hint mb-2">No documents yet.</div>
+      }
+      <div class="doc-upload">
+        <select [(ngModel)]="docType" aria-label="Document type">
+          @for (t of options.documentTypes; track t) { <option [value]="t">{{ t }}</option> }
+        </select>
+        <label class="btn btn-sm btn-outline-primary mb-0" [class.disabled]="uploading">
+          @if (uploading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-upload"></i> }
+          Upload
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden (change)="upload($any($event.target))" [disabled]="uploading" />
+        </label>
+        <span class="hint">PDF or photo, up to 5 MB.</span>
+      </div>
+    </div>
+  }
+</div>
+
+@if (showTc && studentId) {
+  <app-tc-dialog [studentId]="studentId" [studentName]="studentName" (closed)="tcClosed($event)" />
+}

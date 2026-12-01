@@ -88,6 +88,8 @@ public class Story
     public int       Id              { get; set; }
     /// <summary>Null = the whole school.</summary>
     public int?      ClassId         { get; set; }
+    /// <summary>Branch: from the class, or the branch picked when it was posted; null = every branch.</summary>
+    public int?      BranchId        { get; set; }
     public string?   Caption         { get; set; }
     public int       CreatedByUserId { get; set; }
     public string    CreatedByName   { get; set; } = string.Empty;

@@ -9,6 +9,10 @@ import { photoUrl } from '../../../../core/utils/photo-url';
 import { ReportsService } from '../../../../core/services/reports.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { HighlightsCarouselComponent } from '../../../../shared/components/highlights-carousel/highlights-carousel.component';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { SchoolService } from '../../../../core/services/school.service';
+import { BranchService } from '../../../../core/services/branch.service';
+import { SchoolDashboardComponent } from '../school-dashboard/school-dashboard.component';
 
 /** One month in the payroll trend (from /analytics/payroll-trends). */
 interface PayrollTrendPoint { year: number; month: number; monthName: string; totalNet: number; totalGross: number; employeeCount: number; }
@@ -91,7 +95,7 @@ interface AdminDashboardData {
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, HighlightsCarouselComponent],
+  imports: [CommonModule, RouterModule, HighlightsCarouselComponent, MoneyPipe, SchoolDashboardComponent],
   templateUrl: './admin-dashboard-component.html',
   styleUrls: ['./admin-dashboard-component.scss']
 })
@@ -112,17 +116,36 @@ export class AdminDashboardComponent implements OnInit {
   extrasLoaded = false;
   downloading: 'payroll' | 'employees' | null = null;
   readonly photoUrl = photoUrl;
+  /** School features on: the school dashboard comes first and employees are "Teachers & Staff". */
+  isSchool = false;
+  /** School groups: a branch admin sees only the school dashboard of their branch (HR is the head office's). */
+  branchAdmin = false;
+  branchName = '';
+  /** The branch the head office picked at the top: staff figures below are that branch's. */
+  get pickedBranch(): string { return this.branchService.currentBranch?.name ?? ''; }
 
   constructor(
     private http: HttpClient,
     private router: Router,
     private reports: ReportsService,
-    private toast: ToastService
+    private toast: ToastService,
+    private schoolService: SchoolService,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
-    this.loadDashboard();
-    this.loadExtras();
+    this.schoolService.me$.subscribe(me => this.isSchool = !!me?.enabled && !!me?.isAdmin);
+    this.schoolService.loadMe().subscribe();
+    this.branchService.load().subscribe(info => {
+      if (info?.isBranchAdmin) {
+        this.branchAdmin = true;
+        this.branchName = this.branchService.currentBranch?.name ?? '';
+        this.loading = false;
+        return;
+      }
+      this.loadDashboard();
+      this.loadExtras();
+    });
   }
 
   /** Insights and People cards: trend, attendance rate, latest changes, birthdays, holidays. */

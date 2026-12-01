@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { isWeekendDay } from '../../../../core/country';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -403,7 +404,7 @@ export class AttendanceApprovalComponent implements OnInit {
 
   isWeekend(dateString: string): boolean {
     const date = new Date(dateString);
-    return date.getDay() === 0 || date.getDay() === 6;
+    return isWeekendDay(date);
   }
 
   backToHome(): void {

@@ -6,6 +6,8 @@ import {
 } from '../../../../core/services/statutory-rate.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { IndiaStatutoryRatesComponent } from './india-statutory-rates.component';
+import { country } from '../../../../core/country';
 
 type EditorMode = 'create' | 'edit' | 'copy';
 
@@ -16,7 +18,7 @@ type EditorMode = 'create' | 'edit' | 'copy';
 @Component({
   selector: 'app-statutory-rates',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, ConfirmModalComponent, IndiaStatutoryRatesComponent],
   templateUrl: './statutory-rates-component.html',
   styleUrls: ['./statutory-rates-component.scss']
 })
@@ -50,7 +52,10 @@ export class StatutoryRatesComponent implements OnInit {
     private cdr: ChangeDetectorRef
   ) {}
 
-  ngOnInit(): void { this.load(); }
+  /** Indian companies get the PF / ESI / PT / TDS page instead. */
+  readonly isIndia = country().code === 'IN';
+
+  ngOnInit(): void { if (!this.isIndia) this.load(); }
 
   load(): void {
     this.loading = true;

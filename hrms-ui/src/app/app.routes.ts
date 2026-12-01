@@ -22,6 +22,7 @@ import { PayrollGenerateComponent } from './modules/payroll/pages/payroll-genera
 import { PayrollListComponent } from './modules/payroll/pages/payroll-list-component/payroll-list-component';
 import { SalaryReleaseComponent } from './modules/payroll/pages/salary-release-component/salary-release-component';
 import { YearEndReportsComponent } from './modules/payroll/pages/year-end-reports-component/year-end-reports-component';
+import { IndiaReturnsComponent } from './modules/payroll/pages/india-returns-component/india-returns.component';
 import { UserListComponent } from './modules/users/pages/user-list-component/user-list-component';
 import { DepartmentListComponent } from './modules/master/pages/department-list-component/department-list-component';
 import { BankListComponent } from './modules/master/pages/bank-list-component/bank-list-component';
@@ -65,6 +66,11 @@ const schoolAnnouncements = () => import('./modules/school/pages/school-announce
 const schoolMessages      = () => import('./modules/school/pages/school-messages/school-messages.component').then(m => m.SchoolMessagesComponent);
 const schoolAttendance    = () => import('./modules/school/pages/school-attendance/school-attendance.component').then(m => m.SchoolAttendanceComponent);
 const schoolFees          = () => import('./modules/school/pages/school-fees/school-fees.component').then(m => m.SchoolFeesComponent);
+const feesMaster          = () => import('./modules/school/pages/fees-master/fees-master.component').then(m => m.FeesMasterComponent);
+const feeCollection       = () => import('./modules/school/pages/fee-collection/fee-collection.component').then(m => m.FeeCollectionComponent);
+const academicYear        = () => import('./modules/school/pages/academic-year/academic-year.component').then(m => m.AcademicYearComponent);
+const examsSetup          = () => import('./modules/school/pages/exams-setup/exams-setup.component').then(m => m.ExamsSetupComponent);
+const examMarks           = () => import('./modules/school/pages/exam-marks/exam-marks.component').then(m => m.ExamMarksComponent);
 const schoolTimetable     = () => import('./modules/school/pages/school-timetable/school-timetable.component').then(m => m.SchoolTimetableComponent);
 const myTimetable         = () => import('./modules/school/pages/my-timetable/my-timetable.component').then(m => m.MyTimetableComponent);
 const schoolStories       = () => import('./modules/school/pages/school-stories/school-stories.component').then(m => m.SchoolStoriesComponent);
@@ -124,6 +130,7 @@ const companyRoutes: Routes = [
       { path: 'payroll/list',           component: PayrollListComponent },
       { path: 'payroll/salary-release',   component: SalaryReleaseComponent },
       { path: 'payroll/year-end-reports',  component: YearEndReportsComponent },
+      { path: 'payroll/india-returns',     component: IndiaReturnsComponent, canActivate: [adminGuard] },
       { path: 'payroll',                   redirectTo: 'payroll/generate', pathMatch: 'full' },
       
       // Timesheets
@@ -159,6 +166,7 @@ const companyRoutes: Routes = [
       { path: 'master/public-holidays',  component: PublicHolidaysComponent,   canActivate: [adminGuard] },
       { path: 'master/company-settings', component: CompanySettingsComponent,  canActivate: [adminGuard] },
       { path: 'master/statutory-rates',  component: StatutoryRatesComponent,   canActivate: [adminGuard] },
+      { path: 'master/branches',         loadComponent: () => import('./modules/master/pages/branches-component/branches.component').then(m => m.BranchesComponent), canActivate: [adminGuard] },
       { path: 'master/chatbot',          loadComponent: () => import('./modules/master/pages/chatbot-component/chatbot-component').then(m => m.ChatbotComponent),
                                          canActivate: [adminGuard], title: 'Chatbot' },
       
@@ -176,6 +184,11 @@ const companyRoutes: Routes = [
       { path: 'school/messages',      loadComponent: schoolMessages,      title: 'Messages' },
       { path: 'school/attendance',    loadComponent: schoolAttendance,    title: 'Attendance & Daily Reports' },
       { path: 'school/fees',          loadComponent: schoolFees,          canActivate: [adminGuard], title: 'Fees' },
+      { path: 'school/fees-master',   loadComponent: feesMaster,          canActivate: [adminGuard], title: 'Fees Master' },
+      { path: 'school/fee-collection', loadComponent: feeCollection,     canActivate: [adminGuard], title: 'Fee Collection' },
+      { path: 'school/academic-year', loadComponent: academicYear,       canActivate: [adminGuard], title: 'Academic Year & Promotion' },
+      { path: 'school/exams',         loadComponent: examsSetup,         canActivate: [adminGuard], title: 'Exams & Subjects' },
+      { path: 'school/marks',         loadComponent: examMarks,          title: 'Marks & Results' },
       { path: 'school/timetable',     loadComponent: schoolTimetable,     title: 'Timetable' },
       { path: 'school/my-timetable',  loadComponent: myTimetable,         title: 'My Timetable' },
       { path: 'school/stories',       loadComponent: schoolStories,       title: 'Stories' },

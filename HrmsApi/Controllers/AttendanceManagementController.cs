@@ -205,6 +205,8 @@ public class AttendanceManagementController : ControllerBase
             .OrderBy(lr => lr.StartDate)
             .ToListAsync();
 
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
+
         var result = new
         {
             period.Id,
@@ -231,8 +233,7 @@ public class AttendanceManagementController : ControllerBase
                 d.Remarks,
                 // Re-derive from authoritative sources — ignore stored flags
                 IsPublicHoliday = publicHolidayDates.Contains(d.Date.Date),
-                IsWeekend       = d.Date.DayOfWeek == DayOfWeek.Saturday
-                               || d.Date.DayOfWeek == DayOfWeek.Sunday
+                IsWeekend       = WorkWeek.IsWeekend(d.Date, saturdayWorks)
             }).ToList(),
             summary = new
             {
@@ -517,10 +518,10 @@ public class AttendanceManagementController : ControllerBase
 
         // Count working days in range
         decimal totalDays = 0;
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
         for (var d = startDate; d <= endDate; d = d.AddDays(1))
         {
-            var dayName = d.DayOfWeek;
-            if (dayName != DayOfWeek.Saturday && dayName != DayOfWeek.Sunday)
+            if (WorkWeek.IsWorkday(d, saturdayWorks))
                 totalDays++;
         }
 

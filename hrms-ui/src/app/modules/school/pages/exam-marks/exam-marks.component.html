@@ -1,0 +1,137 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Marks &amp; Results</h3>
+      <p>Enter each subject's marks, then see the class results and print progress cards and hall tickets.</p>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+  } @else if (mine) {
+    @if (!mine.currentYear || mine.exams.length === 0) {
+      <div class="table-card empty-state">
+        <i class="bi bi-journal-check"></i>
+        <h5>No exams to enter yet</h5>
+        @if (mine.isAdmin) {
+          <p>Set up the subjects and this year's exams first.</p>
+          <a class="btn btn-primary" routerLink="/school/exams">Exams &amp; Subjects</a>
+        } @else {
+          <p>The office hasn't set up exams for your classes yet.</p>
+        }
+      </div>
+    } @else {
+      <div class="filters-row">
+        <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" aria-label="Class">
+          @for (c of mine.classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+        </select>
+        <select [(ngModel)]="examId" (ngModelChange)="onExamChange()" aria-label="Exam">
+          @for (e of exams; track e.id) { <option [ngValue]="e.id">{{ e.name }} (max {{ e.maxMarks }}){{ e.isLocked ? ' — locked' : '' }}</option> }
+          @empty { <option [ngValue]="null">No exam for this class</option> }
+        </select>
+        <div class="seg ms-auto" role="tablist">
+          <button role="tab" [class.on]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
+          <button role="tab" [class.on]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
+        </div>
+      </div>
+
+      @if (tab === 'enter') {
+        @if (subjects.length === 0) {
+          <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams">Exams &amp; Subjects</a>. }</div>
+        } @else {
+          <div class="subject-tabs">
+            @for (s of subjects; track s.subjectId) {
+              <button [class.on]="subjectId === s.subjectId" (click)="subjectId = s.subjectId; onSubjectChange()">{{ s.name }}</button>
+            }
+          </div>
+          @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
+          @if (sheet; as sh) {
+            <div class="table-card">
+              <div class="d-flex align-items-center px-3 pt-3 flex-wrap gap-2">
+                <strong>{{ sh.exam.name }} · out of {{ sh.exam.maxMarks }}</strong>
+                <span class="cell-sub">{{ entered }} of {{ rows.length }} entered</span>
+                @if (sh.exam.isLocked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
+                <button class="btn btn-primary btn-sm ms-auto" (click)="saveMarks()" [disabled]="saving || !dirty || sh.exam.isLocked">
+                  @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save marks
+                </button>
+              </div>
+              <table class="table align-middle mb-0 mt-2 marks-table">
+                <thead><tr><th>Roll</th><th>Child</th><th>Marks</th><th>Absent</th></tr></thead>
+                <tbody>
+                  @for (r of rows; track r.id; let i = $index) {
+                    <tr>
+                      <td class="text-muted">{{ r.roll ?? '—' }}</td>
+                      <td><strong>{{ r.name }}</strong> @if (r.admissionNo) { <span class="cell-sub">#{{ r.admissionNo }}</span> }</td>
+                      <td>
+                        <input [id]="'mk-' + i" type="number" min="0" [max]="sh.exam.maxMarks" step="0.5" [(ngModel)]="r.marks"
+                               (ngModelChange)="changed(r)" (keydown.enter)="next($event, i)" [disabled]="r.absent || sh.exam.isLocked"
+                               [class.is-invalid]="invalid(r)" [attr.aria-label]="'Marks of ' + r.name" />
+                        <span class="cell-sub"> / {{ sh.exam.maxMarks }}</span>
+                      </td>
+                      <td><input type="checkbox" [(ngModel)]="r.absent" (ngModelChange)="changed(r)" [disabled]="sh.exam.isLocked" [attr.aria-label]="r.name + ' absent'" /></td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="4" class="text-muted">No children in this class.</td></tr>
+                  }
+                </tbody>
+              </table>
+              <div class="p-3 cell-sub">Press Enter to move to the next child. Leave the box empty when the marks aren't known yet.</div>
+            </div>
+          }
+        }
+      } @else {
+        @if (results; as rs) {
+          <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+            <span class="cell-sub">{{ complete }} of {{ rs.results.length }} results complete</span>
+            <div class="header-actions ms-auto">
+              <button class="btn btn-sm btn-outline-primary" (click)="cards()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Progress cards</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Year's progress cards</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="halls()" [disabled]="busy !== ''"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="excel()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</button>
+              @if (busy) { <span class="spinner-border spinner-border-sm text-primary"></span> }
+            </div>
+          </div>
+          <div class="table-card results-wrap">
+            <table class="table table-sm align-middle mb-0 results-table">
+              <thead>
+                <tr>
+                  <th>Rank</th><th>Child</th>
+                  @for (s of rs.subjects; track s.id) { <th class="text-center" [title]="s.name">{{ s.code || s.name }}</th> }
+                  <th class="text-end">Total</th><th class="text-end">%</th><th>Grade</th><th>GPA</th><th>Remark</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rs.results; track r.studentId) {
+                  <tr>
+                    <td><strong>{{ r.rank ?? '—' }}</strong></td>
+                    <td class="nowrap">{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</td>
+                    @for (s of r.subjects; track s.subjectId) {
+                      <td class="text-center">
+                        @if (s.absent) { <span class="tag warn">AB</span> }
+                        @else if (s.marks == null) { <span class="text-muted">—</span> }
+                        @else { {{ s.marks }} <span class="cell-sub">{{ s.grade }}</span> }
+                      </td>
+                    }
+                    <td class="text-end">{{ r.total }}/{{ r.maxTotal }}</td>
+                    <td class="text-end">{{ r.percent ?? '—' }}</td>
+                    <td><strong>{{ r.grade ?? '—' }}</strong></td>
+                    <td>{{ r.gpa ?? '—' }}</td>
+                    <td><input type="text" class="remark" [(ngModel)]="remarks[r.studentId]" (ngModelChange)="remarksDirty = true" maxlength="300"
+                               placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" /></td>
+                    <td><button class="btn btn-sm btn-outline-primary" (click)="cards(r.studentId, r.fullName)" title="Progress card"><i class="bi bi-printer"></i></button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+            <span class="cell-sub">Grades: @for (g of rs.grades; track g.grade) { {{ g.grade }} {{ g.minPercent }}%+{{ $last ? '' : ' · ' }} }</span>
+            <button class="btn btn-primary btn-sm" (click)="saveRemarks()" [disabled]="saving || !remarksDirty">Save remarks</button>
+          </div>
+        } @else {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        }
+      }
+    }
+  }
+</div>

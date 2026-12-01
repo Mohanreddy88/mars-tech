@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { money } from '../country';
 
 // ── School phase 4: monthly fees ──
 
@@ -109,9 +110,9 @@ export interface InvoiceDetail extends Omit<InvoiceRow, 'parents'> {
 
 export const PAYMENT_METHODS = ['Cash', 'Bank transfer', 'Card', 'DuitNow / QR', 'Cheque', 'Online'];
 
-/** "RM 1,234.00" */
+/** "RM 1,234.00" — or the company's own currency ("₹1,234.00"). */
 export function rm(v: number | null | undefined): string {
-  return 'RM ' + (v ?? 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return money(v ?? 0);
 }
 
 

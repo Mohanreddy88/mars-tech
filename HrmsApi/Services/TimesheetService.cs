@@ -135,7 +135,7 @@ public class TimesheetService : ITimesheetService
 
     /// <summary>
     /// Calculate total working days in a month (excluding weekends and public holidays)
-    /// Malaysia: Monday-Friday = working days (5-day week)
+    /// Work week from Company Settings (Malaysia default Mon–Fri, India Mon–Sat)
     /// </summary>
     public async Task<int> GetWorkingDaysInMonthAsync(int month, int year, string? state = null)
     {
@@ -147,11 +147,12 @@ public class TimesheetService : ITimesheetService
         var publicHolidayDates = publicHolidays.Select(d => d.Date).ToHashSet();
 
         int workingDays = 0;
+        var saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
 
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
-            // Skip weekends (Saturday = 6, Sunday = 0)
-            if (date.DayOfWeek == DayOfWeek.Saturday || date.DayOfWeek == DayOfWeek.Sunday)
+            // Skip weekends (Sunday; Saturday unless the company works a Monday–Saturday week)
+            if (WorkWeek.IsWeekend(date, saturdayWorks))
                 continue;
 
             // Skip public holidays

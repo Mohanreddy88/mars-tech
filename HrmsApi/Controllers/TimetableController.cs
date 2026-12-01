@@ -19,6 +19,7 @@ namespace HrmsApi.Controllers;
 [Route("api/school/timetable")]
 [Authorize]
 [RequiresSchoolFeatures]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
 public class TimetableController : ControllerBase
 {
     private readonly HrmsDbContext _db;

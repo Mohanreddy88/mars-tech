@@ -1,0 +1,692 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using ClosedXML.Excel;
+using HrmsApi.Data;
+using HrmsApi.Models;
+using HrmsApi.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HrmsApi.Controllers;
+
+/// <summary>
+/// Exams and progress reports (India schools). Admins set up subjects (and which classes take them),
+/// the exams of an academic year and the grade scale; admins and class teachers (their own classes)
+/// enter marks and remarks and print results, progress cards and hall tickets.
+/// </summary>
+[ApiController]
+[Route("api/school/exams")]
+[Authorize]
+[RequiresSchoolFeatures]
+[RequiresIndia]
+[BranchAdminAllowed]   // school groups: branch admins use this (data limited to their branch)
+public class ExamsController : ControllerBase
+{
+    private readonly HrmsDbContext _db;
+    private readonly ICompanySettingsService _settings;
+    private readonly IAuditService _audit;
+
+    public ExamsController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    {
+        _db = db; _settings = settings; _audit = audit;
+    }
+
+    // ── Setup (admin) ───────────────────────────────────────────────
+
+    /// <summary>GET /api/school/exams/setup — subjects (with their classes), classes, the current year's exams, the grade scale.</summary>
+    [HttpGet("setup")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> Setup()
+    {
+        var year = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        return Ok(new
+        {
+            currentYear = year == null ? null : new { year.Id, year.Name },
+            subjects = await _db.Subjects.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
+                .Select(s => new { s.Id, s.Name, s.Code, s.SortOrder, s.IsActive, classIds = s.Classes.Select(c => c.ClassId).ToList() }).ToListAsync(),
+            classes = await ClassListAsync(),
+            exams = year == null ? new List<ExamDto>() : await ExamsOfYearAsync(year.Id),
+            grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark }),
+            standardSubjects = ExamResults.StandardSubjects
+        });
+    }
+
+    [HttpPost("subjects")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> CreateSubject([FromBody] SubjectRequest req)
+    {
+        var error = await ValidateSubjectAsync(req, null);
+        if (error != null) return BadRequest(error);
+        var s = new Subject { SortOrder = (await _db.Subjects.MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1 };
+        ApplySubject(s, req);
+        _db.Subjects.Add(s);
+        await _db.SaveChangesAsync();
+        await SetSubjectClassesAsync(s.Id, req.ClassIds);
+        await Audit("Created", "Subject", s.Id.ToString(), $"Added subject {s.Name}");
+        return Ok(new { s.Id });
+    }
+
+    [HttpPut("subjects/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> UpdateSubject(int id, [FromBody] SubjectRequest req)
+    {
+        var s = await _db.Subjects.FindAsync(id) ?? throw new KeyNotFoundException("Subject not found.");
+        var error = await ValidateSubjectAsync(req, id);
+        if (error != null) return BadRequest(error);
+        ApplySubject(s, req);
+        if (req.SortOrder != null) s.SortOrder = req.SortOrder.Value;
+        await _db.SaveChangesAsync();
+        await SetSubjectClassesAsync(id, req.ClassIds);
+        await Audit("Updated", "Subject", id.ToString(), $"Updated subject {s.Name}");
+        return Ok(new { s.Id });
+    }
+
+    /// <summary>DELETE /api/school/exams/subjects/{id} — only a subject without marks (otherwise mark it inactive).</summary>
+    [HttpDelete("subjects/{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> DeleteSubject(int id)
+    {
+        var s = await _db.Subjects.FindAsync(id) ?? throw new KeyNotFoundException("Subject not found.");
+        if (await _db.ExamMarks.AnyAsync(m => m.SubjectId == id))
+            return BadRequest(new { message = $"{s.Name} has marks entered. Mark it inactive instead, so the results are kept." });
+        _db.Subjects.Remove(s);
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "Subject", id.ToString(), $"Deleted subject {s.Name}");
+        return NoContent();
+    }
+
+    /// <summary>POST /api/school/exams/subjects/standard — adds the usual subjects (names already there are skipped), for every active class.</summary>
+    [HttpPost("subjects/standard")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> StandardSubjects([FromBody] StandardSubjectsRequest req)
+    {
+        var names = (req.Names ?? new()).Where(n => ExamResults.StandardSubjects.Contains(n)).Distinct().ToList();
+        if (names.Count == 0) return BadRequest(new { message = "Choose at least one subject." });
+        var existing = (await _db.Subjects.Select(s => s.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var classIds = await _db.SchoolClasses.Where(c => c.IsActive).Select(c => c.Id).ToListAsync();
+        var order = (await _db.Subjects.MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1;
+        var added = 0;
+        foreach (var name in names.Where(n => !existing.Contains(n)).OrderBy(n => Array.IndexOf(ExamResults.StandardSubjects, n)))
+        {
+            var s = new Subject { Name = name, Code = name.Length <= 4 ? name.ToUpperInvariant() : name[..3].ToUpperInvariant(), SortOrder = order++ };
+            foreach (var c in classIds) s.Classes.Add(new ClassSubject { ClassId = c });
+            _db.Subjects.Add(s);
+            added++;
+        }
+        await _db.SaveChangesAsync();
+        if (added > 0) await Audit("Created", "Subject", "0", $"Added {added} standard subject(s)");
+        return Ok(new { added, skipped = names.Count - added });
+    }
+
+    private async Task<object?> ValidateSubjectAsync(SubjectRequest req, int? id)
+    {
+        var name = (req.Name ?? "").Trim();
+        if (name.Length == 0) return new { message = "Enter the subject's name.", field = "name" };
+        if (await _db.Subjects.AnyAsync(s => s.Id != (id ?? 0) && s.Name.ToLower() == name.ToLower()))
+            return new { message = $"There is already a subject called {name}.", field = "name" };
+        if (req.ClassIds is { Count: > 0 } && await _db.SchoolClasses.CountAsync(c => req.ClassIds.Contains(c.Id)) != req.ClassIds.Distinct().Count())
+            return new { message = "One of the classes no longer exists. Reload the page.", field = "classIds" };
+        return null;
+    }
+
+    private static void ApplySubject(Subject s, SubjectRequest req)
+    {
+        s.Name = req.Name!.Trim();
+        s.Code = string.IsNullOrWhiteSpace(req.Code) ? null : req.Code.Trim().ToUpperInvariant();
+        s.IsActive = req.IsActive;
+    }
+
+    /// <summary>The subject is taken by exactly these classes; null = unchanged.</summary>
+    private async Task SetSubjectClassesAsync(int subjectId, List<int>? classIds)
+    {
+        if (classIds == null) return;
+        var wanted = classIds.ToHashSet();
+        var links = await _db.ClassSubjects.Where(x => x.SubjectId == subjectId).ToListAsync();
+        _db.ClassSubjects.RemoveRange(links.Where(l => !wanted.Contains(l.ClassId)));
+        foreach (var c in wanted.Where(w => links.All(l => l.ClassId != w)))
+            _db.ClassSubjects.Add(new ClassSubject { ClassId = c, SubjectId = subjectId });
+        await _db.SaveChangesAsync();
+    }
+
+    // ── Exams (admin) ───────────────────────────────────────────────
+
+    [HttpPost]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> CreateExam([FromBody] ExamRequest req)
+    {
+        var year = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
+        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        var error = await ValidateExamAsync(req, null, year.Id);
+        if (error != null) return BadRequest(error);
+        var e = new Exam { AcademicYearId = year.Id, SortOrder = (await _db.Exams.Where(x => x.AcademicYearId == year.Id).MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1 };
+        ApplyExam(e, req);
+        _db.Exams.Add(e);
+        await _db.SaveChangesAsync();
+        await SetExamClassesAsync(e.Id, req.ClassIds);
+        await Audit("Created", "Exam", e.Id.ToString(), $"Added exam {e.Name} ({year.Name})");
+        return Ok(new { e.Id });
+    }
+
+    [HttpPut("{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> UpdateExam(int id, [FromBody] ExamRequest req)
+    {
+        var e = await _db.Exams.FindAsync(id) ?? throw new KeyNotFoundException("Exam not found.");
+        var error = await ValidateExamAsync(req, id, e.AcademicYearId);
+        if (error != null) return BadRequest(error);
+        // Lowering the maximum below marks already entered would make them wrong
+        var highest = await _db.ExamMarks.Where(m => m.ExamId == id).MaxAsync(m => m.Marks);
+        if (highest != null && req.MaxMarks < highest)
+            return BadRequest(new { message = $"Marks up to {highest:0.##} are already entered. The maximum can't be lower.", field = "maxMarks" });
+        ApplyExam(e, req);
+        e.IsLocked = req.IsLocked;
+        await _db.SaveChangesAsync();
+        await SetExamClassesAsync(id, req.ClassIds);
+        await Audit("Updated", "Exam", id.ToString(), $"Updated exam {e.Name}{(e.IsLocked ? " (locked)" : "")}");
+        return Ok(new { e.Id });
+    }
+
+    /// <summary>DELETE /api/school/exams/{id} — only an exam without marks.</summary>
+    [HttpDelete("{id:int}")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> DeleteExam(int id)
+    {
+        var e = await _db.Exams.FindAsync(id) ?? throw new KeyNotFoundException("Exam not found.");
+        if (await _db.ExamMarks.AnyAsync(m => m.ExamId == id))
+            return BadRequest(new { message = $"{e.Name} has marks entered, so it can't be deleted." });
+        _db.Exams.Remove(e);
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "Exam", id.ToString(), $"Deleted exam {e.Name}");
+        return NoContent();
+    }
+
+    /// <summary>POST /api/school/exams/standard — FA-1 … FA-4 and SA-1, SA-2 for the current year, for every class that has subjects.</summary>
+    [HttpPost("standard")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> StandardExams()
+    {
+        var year = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
+        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        var classIds = await _db.ClassSubjects.Where(cs => cs.Class.IsActive).Select(cs => cs.ClassId).Distinct().ToListAsync();
+        if (classIds.Count == 0) return BadRequest(new { message = "Add the subjects of the classes first." });
+        var existing = (await _db.Exams.Where(e => e.AcademicYearId == year.Id).Select(e => e.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var order = (await _db.Exams.Where(x => x.AcademicYearId == year.Id).MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1;
+        var added = 0;
+        foreach (var (name, kind, max) in ExamResults.StandardExams.Where(x => !existing.Contains(x.name)))
+        {
+            var e = new Exam { AcademicYearId = year.Id, Name = name, Kind = kind, MaxMarks = max, SortOrder = order++ };
+            foreach (var c in classIds) e.Classes.Add(new ExamClass { ClassId = c });
+            _db.Exams.Add(e);
+            added++;
+        }
+        await _db.SaveChangesAsync();
+        if (added > 0) await Audit("Created", "Exam", "0", $"Added {added} standard exam(s) for {year.Name}");
+        return Ok(new { added });
+    }
+
+    private async Task<object?> ValidateExamAsync(ExamRequest req, int? id, int yearId)
+    {
+        var name = (req.Name ?? "").Trim();
+        if (name.Length == 0) return new { message = "Enter the exam's name, e.g. FA-1.", field = "name" };
+        if (await _db.Exams.AnyAsync(e => e.Id != (id ?? 0) && e.AcademicYearId == yearId && e.Name.ToLower() == name.ToLower()))
+            return new { message = $"There is already an exam called {name} this year.", field = "name" };
+        if (!Exam.Kinds.Contains(req.Kind)) return new { message = "Choose formative, summative or other.", field = "kind" };
+        if (req.MaxMarks is <= 0 or > 1000) return new { message = "Maximum marks must be between 1 and 1000.", field = "maxMarks" };
+        if (req.StartDate != null && req.EndDate != null && req.EndDate < req.StartDate)
+            return new { message = "The last day can't be before the first day.", field = "endDate" };
+        if (req.ClassIds == null || req.ClassIds.Count == 0) return new { message = "Choose the classes that sit this exam.", field = "classIds" };
+        if (await _db.SchoolClasses.CountAsync(c => req.ClassIds.Contains(c.Id)) != req.ClassIds.Distinct().Count())
+            return new { message = "One of the classes no longer exists. Reload the page.", field = "classIds" };
+        return null;
+    }
+
+    private static void ApplyExam(Exam e, ExamRequest req)
+    {
+        e.Name = req.Name!.Trim();
+        e.Kind = req.Kind;
+        e.MaxMarks = req.MaxMarks;
+        e.StartDate = req.StartDate?.Date;
+        e.EndDate = req.EndDate?.Date;
+    }
+
+    private async Task SetExamClassesAsync(int examId, List<int>? classIds)
+    {
+        if (classIds == null) return;
+        var wanted = classIds.ToHashSet();
+        var links = await _db.ExamClasses.Where(x => x.ExamId == examId).ToListAsync();
+        _db.ExamClasses.RemoveRange(links.Where(l => !wanted.Contains(l.ClassId)));
+        foreach (var c in wanted.Where(w => links.All(l => l.ClassId != w)))
+            _db.ExamClasses.Add(new ExamClass { ExamId = examId, ClassId = c });
+        await _db.SaveChangesAsync();
+    }
+
+    // ── Grade scale (admin) ─────────────────────────────────────────
+
+    /// <summary>PUT /api/school/exams/grades — replaces the grade scale (e.g. A1 from 91% = 10 points …).</summary>
+    [HttpPut("grades")]
+    [HeadOfficeOnly]   // shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> SaveGrades([FromBody] List<GradeBandRequest> req)
+    {
+        var rows = req.Select(r => new { grade = (r.Grade ?? "").Trim().ToUpperInvariant(), r.MinPercent, r.GradePoint, remark = string.IsNullOrWhiteSpace(r.Remark) ? null : r.Remark.Trim() }).ToList();
+        if (rows.Count == 0) return BadRequest(new { message = "Add at least one grade." });
+        if (rows.Any(r => r.grade.Length is 0 or > 5)) return BadRequest(new { message = "Each grade needs a short name, e.g. A1." });
+        if (rows.Any(r => r.MinPercent is < 0 or > 100)) return BadRequest(new { message = "Percentages are between 0 and 100." });
+        if (rows.Any(r => r.GradePoint is < 0 or > 100)) return BadRequest(new { message = "Grade points are between 0 and 100." });
+        if (rows.Select(r => r.grade).Distinct().Count() != rows.Count || rows.Select(r => r.MinPercent).Distinct().Count() != rows.Count)
+            return BadRequest(new { message = "Each grade and each starting percentage can appear only once." });
+        if (!rows.Any(r => r.MinPercent == 0)) return BadRequest(new { message = "The lowest grade must start at 0%." });
+        if (rows.Any(r => r.remark?.Length > 40)) return BadRequest(new { message = "A remark can have up to 40 characters." });
+
+        _db.GradeBands.RemoveRange(await _db.GradeBands.ToListAsync());
+        _db.GradeBands.AddRange(rows.Select(r => new GradeBand { Grade = r.grade, MinPercent = r.MinPercent, GradePoint = r.GradePoint, Remark = r.remark }));
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "GradeBand", "0", $"Grade scale: {string.Join(", ", rows.OrderByDescending(r => r.MinPercent).Select(r => $"{r.grade} {r.MinPercent:0.##}%+"))}");
+        return Ok();
+    }
+
+    // ── Marks entry (admin, class teacher) ──────────────────────────
+
+    /// <summary>GET /api/school/exams/mine — the exams, classes and subjects this login may enter marks for.</summary>
+    [HttpGet("mine")]
+    public async Task<IActionResult> Mine()
+    {
+        var me = await SchoolViewer.LoadAsync(_db, User);
+        if (me == null || !me.IsStaff) return Forbid();
+        var year = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        var classes = (await ClassListAsync()).Where(c => me.IsAdmin || me.TeacherClassIds.Contains(c.Id)).ToList();
+        var ids = classes.Select(c => c.Id).ToList();
+        return Ok(new
+        {
+            currentYear = year == null ? null : new { year.Id, year.Name },
+            isAdmin = me.IsAdmin,
+            classes,
+            exams = year == null ? new List<ExamDto>() : (await ExamsOfYearAsync(year.Id)).Where(e => e.ClassIds.Any(ids.Contains)).ToList(),
+            subjects = await _db.ClassSubjects.AsNoTracking().Where(cs => ids.Contains(cs.ClassId) && cs.Subject.IsActive)
+                .OrderBy(cs => cs.Subject.SortOrder).ThenBy(cs => cs.Subject.Name)
+                .Select(cs => new { cs.ClassId, cs.SubjectId, cs.Subject.Name, cs.Subject.Code }).ToListAsync()
+        });
+    }
+
+    /// <summary>GET /api/school/exams/{examId}/marks?classId=&amp;subjectId= — the class's children with their marks in the subject.</summary>
+    [HttpGet("{examId:int}/marks")]
+    public async Task<IActionResult> GetMarks(int examId, [FromQuery] int classId, [FromQuery] int subjectId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        if (!await _db.ClassSubjects.AnyAsync(cs => cs.ClassId == classId && cs.SubjectId == subjectId))
+            return BadRequest(new { message = "This class doesn't take that subject." });
+        var students = await StudentsOfClassAsync(classId);
+        var ids = students.Select(s => s.id).ToList();
+        var marks = await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == examId && m.SubjectId == subjectId && ids.Contains(m.StudentId)).ToListAsync();
+        return Ok(new
+        {
+            exam = new { exam!.Id, exam.Name, exam.MaxMarks, exam.IsLocked },
+            students = students.Select(s =>
+            {
+                var m = marks.FirstOrDefault(x => x.StudentId == s.id);
+                return new { s.id, s.name, s.admissionNo, s.roll, marks = m?.Marks, absent = m?.IsAbsent ?? false, enteredBy = m?.EnteredBy };
+            })
+        });
+    }
+
+    /// <summary>PUT /api/school/exams/{examId}/marks — saves a subject's marks for the class (empty = not entered).</summary>
+    [HttpPut("{examId:int}/marks")]
+    public async Task<IActionResult> SaveMarks(int examId, [FromBody] MarksRequest req)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, req.ClassId);
+        if (problem != null) return problem;
+        if (exam!.IsLocked) return BadRequest(new { message = $"{exam.Name} is locked: results are final. Ask the office to unlock it." });
+        if (!await _db.ClassSubjects.AnyAsync(cs => cs.ClassId == req.ClassId && cs.SubjectId == req.SubjectId))
+            return BadRequest(new { message = "This class doesn't take that subject." });
+
+        var rows = req.Rows ?? new();
+        var classIds = (await StudentsOfClassAsync(req.ClassId)).Select(s => s.id).ToHashSet();
+        if (rows.Any(r => !classIds.Contains(r.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
+        var bad = rows.FirstOrDefault(r => !r.Absent && r.Marks is { } m && (m < 0 || m > exam.MaxMarks || decimal.Round(m, 2) != m));
+        if (bad != null) return BadRequest(new { message = $"Marks must be between 0 and {exam.MaxMarks:0.##} (up to 2 decimals).", studentId = bad.StudentId });
+
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "unknown";
+        var existing = await _db.ExamMarks.Where(m => m.ExamId == examId && m.SubjectId == req.SubjectId && classIds.Contains(m.StudentId)).ToListAsync();
+        var changed = 0;
+        foreach (var r in rows.DistinctBy(r => r.StudentId))
+        {
+            var row = existing.FirstOrDefault(m => m.StudentId == r.StudentId);
+            var marks = r.Absent ? null : r.Marks;
+            if (marks == null && !r.Absent)
+            {
+                if (row != null) { _db.ExamMarks.Remove(row); changed++; }
+                continue;
+            }
+            if (row == null)
+            {
+                _db.ExamMarks.Add(new ExamMark { ExamId = examId, StudentId = r.StudentId, SubjectId = req.SubjectId, Marks = marks, IsAbsent = r.Absent, EnteredBy = by });
+                changed++;
+            }
+            else if (row.Marks != marks || row.IsAbsent != r.Absent)
+            {
+                row.Marks = marks; row.IsAbsent = r.Absent; row.EnteredBy = by; row.UpdatedAt = DateTime.UtcNow;
+                changed++;
+            }
+        }
+        await _db.SaveChangesAsync();
+        if (changed > 0)
+        {
+            var subject = await _db.Subjects.Where(s => s.Id == req.SubjectId).Select(s => s.Name).FirstAsync();
+            var cls = await _db.SchoolClasses.Where(c => c.Id == req.ClassId).Select(c => c.Name).FirstAsync();
+            await Audit("Updated", "ExamMark", examId.ToString(), $"{exam.Name} {subject} marks of {cls}: {changed} change(s)");
+        }
+        return Ok(new { changed });
+    }
+
+    // ── Results ─────────────────────────────────────────────────────
+
+    /// <summary>GET /api/school/exams/{examId}/results?classId= — every child's result in the exam, with rank and remark.</summary>
+    [HttpGet("{examId:int}/results")]
+    public async Task<IActionResult> Results(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var (subjects, results) = await ResultsAsync(new[] { exam! }, classId, withRemarks: exam!.Id);
+        return Ok(new
+        {
+            exam = new { exam.Id, exam.Name, exam.MaxMarks, exam.IsLocked },
+            subjects = subjects.Select(s => new { s.Id, s.Name, s.Code }),
+            results,
+            grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark })
+        });
+    }
+
+    /// <summary>PUT /api/school/exams/{examId}/remarks — the class teacher's remark per child (empty removes it).</summary>
+    [HttpPut("{examId:int}/remarks")]
+    public async Task<IActionResult> SaveRemarks(int examId, [FromBody] RemarksRequest req)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, req.ClassId);
+        if (problem != null) return problem;
+        var classIds = (await StudentsOfClassAsync(req.ClassId)).Select(s => s.id).ToHashSet();
+        var rows = (req.Rows ?? new()).Where(r => classIds.Contains(r.StudentId)).DistinctBy(r => r.StudentId).ToList();
+        if (rows.Any(r => r.Remark?.Trim().Length > 300)) return BadRequest(new { message = "A remark can have up to 300 characters." });
+        var existing = await _db.ExamRemarks.Where(r => r.ExamId == examId && classIds.Contains(r.StudentId)).ToListAsync();
+        foreach (var r in rows)
+        {
+            var text = r.Remark?.Trim() ?? "";
+            var row = existing.FirstOrDefault(x => x.StudentId == r.StudentId);
+            if (text.Length == 0) { if (row != null) _db.ExamRemarks.Remove(row); }
+            else if (row == null) _db.ExamRemarks.Add(new ExamRemark { ExamId = examId, StudentId = r.StudentId, Remark = text });
+            else if (row.Remark != text) { row.Remark = text; row.UpdatedAt = DateTime.UtcNow; }
+        }
+        await _db.SaveChangesAsync();
+        return Ok();
+    }
+
+    /// <summary>GET /api/school/exams/{examId}/progress-cards?classId=&amp;studentId= — progress cards (PDF) of the class or one child.</summary>
+    [HttpGet("{examId:int}/progress-cards")]
+    public async Task<IActionResult> ProgressCards(int examId, [FromQuery] int classId, [FromQuery] int? studentId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var (subjects, results) = await ResultsAsync(new[] { exam! }, classId, withRemarks: exam!.Id);
+        return await CardsPdfAsync(new[] { exam }, classId, studentId, subjects, results, exam.Name);
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/annual-cards?classId=&amp;studentId= — the year's progress card: every exam of the
+    /// current year the class sat, side by side, and the overall result.
+    /// </summary>
+    [HttpGet("annual-cards")]
+    public async Task<IActionResult> AnnualCards([FromQuery] int classId, [FromQuery] int? studentId)
+    {
+        var me = await SchoolViewer.LoadAsync(_db, User);
+        if (me == null || !(me.IsAdmin || me.TeacherClassIds.Contains(classId))) return Forbid();
+        var year = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
+        if (year == null) return BadRequest(new { message = "Add the academic year first." });
+        var exams = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == year.Id && e.Classes.Any(c => c.ClassId == classId))
+            .OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();
+        if (exams.Count == 0) return BadRequest(new { message = "This class has no exams this year." });
+        var (subjects, results) = await ResultsAsync(exams, classId, withRemarks: null);
+        return await CardsPdfAsync(exams, classId, studentId, subjects, results, $"Annual {year.Name}");
+    }
+
+    /// <summary>GET /api/school/exams/{examId}/hall-tickets?classId= — hall tickets of the class (2 per A4 page).</summary>
+    [HttpGet("{examId:int}/hall-tickets")]
+    public async Task<IActionResult> HallTickets(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
+        var subjects = await SubjectsOfClassAsync(classId);
+        var students = await StudentsOfClassAsync(classId);
+        if (students.Count == 0) return BadRequest(new { message = "No children in this class." });
+        var ids = students.Select(s => s.id).ToList();
+        var fathers = await FathersAsync(ids);
+        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
+            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var tickets = students.Select(s => new HallTicket(s.name, fathers.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
+            photos.GetValueOrDefault(s.id))).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, subjects.Select(x => x.Name).ToList());
+        return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(cls.Name)}.pdf");
+    }
+
+    /// <summary>GET /api/school/exams/{examId}/results/excel?classId= — the class result sheet as Excel.</summary>
+    [HttpGet("{examId:int}/results/excel")]
+    public async Task<IActionResult> ResultsExcel(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
+        var (subjects, results) = await ResultsAsync(new[] { exam! }, classId, withRemarks: exam!.Id);
+        var company = await _settings.GetAsync();
+
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("Results");
+        ws.Cell(1, 1).Value = $"{company.NameForDocuments} — {exam.Name} results, {cls.Name} (max {exam.MaxMarks:0.##} per subject)";
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        var headers = new List<string> { "Roll", "Admission No", "Student" };
+        headers.AddRange(subjects.Select(s => s.Name));
+        headers.AddRange(new[] { "Total", "Max", "%", "Grade", "GPA", "Rank", "Remark" });
+        for (var c = 0; c < headers.Count; c++)
+        {
+            ws.Cell(3, c + 1).Value = headers[c];
+            ws.Cell(3, c + 1).Style.Font.Bold = true;
+            ws.Cell(3, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#E8EEF7");
+        }
+        var row = 4;
+        foreach (var r in results)
+        {
+            var col = 1;
+            if (r.RollNo != null) ws.Cell(row, col).Value = r.RollNo.Value;
+            col++;
+            ws.Cell(row, col++).Value = r.AdmissionNo ?? "";
+            ws.Cell(row, col++).Value = r.FullName;
+            foreach (var s in r.Subjects)
+            {
+                var cell = ws.Cell(row, col++);
+                if (s.Absent) cell.Value = "AB";
+                else if (s.Marks != null) cell.Value = s.Marks.Value;
+            }
+            ws.Cell(row, col++).Value = r.Total;
+            ws.Cell(row, col++).Value = r.MaxTotal;
+            if (r.Percent != null) ws.Cell(row, col).Value = r.Percent.Value;
+            col++;
+            ws.Cell(row, col++).Value = r.Grade ?? "";
+            if (r.Gpa != null) ws.Cell(row, col).Value = r.Gpa.Value;
+            col++;
+            if (r.Rank != null) ws.Cell(row, col).Value = r.Rank.Value;
+            col++;
+            ws.Cell(row, col).Value = r.Remark ?? "";
+            row++;
+        }
+        ws.SheetView.FreezeRows(3);
+        ws.Columns().AdjustToContents(3, Math.Max(3, row), 6, 40);
+        using var stream = new MemoryStream();
+        wb.SaveAs(stream);
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"Results-{Safe(exam.Name)}-{Safe(cls.Name)}.xlsx");
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────
+
+    /// <summary>The exam, if it exists, the class sits it and this login may see the class (admin or its teacher).</summary>
+    private async Task<(Exam? exam, IActionResult? problem)> CheckAccessAsync(int examId, int classId)
+    {
+        var me = await SchoolViewer.LoadAsync(_db, User);
+        if (me == null || !(me.IsAdmin || me.TeacherClassIds.Contains(classId))) return (null, Forbid());
+        var exam = await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId) ?? throw new KeyNotFoundException("Exam not found.");
+        if (!await _db.ExamClasses.AnyAsync(x => x.ExamId == examId && x.ClassId == classId))
+            return (null, BadRequest(new { message = $"This class doesn't sit {exam.Name}." }));
+        return (exam, null);
+    }
+
+    private async Task<List<(int id, string name, string? admissionNo, int? roll, string? gender)>> StudentsOfClassAsync(int classId)
+    {
+        var rows = await _db.Students.AsNoTracking().Where(s => s.ClassId == classId && s.IsActive)
+            .Select(s => new
+            {
+                s.Id, s.FullName, s.AdmissionNo, s.Gender,
+                roll = _db.StudentEnrolments.Where(e => e.StudentId == s.Id && e.AcademicYear.IsCurrent).Select(e => e.RollNo).FirstOrDefault()
+            }).ToListAsync();
+        return rows.OrderBy(r => r.roll ?? int.MaxValue).ThenBy(r => r.FullName)
+            .Select(r => (r.Id, r.FullName, r.AdmissionNo, r.roll, r.Gender)).ToList();
+    }
+
+    private Task<List<Subject>> SubjectsOfClassAsync(int classId) =>
+        _db.ClassSubjects.AsNoTracking().Where(cs => cs.ClassId == classId && cs.Subject.IsActive)
+            .Select(cs => cs.Subject).OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync();
+
+    private async Task<(List<Subject> subjects, List<StudentResult> results)> ResultsAsync(IReadOnlyList<Exam> exams, int classId, int? withRemarks)
+    {
+        var subjects = await SubjectsOfClassAsync(classId);
+        var students = await StudentsOfClassAsync(classId);
+        var ids = students.Select(s => s.id).ToList();
+        var examIds = exams.Select(e => e.Id).ToList();
+        var marks = await _db.ExamMarks.AsNoTracking().Where(m => examIds.Contains(m.ExamId) && ids.Contains(m.StudentId)).ToListAsync();
+        var remarks = withRemarks == null ? null
+            : await _db.ExamRemarks.AsNoTracking().Where(r => r.ExamId == withRemarks && ids.Contains(r.StudentId)).ToDictionaryAsync(r => r.StudentId, r => r.Remark);
+        return (subjects, ExamResults.Calculate(students, subjects, exams, marks, await ExamResults.ScaleAsync(_db), remarks));
+    }
+
+    private async Task<IActionResult> CardsPdfAsync(IReadOnlyList<Exam> exams, int classId, int? studentId, List<Subject> subjects,
+        List<StudentResult> results, string title)
+    {
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
+        var chosen = studentId == null ? results : results.Where(r => r.StudentId == studentId).ToList();
+        if (chosen.Count == 0) return BadRequest(new { message = studentId == null ? "No children in this class." : "The child is not in this class." });
+        var ids = chosen.Select(r => r.StudentId).ToList();
+
+        var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
+        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
+        var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
+        var fathers = await FathersAsync(ids);
+        // Per exam results for the annual card's columns
+        var perExam = new Dictionary<int, List<StudentResult>>();
+        if (exams.Count > 1)
+            foreach (var e in exams) perExam[e.Id] = (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
+
+        var cards = chosen.Select(r => new ProgressCard(r, cls.Name, fathers.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
+            exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null)).ToList();
+        var pdf = ExamsPdf.ProgressCards(await _settings.GetAsync(), title, year.Name, cards, await ExamResults.ScaleAsync(_db));
+        var name = studentId == null ? cls.Name : chosen[0].FullName;
+        await Audit("Printed", "Exam", exams[0].Id.ToString(), $"Printed {title} progress card(s): {name}");
+        return File(pdf, "application/pdf", $"Progress-{Safe(title)}-{Safe(name)}.pdf");
+    }
+
+    private async Task<Dictionary<int, string>> FathersAsync(List<int> ids) =>
+        (await _db.StudentParents.AsNoTracking().Where(sp => ids.Contains(sp.StudentId))
+            .Select(sp => new { sp.StudentId, sp.Parent.FullName, sp.Parent.Relationship }).ToListAsync())
+        .GroupBy(x => x.StudentId)
+        .ToDictionary(g => g.Key, g => (g.FirstOrDefault(x => x.Relationship == "Father") ?? g.First()).FullName);
+
+    private Task<List<ClassItem>> ClassListAsync() =>
+        _db.SchoolClasses.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
+            .Select(c => new ClassItem(c.Id, c.Name, c.Students.Count(s => s.IsActive))).ToListAsync();
+
+    private async Task<List<ExamDto>> ExamsOfYearAsync(int yearId) =>
+        (await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == yearId).OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
+            .Select(e => new { e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder,
+                classIds = e.Classes.Select(c => c.ClassId).ToList(), marks = _db.ExamMarks.Count(m => m.ExamId == e.Id) })
+            .ToListAsync())
+        .Select(e => new ExamDto(e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder, e.classIds, e.marks)).ToList();
+
+    private static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
+
+    private Task Audit(string action, string entity, string id, string description) =>
+        _audit.LogAsync(action, entity, id, description, User.Identity?.Name ?? "unknown",
+            int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null,
+            null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+}
+
+public sealed record ClassItem(int Id, string Name, int Children);
+
+public sealed record ExamDto(int Id, string Name, string Kind, decimal MaxMarks, DateTime? StartDate, DateTime? EndDate,
+    bool IsLocked, int SortOrder, List<int> ClassIds, int Marks);
+
+public class SubjectRequest
+{
+    [StringLength(60)] public string? Name { get; set; }
+    [StringLength(10)] public string? Code { get; set; }
+    public bool IsActive { get; set; } = true;
+    public int? SortOrder { get; set; }
+    /// <summary>The classes that take the subject; null = unchanged.</summary>
+    public List<int>? ClassIds { get; set; }
+}
+
+public class StandardSubjectsRequest
+{
+    public List<string>? Names { get; set; }
+}
+
+public class ExamRequest
+{
+    [StringLength(40)] public string? Name { get; set; }
+    public string Kind { get; set; } = Exam.Formative;
+    public decimal MaxMarks { get; set; } = 50;
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public List<int>? ClassIds { get; set; }
+    /// <summary>Results are final: no more changes to marks.</summary>
+    public bool IsLocked { get; set; }
+}
+
+public class GradeBandRequest
+{
+    public string? Grade { get; set; }
+    public decimal MinPercent { get; set; }
+    public decimal GradePoint { get; set; }
+    public string? Remark { get; set; }
+}
+
+public class MarksRequest
+{
+    public int ClassId { get; set; }
+    public int SubjectId { get; set; }
+    public List<MarkRow>? Rows { get; set; }
+}
+
+public class MarkRow
+{
+    public int StudentId { get; set; }
+    /// <summary>Null (and not absent) = not entered.</summary>
+    public decimal? Marks { get; set; }
+    public bool Absent { get; set; }
+}
+
+public class RemarksRequest
+{
+    public int ClassId { get; set; }
+    public List<RemarkRow>? Rows { get; set; }
+}
+
+public class RemarkRow
+{
+    public int StudentId { get; set; }
+    [StringLength(300)] public string? Remark { get; set; }
+}

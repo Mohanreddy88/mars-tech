@@ -9,6 +9,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { Employee } from '../../../../core/models/employee.model';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { SchoolService } from '../../../../core/services/school.service';
 
 @Component({
   selector: 'app-employee-list',
@@ -56,6 +57,10 @@ export class EmployeeListComponent implements OnInit {
   pendingDeleteName = '';
   sendingId: number | null = null;   // employee whose login email is being sent
   readonly photoUrl = photoUrl;   // uploaded photo → browser address
+  /** School features on: the page is called "Teachers & Staff". */
+  isSchool = false;
+  /** One person: "Teacher/Staff" in a school, "Employee" elsewhere. */
+  get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }
 
   constructor(
     private employeeService: EmployeeService,
@@ -63,11 +68,14 @@ export class EmployeeListComponent implements OnInit {
     private router: Router,
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
-    private departmentService: DepartmentService
+    private departmentService: DepartmentService,
+    private schoolService: SchoolService
   ) {}
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
+    this.schoolService.me$.subscribe(me => { this.isSchool = !!me?.enabled; this.cdr.markForCheck(); });
+    this.schoolService.loadMe().subscribe();
     this.loadEmployees();
     this.departmentService.getActive().subscribe({
       next: (list) => { this.masterDepartments = list.map(d => d.name); this.cdr.detectChanges(); },
@@ -124,7 +132,7 @@ export class EmployeeListComponent implements OnInit {
   deleteEmployee(id: number, name: string): void {
     this.pendingDeleteId = id;
     this.pendingDeleteName = name;
-    this.confirmModalTitle = 'Delete Employee';
+    this.confirmModalTitle = `Delete ${this.noun}`;
     this.confirmModalMessage = `Are you sure you want to delete "${name}"? This action cannot be undone.`;
     this.confirmModalVariant = 'danger';
     this.showConfirmModal = true;
@@ -134,7 +142,7 @@ export class EmployeeListComponent implements OnInit {
     if (!this.pendingDeleteId) return;
     this.employeeService.delete(this.pendingDeleteId).subscribe({
       next: () => {
-        this.toast.success('Employee Deleted', `${this.pendingDeleteName} has been removed.`);
+        this.toast.success(`${this.noun} Deleted`, `${this.pendingDeleteName} has been removed.`);
         this.pendingDeleteId = null;
         this.pendingDeleteName = '';
         this.loadEmployees();

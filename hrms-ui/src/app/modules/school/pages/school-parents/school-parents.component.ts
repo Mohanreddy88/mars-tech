@@ -9,6 +9,7 @@ import { PhoneInputComponent } from '../../../../shared/components/phone-input/p
 import { formatPhone, splitPhone, phoneProblem } from '../../../../shared/phone';
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 import { PhotoPickerComponent } from '../../../../shared/components/school-avatar/photo-picker.component';
+import { country } from '../../../../core/country';
 
 const phoneProblemOf = (v: string) => { const p = splitPhone(v); return phoneProblem(p.country, p.national); };
 
@@ -111,8 +112,12 @@ export class SchoolParentsComponent implements OnInit {
   }
 
   blank(): ParentSave {
-    return { fullName: '', email: null, phone: null, relationship: 'Mother', isActive: true, studentIds: null, createLogin: true };
+    return { fullName: '', email: null, phone: null, relationship: 'Mother', isActive: true, studentIds: null, createLogin: true,
+      details: this.isIndia ? { occupation: null, qualification: null, annualIncome: null } : null };
   }
+
+  /** India admission form: occupation, qualification and annual income. */
+  readonly isIndia = country().code === 'IN';
 
   openCreate(): void {
     this.editing = null;
@@ -133,7 +138,8 @@ export class SchoolParentsComponent implements OnInit {
     this.editing = p;
     this.form = {
       fullName: p.fullName, email: p.email, phone: p.phone, relationship: p.relationship, isActive: p.isActive,
-      studentIds: null, createLogin: false, password: ''
+      studentIds: null, createLogin: false, password: '',
+      details: this.isIndia ? { occupation: p.occupation ?? null, qualification: p.qualification ?? null, annualIncome: p.annualIncome ?? null } : null
     };
     this.modalError = '';
     this.showModal = true;
@@ -152,7 +158,12 @@ export class SchoolParentsComponent implements OnInit {
       fullName: this.form.fullName.trim(),
       email: this.form.email?.trim() || null,
       phone: this.form.phone?.trim() || null,
-      password: this.form.password || null
+      password: this.form.password || null,
+      details: this.form.details ? {
+        occupation: this.form.details.occupation?.trim() || null,
+        qualification: this.form.details.qualification?.trim() || null,
+        annualIncome: this.form.details.annualIncome == null || (this.form.details.annualIncome as unknown) === '' ? null : Number(this.form.details.annualIncome)
+      } : null
     };
     const req = this.editing ? this.school.updateParent(this.editing.id, body) : this.school.createParent(body);
     req.subscribe({

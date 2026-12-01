@@ -19,6 +19,64 @@ public class PayrollCalculationService : IPayrollCalculationService
         _db = db;
     }
 
+    // ── India (CompanySettings.Country "IN"): PF / ESI / PT / TDS, Monday–Saturday week ──
+
+    private bool? _india;
+    private bool _saturdayWorks;
+
+    private async Task<bool> IsIndiaAsync() =>
+        _india ??= Countries.For((await _db.CompanySettings.AsNoTracking().FirstOrDefaultAsync())?.Country).Code == Countries.IndiaCode;
+
+    /// <summary>A working day of the company's work week (Company Settings; India default Mon–Sat).</summary>
+    private bool IsWorkday(DateTime date) =>
+        WorkWeek.IsWorkday(date, _saturdayWorks);
+
+    /// <summary>
+    /// India: the statutory deductions on the earned gross (after unpaid leave), stored in the
+    /// shared slots (EPF = PF, SOCSO = ESI, EIS = Professional Tax, PCB = TDS) so net pay,
+    /// adjustments and totals work as for Malaysia.
+    /// </summary>
+    private async Task ApplyIndiaAsync(PayrollCalculationResult result, Employee employee, int month, int year)
+    {
+        var rates = await IndiaPayroll.RatesForMonthAsync(_db, month, year);
+        var earned = Math.Max(0, result.GrossIncome - result.UnpaidLeaveDeduction);
+        var pfShare = employee.PfBasicDa is > 0 && employee.Salary > 0 ? employee.PfBasicDa.Value / employee.Salary : 1m;
+
+        // This financial year's earlier months (April onwards), for TDS
+        var (fyStart, _) = IndiaPayroll.FinancialYear(month, year);
+        var key = year * 12 + month;
+        var earlier = await _db.Payrolls.AsNoTracking()
+            .Where(p => p.EmployeeId == employee.Id && p.Status != "Rejected"
+                        && p.Year * 12 + p.Month >= fyStart * 12 + 4 && p.Year * 12 + p.Month < key)
+            .Select(p => new { p.GrossIncome, p.LopDeduction, p.TaxAmount }).ToListAsync();
+
+        var s = IndiaPayroll.Calculate(rates, earned, pfShare, employee.PfOptOut,
+            IndiaPayroll.AgeAt(employee.DateOfBirth, new DateTime(year, month, 1)), month, year,
+            earlier.Sum(p => p.GrossIncome - (p.LopDeduction ?? 0)), earlier.Sum(p => p.TaxAmount));
+
+        result.StatutoryCountry     = Countries.IndiaCode;
+        result.StatutoryRateSetId   = rates.Id;
+        result.StatutoryRateSetName = rates.Name;
+        result.EpfEmployeeRate      = employee.PfOptOut ? 0 : rates.PfEmployeeRate;
+        result.EpfEmployerRate      = employee.PfOptOut ? 0 : rates.PfEmployerRate;
+        result.EpfAmount            = s.PfEmployee;
+        result.EpfEmployerAmount    = s.PfEmployer;
+        result.SocsoAmount          = s.EsiEmployee;
+        result.SocsoEmployerAmount  = s.EsiEmployer;
+        result.EisAmount            = s.ProfessionalTax;
+        result.EisEmployerAmount    = 0;
+        result.TaxAmount            = s.Tds;
+        result.PfWages              = employee.PfOptOut ? null : s.PfWages;
+        result.EpsWages             = employee.PfOptOut ? null : s.EpsWages;
+        result.EpsEmployerAmount    = employee.PfOptOut ? null : s.EpsEmployer;
+        result.EsiWages             = s.EsiWages;
+        result.LopDeduction         = result.UnpaidLeaveDeduction;
+
+        result.TotalDeductions = result.UnpaidLeaveDeduction + result.EpfAmount + result.SocsoAmount
+                               + result.EisAmount + result.TaxAmount + result.ManualDeductions;
+        result.NetSalary = result.GrossIncome - result.TotalDeductions;
+    }
+
     public async Task<PayrollEligibilityResult> CheckEligibilityAsync(int employeeId, int month, int year)
     {
         var result = new PayrollEligibilityResult();
@@ -100,7 +158,12 @@ public class PayrollCalculationService : IPayrollCalculationService
             result.Warnings.Add($"{result.PendingLeaveRequests} leave request(s) still pending - may affect calculation");
         }
 
-        if (await StatutoryRates.ForMonthAsync(_db, month, year) is null)
+        // India: the India rate set (the starting rates are saved the first time) — never the Malaysian one
+        if (await IsIndiaAsync())
+        {
+            await IndiaPayroll.RatesForMonthAsync(_db, month, year);
+        }
+        else if (await StatutoryRates.ForMonthAsync(_db, month, year) is null)
         {
             result.Errors.Add($"No statutory rates (EPF, SOCSO, EIS, PCB) apply to {startDate:MMMM yyyy}. Add a rate set under Master → Statutory Rates that starts on or before this month.");
         }
@@ -165,12 +228,13 @@ public class PayrollCalculationService : IPayrollCalculationService
             .ToListAsync();
         var publicHolidaySet = publicHolidayDates.ToHashSet();
 
-        // Working days = weekdays excluding public holidays (for attendance tracking / ExpectedHours)
+        // Working days = weekdays excluding public holidays (for attendance tracking / ExpectedHours);
+        // India: Monday to Saturday
+        _saturdayWorks = await WorkWeek.SaturdayWorksAsync(_db);
         var workingDays = 0;
         for (var date = startDate; date <= endDate; date = date.AddDays(1))
         {
-            if (date.DayOfWeek != DayOfWeek.Saturday
-                && date.DayOfWeek != DayOfWeek.Sunday
+            if (IsWorkday(date)
                 && !publicHolidaySet.Contains(date.Date))
             {
                 workingDays++;
@@ -274,6 +338,12 @@ public class PayrollCalculationService : IPayrollCalculationService
         result.ManualDeductions = 0; // Can be added manually via adjustments
         result.GrossIncome = result.BasicSalary + result.Allowances;
 
+        if (await IsIndiaAsync())
+        {
+            await ApplyIndiaAsync(result, employee, month, year);
+            return result;
+        }
+
         // Statutory deductions, using the rates in force for this month
         var rates = await StatutoryRates.ForMonthAsync(_db, month, year)
             ?? throw new InvalidOperationException(
@@ -320,8 +390,7 @@ public class PayrollCalculationService : IPayrollCalculationService
         decimal days = 0;
         for (var date = overlapStart; date <= overlapEnd; date = date.AddDays(1))
         {
-            if (date.DayOfWeek != DayOfWeek.Saturday
-                && date.DayOfWeek != DayOfWeek.Sunday
+            if (IsWorkday(date)
                 && !publicHolidaySet.Contains(date.Date))
             {
                 days++;
@@ -346,7 +415,7 @@ public class PayrollCalculationService : IPayrollCalculationService
 
         // Create payroll record
         var proratedNote = calculation.IsProrated
-            ? $" | PRORATED: paid {calculation.ProratedDays}/{calculation.TotalMonthDays} days (RM {calculation.ProratedSalary:F2})"
+            ? $" | PRORATED: paid {calculation.ProratedDays}/{calculation.TotalMonthDays} days ({(calculation.StatutoryCountry == Countries.IndiaCode ? "Rs." : "RM")} {calculation.ProratedSalary:F2})"
             : string.Empty;
 
         var payroll = new Payroll
@@ -367,6 +436,12 @@ public class PayrollCalculationService : IPayrollCalculationService
             StatutoryRateSetId = calculation.StatutoryRateSetId,
             StatutoryRateSetName = calculation.StatutoryRateSetName,
             EpfEmployeeRate = calculation.EpfEmployeeRate,
+            StatutoryCountry = calculation.StatutoryCountry,
+            PfWages = calculation.PfWages,
+            EpsWages = calculation.EpsWages,
+            EpsEmployerAmount = calculation.EpsEmployerAmount,
+            EsiWages = calculation.EsiWages,
+            LopDeduction = calculation.LopDeduction,
             EpfEmployerRate = calculation.EpfEmployerRate,
             GrossIncome = calculation.GrossIncome,
             NetSalary = calculation.NetSalary,

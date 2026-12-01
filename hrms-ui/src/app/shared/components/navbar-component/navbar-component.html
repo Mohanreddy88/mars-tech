@@ -9,6 +9,22 @@
   </div>
 
   <div class="navbar-right">
+    <!-- School groups: which branch the pages show -->
+    @if (branchInfo && branchInfo.branches.length > 0) {
+      @if (branchInfo.isBranchAdmin) {
+        <span class="branch-chip" title="You work in this branch"><i class="bi bi-buildings"></i> {{ ownBranchName }}</span>
+      } @else {
+        <label class="branch-picker" title="Show one branch, or all of them">
+          <i class="bi bi-buildings"></i>
+          <select [value]="branchInfo.currentBranchId ?? ''" (change)="pickBranch($any($event.target).value)" aria-label="Branch">
+            <option value="" [selected]="branchInfo.currentBranchId == null">All branches</option>
+            @for (b of activeBranches; track b.id) {
+              <option [value]="b.id" [selected]="b.id === branchInfo.currentBranchId">{{ b.name }}</option>
+            }
+          </select>
+        </label>
+      }
+    }
     <app-notification-center></app-notification-center>
     <button class="btn-logout" (click)="logout()">Logout</button>
   </div>

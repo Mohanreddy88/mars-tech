@@ -47,6 +47,7 @@ public class HighlightsTests
     public void Things_to_do_come_first_and_replace_all_caught_up()
     {
         var db = Db();
+        db.Employees.Add(new Employee { Id = 1, Name = "Siti", Email = "siti@x", EmployeeCode = "E1" });   // the leave request's employee (a real database requires it)
         db.LeaveRequests.Add(new LeaveRequest { EmployeeId = 1, Status = "Pending", StartDate = DateTime.Today, EndDate = DateTime.Today });
         db.Students.Add(new Student { Id = 1, FullName = "Ali" });
         db.PickupPeople.Add(new PickupPerson { StudentId = 1, FullName = "Gran", Relationship = "Grandmother", AddedByName = "Mum" });

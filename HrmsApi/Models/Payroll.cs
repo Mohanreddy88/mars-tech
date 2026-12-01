@@ -28,6 +28,22 @@ public class Payroll
     public decimal? EpfEmployeeRate      { get; set; }   // percent, e.g. 2
     public decimal? EpfEmployerRate      { get; set; }   // percent, e.g. 13
 
+    // ── Country of the statutory rules used ("MY" default, "IN") ──
+    // India uses the same four employee slots so net pay, adjustments and totals work unchanged:
+    //   EpfAmount = PF, SocsoAmount = ESI, EisAmount = Professional Tax, TaxAmount = TDS;
+    //   EpfEmployerAmount = PF employer share (EPF + EPS), SocsoEmployerAmount = ESI employer share.
+    public string   StatutoryCountry  { get; set; } = "MY";
+    /// <summary>India: wages PF was worked out on (Basic + DA, capped at the ceiling unless on actual wages).</summary>
+    public decimal? PfWages           { get; set; }
+    /// <summary>India: wages the pension (EPS) was worked out on (at most the ceiling; 0 from age 58).</summary>
+    public decimal? EpsWages          { get; set; }
+    /// <summary>India: the pension (EPS) part of <see cref="EpfEmployerAmount"/>.</summary>
+    public decimal? EpsEmployerAmount { get; set; }
+    /// <summary>India: gross wages ESI was worked out on (null = not covered this month).</summary>
+    public decimal? EsiWages          { get; set; }
+    /// <summary>India: pay lost to unpaid leave this month (taxable salary = gross − this; for TDS in later months).</summary>
+    public decimal? LopDeduction      { get; set; }
+
     public decimal GrossIncome { get; set; }
     public decimal NetSalary { get; set; }
     public DateTime GeneratedOn { get; set; } = DateTime.UtcNow;

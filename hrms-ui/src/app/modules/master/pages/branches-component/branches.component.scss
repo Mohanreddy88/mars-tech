@@ -1,0 +1,50 @@
+.branches-page { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+.page-header {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  h3 { font-weight: 700; margin: 0 0 4px; color: #1a2235; }
+  p { color: #6b7280; margin: 0; font-size: 13px; }
+}
+
+.card-box { background: white; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+
+.intro {
+  display: flex; gap: 16px;
+  > i { font-size: 34px; color: #2563eb; }
+  h4 { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+  p { font-size: 14px; color: #374151; margin: 0 0 8px; }
+}
+
+.form-box {
+  h4 { font-size: 16px; font-weight: 700; margin: 0 0 12px; }
+  .note { background: #eff6ff; color: #1e40af; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+}
+.grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px;
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: #444; }
+  .wide { grid-column: span 3; }
+  .check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; grid-column: span 3; }
+  input:not([type="checkbox"]) { padding: 8px 12px; border: 1.5px solid #e0e0e0; border-radius: 8px; font-size: 14px; outline: none; &:focus { border-color: #2563eb; } }
+  small { color: #999; font-weight: 400; font-size: 11px; }
+}
+.req { color: #ef4444; }
+.error { color: #b91c1c; font-size: 13px; margin-top: 10px; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+
+.table {
+  font-size: 14px;
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: #6b7280; font-size: 12px; }
+}
+.status { background: #dcfce7; color: #166534; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; &.off { background: #f3f4f6; color: #6b7280; } }
+.row-actions { white-space: nowrap; text-align: right; }
+.act {
+  border: none; background: #f3f6fb; color: #2563eb; border-radius: 8px; width: 32px; height: 32px; margin-left: 6px;
+  &.del { color: #dc2626; background: #fef2f2; }
+  &:disabled { opacity: 0.5; }
+}
+
+@media (max-width: 768px) {
+  .grid { grid-template-columns: 1fr; .wide, .check { grid-column: span 1; } }
+  .page-header { flex-direction: column; align-items: flex-start; }
+}

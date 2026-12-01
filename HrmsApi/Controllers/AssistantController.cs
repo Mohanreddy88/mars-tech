@@ -62,6 +62,7 @@ public class AssistantController : ControllerBase
 
     /// <summary>GET /api/assistant/start — greeting, topics with their answers, and quick links.</summary>
     [HttpGet("start")]
+    [BranchAdminAllowed]   // everyone may chat; the chatbot settings below are the head office's
     public async Task<IActionResult> Start()
     {
         var me = await MeAsync();
@@ -97,6 +98,7 @@ public class AssistantController : ControllerBase
     /// <c>source</c> in the reply says which one answered: "faq", "ai" or "none".
     /// </summary>
     [HttpPost("ask")]
+    [BranchAdminAllowed]
     public async Task<IActionResult> Ask([FromBody] AskRequest req)
     {
         var me = await MeAsync();

@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -5,15 +6,18 @@ import { FormsModule } from '@angular/forms';
 import { ReportsService, DepartmentPayrollSummary } from '../../../../core/services/reports.service';
 import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-payroll-report',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoneyPipe],
   templateUrl: './payroll-report-component.html',
   styleUrl: './payroll-report-component.scss'
 })
 export class PayrollReportComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   selectedYear = new Date().getFullYear();
   selectedMonth = new Date().getMonth() + 1;
   reportData: DepartmentPayrollSummary | null = null;

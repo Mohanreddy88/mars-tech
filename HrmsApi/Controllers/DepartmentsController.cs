@@ -1,3 +1,4 @@
+using HrmsApi.Services;
 using HrmsApi.Data;
 using HrmsApi.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -19,6 +20,7 @@ public class DepartmentsController : ControllerBase
     // GET: api/departments (active only - for dropdowns)
     // ──────────────────────────────────────────────────────────
     [HttpGet]
+    [BranchAdminAllowed]
     public async Task<IActionResult> GetActiveDepartments()
     {
         var departments = await _db.Departments
@@ -40,6 +42,7 @@ public class DepartmentsController : ControllerBase
     // GET: api/departments/all (all departments - for admin management)
     // ──────────────────────────────────────────────────────────
     [HttpGet("all")]
+    [BranchAdminAllowed]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetAllDepartments()
     {
@@ -62,6 +65,7 @@ public class DepartmentsController : ControllerBase
     // GET: api/departments/{id}
     // ──────────────────────────────────────────────────────────
     [HttpGet("{id:int}")]
+    [BranchAdminAllowed]
     public async Task<IActionResult> GetDepartmentById(int id)
     {
         var department = await _db.Departments.FindAsync(id);

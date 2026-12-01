@@ -32,6 +32,9 @@ interface EditDraft {
   employerTaxNo: string;
   brandColor: string;
   contactEmail: string;
+  country: string;
+  companyType: string;
+  originalType: string;
   logoUrl: string | null;
   saving: boolean;
   uploading: boolean;
@@ -48,6 +51,17 @@ interface EditDraft {
 })
 export class PlatformPortalComponent implements OnInit, OnDestroy {
   readonly colors = ['#0E7490', '#2563EB', '#65A30D', '#C2410C', '#C62828', '#BE185D', '#7C3AED', '#475569'];
+  readonly countries = [
+    { code: 'MY', label: 'Malaysia (RM)' },
+    { code: 'IN', label: 'India (₹)' }
+  ];
+  readonly companyTypes = [
+    { value: 'Both',    label: 'Company and school' },
+    { value: 'Company', label: 'Company (HR & payroll only)' },
+    { value: 'School',  label: 'School' }
+  ];
+  countryLabel(code: string): string { return this.countries.find(c => c.code === code)?.label ?? code; }
+  typeLabel(value: string): string { return this.companyTypes.find(t => t.value === value)?.label ?? value; }
   readonly steps = ['Company', 'Branding', 'Admin user', 'Review'];
 
   tab: Tab = 'companies';
@@ -168,7 +182,8 @@ export class PlatformPortalComponent implements OnInit, OnDestroy {
       step: 0,
       req: {
         slug: '', legalName: '', displayName: '', registrationNo: null, employerTaxNo: null,
-        brandColor: this.colors[0], adminName: '', adminEmail: '', adminUsername: 'admin', sendWelcomeEmail: true
+        brandColor: this.colors[0], adminName: '', adminEmail: '', adminUsername: 'admin', sendWelcomeEmail: true,
+        country: 'MY', companyType: 'Both'
       },
       slugTouched: false, slugStatus: 'idle', slugMessage: '',
       logoFile: null, logoPreview: null,
@@ -316,6 +331,7 @@ export class PlatformPortalComponent implements OnInit, OnDestroy {
       displayName: t.name, legalName: t.legalName ?? '',
       registrationNo: t.registrationNo ?? '', employerTaxNo: t.employerTaxNo ?? '',
       brandColor: t.brandColor || this.colors[0], contactEmail: t.contactEmail ?? '',
+      country: t.country || 'MY', companyType: t.companyType || 'Both', originalType: t.companyType || 'Both',
       logoUrl: t.logoUrl, saving: false, uploading: false, error: ''
     };
   }
@@ -332,7 +348,8 @@ export class PlatformPortalComponent implements OnInit, OnDestroy {
     this.platform.update(e.slug, {
       displayName: e.displayName.trim(), legalName: e.legalName.trim(),
       registrationNo: e.registrationNo.trim() || null, employerTaxNo: e.employerTaxNo.trim() || null,
-      brandColor: e.brandColor, contactEmail: e.contactEmail.trim() || null
+      brandColor: e.brandColor, contactEmail: e.contactEmail.trim() || null,
+      country: e.country, companyType: e.companyType
     }).subscribe({
       next: t => {
         this.replace(t);

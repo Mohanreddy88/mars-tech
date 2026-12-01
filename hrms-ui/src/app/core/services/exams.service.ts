@@ -1,0 +1,114 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+
+// ── Exams and progress reports (India schools) ──
+
+export type ExamKind = 'Formative' | 'Summative' | 'Other';
+
+export interface SubjectItem { id: number; name: string; code: string | null; sortOrder: number; isActive: boolean; classIds: number[]; }
+export interface ClassItem { id: number; name: string; children: number; }
+export interface ExamItem {
+  id: number; name: string; kind: ExamKind; maxMarks: number; startDate: string | null; endDate: string | null;
+  isLocked: boolean; sortOrder: number; classIds: number[];
+  /** Marks entered so far (an exam with marks can't be deleted). */
+  marks: number;
+}
+export interface GradeRow { grade: string; minPercent: number; gradePoint: number; remark: string | null; }
+
+export interface ExamSetup {
+  currentYear: { id: number; name: string } | null;
+  subjects: SubjectItem[];
+  classes: ClassItem[];
+  exams: ExamItem[];
+  grades: GradeRow[];
+  standardSubjects: string[];
+}
+
+export interface MyExams {
+  currentYear: { id: number; name: string } | null;
+  isAdmin: boolean;
+  classes: ClassItem[];
+  exams: ExamItem[];
+  subjects: { classId: number; subjectId: number; name: string; code: string | null }[];
+}
+
+export interface MarksSheet {
+  exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
+  students: { id: number; name: string; admissionNo: string | null; roll: number | null; marks: number | null; absent: boolean; enteredBy: string | null }[];
+}
+
+export interface SubjectResult { subjectId: number; subject: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null; grade: string | null; gradePoint: number | null; }
+export interface StudentResult {
+  studentId: number; fullName: string; admissionNo: string | null; rollNo: number | null; gender: string | null;
+  subjects: SubjectResult[]; total: number; maxTotal: number; percent: number | null; grade: string | null; gpa: number | null;
+  complete: boolean; rank: number | null; remark: string | null;
+}
+export interface ResultsSheet {
+  exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
+  subjects: { id: number; name: string; code: string | null }[];
+  results: StudentResult[];
+  grades: GradeRow[];
+}
+
+export interface ExamSave {
+  name: string; kind: ExamKind; maxMarks: number; startDate: string | null; endDate: string | null; classIds: number[]; isLocked: boolean;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ExamsService {
+  private http = inject(HttpClient);
+  private api = `${environment.apiUrl}/school/exams`;
+
+  setup(): Observable<ExamSetup> { return this.http.get<ExamSetup>(`${this.api}/setup`); }
+
+  createSubject(s: { name: string; code: string | null; isActive: boolean; classIds: number[] }): Observable<{ id: number }> {
+    return this.http.post<{ id: number }>(`${this.api}/subjects`, s);
+  }
+  updateSubject(id: number, s: { name: string; code: string | null; isActive: boolean; classIds: number[]; sortOrder?: number }): Observable<{ id: number }> {
+    return this.http.put<{ id: number }>(`${this.api}/subjects/${id}`, s);
+  }
+  deleteSubject(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/subjects/${id}`); }
+  standardSubjects(names: string[]): Observable<{ added: number; skipped: number }> {
+    return this.http.post<{ added: number; skipped: number }>(`${this.api}/subjects/standard`, { names });
+  }
+
+  createExam(e: ExamSave): Observable<{ id: number }> { return this.http.post<{ id: number }>(this.api, e); }
+  updateExam(id: number, e: ExamSave): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/${id}`, e); }
+  deleteExam(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/${id}`); }
+  standardExams(): Observable<{ added: number }> { return this.http.post<{ added: number }>(`${this.api}/standard`, {}); }
+
+  saveGrades(rows: GradeRow[]): Observable<void> { return this.http.put<void>(`${this.api}/grades`, rows); }
+
+  mine(): Observable<MyExams> { return this.http.get<MyExams>(`${this.api}/mine`); }
+  marks(examId: number, classId: number, subjectId: number): Observable<MarksSheet> {
+    return this.http.get<MarksSheet>(`${this.api}/${examId}/marks`, { params: new HttpParams().set('classId', classId).set('subjectId', subjectId) });
+  }
+  saveMarks(examId: number, body: { classId: number; subjectId: number; rows: { studentId: number; marks: number | null; absent: boolean }[] }): Observable<{ changed: number }> {
+    return this.http.put<{ changed: number }>(`${this.api}/${examId}/marks`, body);
+  }
+  results(examId: number, classId: number): Observable<ResultsSheet> {
+    return this.http.get<ResultsSheet>(`${this.api}/${examId}/results`, { params: new HttpParams().set('classId', classId) });
+  }
+  saveRemarks(examId: number, classId: number, rows: { studentId: number; remark: string }[]): Observable<void> {
+    return this.http.put<void>(`${this.api}/${examId}/remarks`, { classId, rows });
+  }
+
+  progressCards(examId: number, classId: number, studentId?: number): Observable<Blob> {
+    let p = new HttpParams().set('classId', classId);
+    if (studentId) p = p.set('studentId', studentId);
+    return this.http.get(`${this.api}/${examId}/progress-cards`, { params: p, responseType: 'blob' });
+  }
+  annualCards(classId: number, studentId?: number): Observable<Blob> {
+    let p = new HttpParams().set('classId', classId);
+    if (studentId) p = p.set('studentId', studentId);
+    return this.http.get(`${this.api}/annual-cards`, { params: p, responseType: 'blob' });
+  }
+  hallTickets(examId: number, classId: number): Observable<Blob> {
+    return this.http.get(`${this.api}/${examId}/hall-tickets`, { params: new HttpParams().set('classId', classId), responseType: 'blob' });
+  }
+  resultsExcel(examId: number, classId: number): Observable<Blob> {
+    return this.http.get(`${this.api}/${examId}/results/excel`, { params: new HttpParams().set('classId', classId), responseType: 'blob' });
+  }
+}

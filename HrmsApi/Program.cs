@@ -280,7 +280,9 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<BackgroundEmailSer
 // School day: 9:00 "not arrived yet" to parents, 9:30 automatic absent, 7pm automatic check-out
 builder.Services.AddHostedService<SchoolDayService>();
 
-builder.Services.AddControllers();
+// Branch admins reach only the pages marked [BranchAdminAllowed] (school pages, staff, own account)
+builder.Services.AddScoped<HrmsApi.Services.BranchScope>();
+builder.Services.AddControllers(o => o.Filters.Add<HrmsApi.Services.BranchAdminGateFilter>());
 
 // ── Swagger/OpenAPI ───────────────────────────────────────
 builder.Services.AddEndpointsApiExplorer();
@@ -378,10 +380,12 @@ app.UseCors("AllowAngular");
 
 // Pick the company (and its database) from the host name — before login checks.
 app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseMiddleware<HrmsApi.Services.SchoolClockMiddleware>();   // the company's country clock (Malaysia / India)
 app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<HrmsApi.Services.BranchScopeMiddleware>();   // the branch an admin works in (school groups)
 app.MapControllers();
 app.MapHub<HrmsApi.Hubs.ChatHub>("/api/hubs/chat");
 

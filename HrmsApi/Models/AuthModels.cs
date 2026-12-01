@@ -39,7 +39,13 @@ public record EmployeeRequest(
     string?  PhoneCountryCode = null,   // e.g. "+60"
     DateTime? DateOfBirth     = null,   // date only
     decimal? EpfEmployeeRateOverride = null,   // % (null = company rate)
-    decimal? EpfEmployerRateOverride = null    // % (null = company rate)
+    decimal? EpfEmployerRateOverride = null,   // % (null = company rate)
+    string?  Uan              = null,   // India: PF UAN (12 digits)
+    string?  EsiNumber        = null,   // India: ESI IP number (10 digits)
+    decimal? PfBasicDa        = null,   // India: monthly Basic + DA (null = whole salary)
+    bool?    PfOptOut         = null,   // India: not a PF member. Left out (older clients, e.g. the
+                                        // mobile app) = Uan / EsiNumber / PfBasicDa / PfOptOut kept on update
+    int?     BranchId         = null    // school groups: the branch (null = unchanged / none on create, 0 = no branch)
 );
 
 // ── Attendance ────────────────────────────────────────────────────────────────
@@ -85,7 +91,8 @@ public record UserUpdateRequest(
     string  Email,
     string  Role,
     bool    IsActive,
-    string? Password  // optional — leave blank to keep existing password
+    string? Password,  // optional — leave blank to keep existing password
+    int?    BranchId = null  // school groups, Admin role: a branch admin of this branch (0 = every branch, null = unchanged)
 );
 
 // ── Bank Master ───────────────────────────────────────────────────────────────

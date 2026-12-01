@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/branches.dart';
 import '../../../core/widgets/back_to_home.dart';
 import '../../../core/widgets/home_tiles.dart';
 import '../../auth/application/auth_controller.dart';
@@ -33,6 +34,7 @@ class AdminMoreScreen extends ConsumerWidget {
     final session = ref.watch(authControllerProvider);
     final me = ref.watch(schoolMeProvider).valueOrNull;
     final school = me != null && me.isStaff;
+    final branchAdmin = ref.watch(isBranchAdminProvider);
     final unread = school ? ref.watch(schoolUnreadProvider).valueOrNull?.messages ?? 0 : 0;
     final claims = school ? ref.watch(staffTodayProvider).valueOrNull?.feeClaimsPending ?? 0 : 0;
     final scheme = Theme.of(context).colorScheme;
@@ -85,7 +87,7 @@ class AdminMoreScreen extends ConsumerWidget {
               ),
             ),
             if (school) ...[
-              const HomeSectionTitle('School'),
+              const HomeSectionTitle('School Management'),
               grid([
                 HomeTile('Classes', Icons.class_outlined, TileColors.school, () => open(Routes.schoolClasses)),
                 HomeTile('Children', Icons.child_care_outlined, TileColors.today, () => open(Routes.schoolChildren)),
@@ -97,11 +99,14 @@ class AdminMoreScreen extends ConsumerWidget {
                     badge: unread),
                 HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
                 HomeTile('Fees', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolFees), badge: claims),
-                HomeTile('Banners', Icons.view_carousel_outlined, TileColors.report, () => open(Routes.schoolBanners)),
                 HomeTile('Stories', Icons.collections_outlined, TileColors.today, () => open(Routes.schoolStories)),
                 HomeTile('Timetable', Icons.calendar_view_week_outlined, TileColors.teacher, () => open(Routes.schoolAdminTimetable)),
+                if (branchAdmin)
+                  HomeTile('Banners', Icons.view_carousel_outlined, TileColors.report, () => open(Routes.schoolBanners)),
               ]),
             ],
+            // School groups: a branch admin has no HR, reports or settings (the head office's)
+            if (!branchAdmin) ...[
             const HomeSectionTitle('Attendance & leave'),
             grid([
               HomeTile('Attendance history', Icons.history, TileColors.attendance, () => open(Routes.attendanceHistory)),
@@ -128,7 +133,11 @@ class AdminMoreScreen extends ConsumerWidget {
               HomeTile('Banks', Icons.account_balance_outlined, TileColors.fees, () => open(Routes.banksMaster)),
               HomeTile('Statutory rates', Icons.percent, TileColors.payroll, () => open(Routes.statutoryRates)),
               HomeTile('Chatbot', Icons.smart_toy_outlined, TileColors.help, () => open(Routes.chatbotAdmin)),
+              // Parent home banners: set-up data, so here rather than under School
+              if (school)
+                HomeTile('Banners', Icons.view_carousel_outlined, TileColors.report, () => open(Routes.schoolBanners)),
             ]),
+            ],
             const HomeSectionTitle('Account'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

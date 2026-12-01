@@ -1,3 +1,4 @@
+import { statLabels } from '../../../../core/country';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,15 +8,18 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary, EaForm } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-salary-release',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe],
   templateUrl: './salary-release-component.html',
   styleUrls: ['./salary-release-component.scss']
 })
 export class SalaryReleaseComponent implements OnInit {
+  /** Statutory deduction names for this company's country (EPF / SOCSO … or PF / ESI …). */
+  readonly L = statLabels();
   payrolls: any[] = [];
   filteredPayrolls: any[] = [];
   employees: any[] = [];
@@ -203,9 +207,9 @@ export class SalaryReleaseComponent implements OnInit {
   }
 
   // ── YTD ───────────────────────────────────────────────────────────────────────
-  openYtd(employeeId: number, year: number): void {
+  openYtd(employeeId: number, year: number, month?: number): void {
     this.ytdYear = year; this.ytdData = null; this.showYtdModal = true; this.ytdLoading = true;
-    this.payrollService.getYtd(employeeId, year).subscribe({
+    this.payrollService.getYtd(employeeId, year, month).subscribe({
       next: (data) => { this.ytdData = data; this.ytdLoading = false; },
       error: (err) => { this.ytdLoading = false; this.toast.error('YTD Error', err?.error?.message || 'Could not load YTD.'); this.showYtdModal = false; }
     });

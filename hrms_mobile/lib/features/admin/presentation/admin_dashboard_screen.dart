@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/branches.dart';
+import '../../../core/widgets/branch_picker.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/home_tiles.dart';
@@ -16,7 +18,9 @@ import '../../school/data/parent_account.dart';
 import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
+import '../../school/data/school_dashboard.dart';
 import 'highlights_carousel.dart';
+import 'school_dashboard_section.dart';
 
 /// Admin home: headcount, pending approvals, this month's payroll,
 /// departments and recent activity.
@@ -25,6 +29,13 @@ class AdminDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // School groups: know first whether this is a branch admin (they don't get the HR figures)
+    final branches = ref.watch(branchInfoProvider);
+    if (branches.isLoading && !branches.hasValue) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (branches.valueOrNull?.isBranchAdmin == true) return const _BranchAdminHome();
+
     final dashboard = ref.watch(adminDashboardProvider);
     final username = ref.watch(authControllerProvider)?.username ?? '';
     final me = ref.watch(schoolMeProvider).valueOrNull;
@@ -33,7 +44,7 @@ class AdminDashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin'),
-        actions: const [AssistantButton(), NotificationBell()],
+        actions: const [BranchPicker(), AssistantButton(), NotificationBell()],
       ),
       body: dashboard.when(
         skipLoadingOnRefresh: true,
@@ -46,6 +57,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             ref.invalidate(schoolUnreadProvider);
             ref.invalidate(staffTodayProvider);
             ref.invalidate(highlightsProvider);
+            ref.invalidate(schoolDashboardProvider);
             return ref.refresh(adminDashboardProvider.future);
           },
           child: ListView(
@@ -60,12 +72,15 @@ class AdminDashboardScreen extends ConsumerWidget {
               const Padding(padding: EdgeInsets.only(top: 4, bottom: 8), child: HighlightsCarousel()),
               _NeedsYou(d: d, school: school),
               const Divider(height: 1),
+              // School overview: today, fees, attendance, exams (same figures as the web Dashboard)
+              if (school) const SchoolDashboardSection(),
               if (school) ...[
-                const HomeSectionTitle('School'),
+                const HomeSectionTitle('School Management'),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: _SchoolTiles()),
               ],
               const HomeSectionTitle('HR & payroll'),
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _HrTiles(d: d)),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _HrTiles(d: d, school: me?.enabled ?? false)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -164,6 +179,38 @@ class _NeedsYou extends ConsumerWidget {
   }
 }
 
+/// A school group's branch admin: their branch's school overview and school tiles (no HR or payroll).
+class _BranchAdminHome extends ConsumerWidget {
+  const _BranchAdminHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(branchInfoProvider).valueOrNull;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(info?.currentName ?? 'Admin'),
+        actions: const [AssistantButton(), NotificationBell()],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () {
+          ref.invalidate(schoolUnreadProvider);
+          ref.invalidate(staffTodayProvider);
+          return ref.refresh(schoolDashboardProvider.future);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: const [
+            SchoolDashboardSection(),
+            HomeSectionTitle('School Management'),
+            Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: _SchoolTiles()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// School tiles for admins: the whole school.
 class _SchoolTiles extends ConsumerWidget {
   const _SchoolTiles();
@@ -184,21 +231,22 @@ class _SchoolTiles extends ConsumerWidget {
       HomeTile('Pick-up people', Icons.how_to_reg_outlined, TileColors.note, () => open(Routes.schoolPickupPeople),
           badge: ref.watch(pendingPickupPeopleProvider).valueOrNull?.length ?? 0),
       HomeTile('Classes', Icons.class_outlined, TileColors.school, () => open(Routes.schoolClasses)),
-      HomeTile('Banners', Icons.view_carousel_outlined, TileColors.report, () => open(Routes.schoolBanners)),
     ]);
   }
 }
 
 /// HR tiles: employees, approvals, payroll, reports, leave, settings, help.
 class _HrTiles extends StatelessWidget {
-  const _HrTiles({required this.d});
+  const _HrTiles({required this.d, required this.school});
   final AdminDashboard d;
+  /// School features on: employees are shown as "Teachers & Staff".
+  final bool school;
 
   @override
   Widget build(BuildContext context) {
     void open(String r) => Routes.open(GoRouter.of(context), r);
     return HomeTileGrid(tiles: [
-      HomeTile('Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
+      HomeTile(school ? 'Teachers & Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
       HomeTile('Approvals', Icons.pending_actions_outlined, TileColors.note, () => open(Routes.adminApprovals),
           badge: d.pendingApprovals),
       HomeTile('Payroll', Icons.payments_outlined, TileColors.payroll, () => open(Routes.adminPayroll)),
@@ -243,7 +291,7 @@ class _Header extends StatelessWidget {
                 Text(
                   [
                     if (schoolName != null && schoolName!.isNotEmpty) schoolName!,
-                    '${d.totalEmployees} employees · ${d.totalDepartments} departments',
+                    '${d.totalEmployees} ${schoolName != null ? 'staff' : 'employees'} · ${d.totalDepartments} departments',
                   ].join('\n'),
                   style: text.bodyMedium?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.85)),
                 ),

@@ -44,6 +44,24 @@ public class CompanySettings
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Country code ("MY", "IN") — currency, local time, phone prefix (HrmsApi.Services.Countries).
+    /// Set by the Super Admin portal. Defaults to Malaysia, so older companies are unchanged.
+    /// </summary>
+    [MaxLength(2)] public string Country { get; set; } = HrmsApi.Services.Countries.MalaysiaCode;
+
+    /// <summary>
+    /// Staff work Saturdays (Monday–Saturday week) for payroll working days, leave, timesheets and
+    /// attendance. Null = the country's default (India Mon–Sat, Malaysia Mon–Fri) — see WorkWeek.
+    /// </summary>
+    public bool? SaturdayWorkday { get; set; }
+
+    /// <summary>The day the automatic Fees Master step last ran (once a day).</summary>
+    public DateTime? FeeHeadsAutoRunOn { get; set; }
+
+    /// <summary>"Both" (default), "Company" or "School" — which menus show (HrmsApi.Services.CompanyTypes).</summary>
+    [MaxLength(10)] public string CompanyType { get; set; } = HrmsApi.Services.CompanyTypes.Both;
+
     /// <summary>Classes, children, parents, announcements and parent messages (schools only).</summary>
     public bool SchoolFeaturesEnabled { get; set; }
 
@@ -88,6 +106,16 @@ public class CompanySettings
     /// <summary>How to pay, printed on invoices and shown to parents (bank account, DuitNow…).</summary>
     [MaxLength(1000)] public string? FeePaymentInstructions { get; set; }
 
+    // Admission numbers (India: School → Admission → Settings)
+    /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>
+    public bool AdmissionNoAuto { get; set; }
+    /// <summary>Put before the number, e.g. "GMS/" → "GMS/1001".</summary>
+    [MaxLength(20)] public string? AdmissionNoPrefix { get; set; }
+    /// <summary>The next number to give (numbers already used are skipped).</summary>
+    public int AdmissionNoNext { get; set; } = 1;
+    /// <summary>The school's 11-digit UDISE+ code, printed on certificates and the UDISE+ export (India).</summary>
+    [MaxLength(11)] public string? SchoolUdiseCode { get; set; }
+
     /// <summary>True once an admin has entered at least the legal name.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(LegalName);
 
@@ -103,6 +131,20 @@ public class CompanySettings
       : null;
 
     /// <summary>Name for the UI and email signatures.</summary>
+    /// <summary>
+    /// School groups: a copy for one branch's invoices and receipts — the school's name with the
+    /// branch, and the branch's own address and phone when it has them. Never saved.
+    /// </summary>
+    public CompanySettings ForBranch(Branch? branch)
+    {
+        if (branch == null) return this;
+        var copy = (CompanySettings)MemberwiseClone();
+        if (IsConfigured) copy.LegalName = $"{LegalName} — {branch.Name}";
+        if (!string.IsNullOrWhiteSpace(branch.Address)) copy.Address = branch.Address;
+        if (!string.IsNullOrWhiteSpace(branch.Phone)) copy.Phone = branch.Phone;
+        return copy;
+    }
+
     public string NameForDisplay =>
         !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName : IsConfigured ? LegalName : "HR & Payroll";
 }

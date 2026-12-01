@@ -199,7 +199,7 @@ class _Counters extends ConsumerWidget {
     return HomeCounters(counters: [
       HomeCounter('Unread messages', '$m', highlight: m > 0, onTap: () => context.go(Routes.parentMessages)),
       HomeCounter('Unread news', '$a', highlight: a > 0, onTap: () => context.go(Routes.parentAnnouncements)),
-      HomeCounter('Fees due', due > 0 ? Fmt.money(due) : 'RM 0', highlight: due > 0, onTap: () => context.go(Routes.parentFees)),
+      HomeCounter('Fees due', Fmt.money(due > 0 ? due : 0), highlight: due > 0, onTap: () => context.go(Routes.parentFees)),
     ]);
   }
 }

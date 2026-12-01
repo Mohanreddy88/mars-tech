@@ -14,10 +14,14 @@ import { PhoneInputComponent } from '../../../../shared/components/phone-input/p
 import { joinPhone, phoneParts, phoneValueProblem } from '../../../../shared/phone';
 import { photoUrl } from '../../../../core/utils/photo-url';
 import { MoneyInputDirective } from '../../../../shared/directives/money-input.directive';
+import { country } from '../../../../core/country';
+import { SchoolService } from '../../../../core/services/school.service';
+import { BranchService, Branch } from '../../../../core/services/branch.service';
 
 /** NRIC: exactly 12 digits. Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
 const NRIC_PATTERN     = /^\d{12}$/;
 const PASSPORT_PATTERN = /^[A-Za-z0-9]{8,10}$/;
+const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const MIN_AGE          = 15;   // minimum working age in Malaysia (same rule as the API)
 
 /** yyyy-mm-dd of a Date in local time, for <input type="date">. */
@@ -77,6 +81,13 @@ export class EmployeeFormComponent implements OnInit {
   uploading = false;   // true while uploading profile picture
   profilePictureUrl: string | null = null;  // Preview URL for uploaded image
   readonly countries = COUNTRIES_SORTED;   // passport country dropdown
+  readonly currency = country().currencySymbol;   // "RM" / "₹" for the salary label
+  /** School features on: the page talks about staff instead of employees. */
+  isSchool = false;
+  /** School groups: the head office picks the branch a person works in (a branch admin's staff are in their branch). */
+  branches: Branch[] = [];
+  get showBranch(): boolean { return this.branches.length > 0 && !this.branchService.isBranchAdmin; }
+  get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }
 
   constructor(
     private fb: FormBuilder,
@@ -86,10 +97,15 @@ export class EmployeeFormComponent implements OnInit {
     private departmentService: DepartmentService,
     private bankService: BankService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private schoolService: SchoolService,
+    private branchService: BranchService
   ) {}
 
   ngOnInit(): void {
+    this.schoolService.me$.subscribe(me => { this.isSchool = !!me?.enabled; this.cdr.markForCheck(); });
+    this.schoolService.loadMe().subscribe();
+
     // Build the reactive form with all fields including new ones
     this.form = this.fb.group({
       name:           ['', [Validators.required]],
@@ -104,7 +120,7 @@ export class EmployeeFormComponent implements OnInit {
       joinDate:       ['', [Validators.required]],
       salary:         [0,  [Validators.required, Validators.min(0)]],
       isActive:       [true],
-      idType:         ['NRIC' as IdType, [Validators.required]],
+      idType:         [(country().code === 'IN' ? 'PAN' : 'NRIC') as IdType, [Validators.required]],
       icPassport:     [''],    // NRIC or passport number — rules set by applyIdType()
       idCountry:      [{ value: 'Malaysia', disabled: true }],
       dateOfBirth:    ['', [Validators.required, dobValidator]],
@@ -115,11 +131,17 @@ export class EmployeeFormComponent implements OnInit {
       gender:         [''],    // Male / Female / Other
       // Optional EPF rates for this employee only (empty = company rate from Statutory Rates)
       epfEmployeeRateOverride: [null as number | null, [Validators.min(0), Validators.max(100)]],
-      epfEmployerRateOverride: [null as number | null, [Validators.min(0), Validators.max(100)]]
+      epfEmployerRateOverride: [null as number | null, [Validators.min(0), Validators.max(100)]],
+      // India payroll: PF UAN, ESI number, Basic + DA (PF wages), PF opt-out
+      uan:            ['', [Validators.pattern(/^\d{12}$/)]],
+      esiNumber:      ['', [Validators.pattern(/^(\d{10}|\d{17})$/)]],
+      pfBasicDa:      [null as number | null, [Validators.min(0)]],
+      pfOptOut:       [false],
+      branchId:       [null as number | null]   // school groups
     });
 
     // NRIC ↔ Passport: switch the number rules and the country field
-    this.applyIdType('NRIC');
+    this.applyIdType(this.form.get('idType')!.value);
     this.form.get('idType')!.valueChanges.subscribe((type: IdType) => {
       this.form.patchValue({ icPassport: '' }, { emitEvent: false });   // formats differ — start again
       this.applyIdType(type, true);
@@ -136,6 +158,13 @@ export class EmployeeFormComponent implements OnInit {
       this.employeeId = Number(id);
       this.loadEmployee(this.employeeId);
     }
+
+    // School groups: the branch list; new staff start in the branch shown at the top
+    this.branchService.load().subscribe(i => {
+      this.branches = (i?.branches ?? []).filter(b => b.isActive);
+      if (!this.isEdit && this.form.value.branchId == null) this.form.patchValue({ branchId: this.branchService.currentBranchId });
+      this.cdr.markForCheck();
+    });
   }
 
   /** Convenience getter for easy template access to form controls */
@@ -187,10 +216,10 @@ export class EmployeeFormComponent implements OnInit {
           bankId:         emp.bankId ?? null,
           profilePicture: emp.profilePicture ?? '',
           gender:         emp.gender ?? '',
-          idType:         emp.idType || 'NRIC',
+          idType:         emp.idType || this.defaultIdType,
           mobile:         joinPhone(emp.phoneCountryCode, emp.phone)
         }, { emitEvent: false });
-        this.applyIdType(emp.idType || 'NRIC');
+        this.applyIdType(emp.idType || this.defaultIdType);
         if (emp.idType === 'Passport') this.form.get('idCountry')!.setValue(emp.idCountry ?? '');
         // Set preview URL for existing profile picture
         this.profilePictureUrl = photoUrl(emp.profilePicture);
@@ -198,7 +227,7 @@ export class EmployeeFormComponent implements OnInit {
         this.cdr.detectChanges(); // force view to re-render with loaded data
       },
       error: () => {
-        this.toast.error('Load Failed', 'Could not load employee data.');
+        this.toast.error('Load Failed', `Could not load ${this.noun.toLowerCase()} data.`);
         this.loading = false;
         this.cdr.detectChanges();
       }
@@ -236,20 +265,27 @@ export class EmployeeFormComponent implements OnInit {
       salary:         +raw.salary,
       isActive:       raw.isActive,
       icPassport:     raw.icPassport     ?? '',
-      taxNumber:      raw.taxNumber      ?? '',
+      // India: the PAN is also the tax number (TDS)
+      taxNumber:      raw.idType === 'PAN' && !raw.taxNumber ? raw.icPassport : (raw.taxNumber ?? ''),
       bankId:         raw.bankId         ?? null,
       accountNumber:  raw.accountNumber  ?? '',
       profilePicture: raw.profilePicture ?? '',
       gender:         raw.gender         ?? '',
       epfEmployeeRateOverride: this.optionalRate(raw.epfEmployeeRateOverride),
-      epfEmployerRateOverride: this.optionalRate(raw.epfEmployerRateOverride)
+      epfEmployerRateOverride: this.optionalRate(raw.epfEmployerRateOverride),
+      uan:            raw.uan?.trim() || null,
+      esiNumber:      raw.esiNumber?.trim() || null,
+      pfBasicDa:      raw.pfBasicDa === null || raw.pfBasicDa === '' ? null : +raw.pfBasicDa,
+      pfOptOut:       !!raw.pfOptOut,
+      // School groups: only when the head office sees the field (left out = unchanged)
+      ...(this.showBranch ? { branchId: raw.branchId ?? 0 } : {})
     };
 
     // Shared success/error handlers
     const onSuccess = (res?: EmployeeCreateResult | void | { loginNote: string | null }) => {
       this.saving = false;
       const action = this.isEdit ? 'Updated' : 'Created';
-      this.toast.success(`Employee ${action}`, `${raw.name} has been ${action.toLowerCase()} successfully.`);
+      this.toast.success(`${this.noun} ${action}`, `${raw.name} has been ${action.toLowerCase()} successfully.`);
       if (res && 'userCreated' in res && res.userCreated) {
         if (res.welcomeEmailSent) {
           this.toast.success('Login email sent', `Username ${res.username}. A "Set my password" link was emailed to ${res.email}.`);
@@ -273,7 +309,7 @@ export class EmployeeFormComponent implements OnInit {
         this.form.get(field)!.markAsTouched();
         this.cdr.detectChanges();
       }
-      this.toast.error('Save Failed', err?.error?.message ?? 'Failed to save employee.');
+      this.toast.error('Save Failed', err?.error?.message ?? `Failed to save ${this.noun.toLowerCase()}.`);
     };
 
     // Use if/else instead of ternary to avoid Observable union type mismatch
@@ -289,6 +325,11 @@ export class EmployeeFormComponent implements OnInit {
   // ── Identification (NRIC / Passport) and mobile ─────────────────
 
   get isPassport(): boolean { return this.form.get('idType')!.value === 'Passport'; }
+  get isPan(): boolean { return this.form.get('idType')!.value === 'PAN'; }
+
+  /** India: PAN instead of NRIC, PF / ESI fields instead of the EPF rate overrides. */
+  readonly isIndia = country().code === 'IN';
+  get defaultIdType(): IdType { return this.isIndia ? 'PAN' : 'NRIC'; }
 
   /**
    * NRIC     → 12 digits, country fixed to Malaysia (field disabled)
@@ -297,7 +338,12 @@ export class EmployeeFormComponent implements OnInit {
   applyIdType(type: IdType, userChanged = false): void {
     const id      = this.form.get('icPassport')!;
     const country = this.form.get('idCountry')!;
-    if (type === 'Passport') {
+    if (type === 'PAN') {
+      id.setValidators([Validators.required, Validators.pattern(PAN_PATTERN)]);
+      country.clearValidators();
+      country.setValue('India');
+      country.disable({ emitEvent: false });
+    } else if (type === 'Passport') {
       id.setValidators([Validators.required, Validators.pattern(PASSPORT_PATTERN)]);
       country.setValidators([Validators.required]);
       if (userChanged || country.value === 'Malaysia') country.setValue('');
@@ -316,13 +362,13 @@ export class EmployeeFormComponent implements OnInit {
   onIdInput(): void {
     const ctrl = this.form.get('icPassport')!;
     const v = String(ctrl.value ?? '');
-    const clean = this.isPassport
+    const clean = this.isPassport || this.isPan
       ? v.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10)
       : v.replace(/\D/g, '').slice(0, 12);
     if (clean !== v) ctrl.setValue(clean);
 
     // NRIC starts with the birth date (YYMMDD): fill Date of Birth when it is empty or was filled from the NRIC before
-    if (!this.isPassport) {
+    if (!this.isPassport && !this.isPan) {
       const dob = dobFromNric(clean);
       const dobCtrl = this.form.get('dateOfBirth')!;
       if (dob && (!dobCtrl.value || dobCtrl.value === this.dobFilledFromNric)) {
