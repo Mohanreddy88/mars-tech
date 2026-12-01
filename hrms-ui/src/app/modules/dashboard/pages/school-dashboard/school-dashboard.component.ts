@@ -2,13 +2,13 @@ import { Component, OnInit, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef 
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { Chart, registerables } from 'chart.js';
+import type { Chart } from 'chart.js';
 import { SchoolService, SchoolDashboard } from '../../../../core/services/school.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
 import { BranchService } from '../../../../core/services/branch.service';
 
-Chart.register(...registerables);
+// chart.js is loaded only when the charts are drawn (keeps it out of the start-up bundle)
 
 /** Chart colours (checked for colour-blind separation): billed / collected. */
 const BILLED = '#0d9488';
@@ -37,6 +37,7 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
   unreadMessages = 0;
 
   private charts: Chart[] = [];
+  private destroyed = false;
   private subs = new Subscription();
 
   constructor(private school: SchoolService, private cdr: ChangeDetectorRef, private branchService: BranchService) {}
@@ -47,13 +48,14 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
       next: d => {
         this.data = d;
         this.cdr.detectChanges();   // render the canvases, then draw on them
-        this.drawCharts();
+        void this.drawCharts();
       },
       error: () => { this.error = true; this.cdr.markForCheck(); }
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.subs.unsubscribe();
     this.charts.forEach(c => c.destroy());
   }
@@ -101,7 +103,10 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
 
   // ── Charts ──
 
-  private drawCharts(): void {
+  private async drawCharts(): Promise<void> {
+    const { Chart, registerables } = await import('chart.js');
+    if (this.destroyed) return;   // the page was left while chart.js was loading
+    Chart.register(...registerables);
     this.charts.forEach(c => c.destroy());
     this.charts = [];
     const d = this.data;
