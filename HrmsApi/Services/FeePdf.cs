@@ -20,7 +20,7 @@ public static class FeePdf
     public static byte[] Invoice(CompanySettings company, FeeInvoice inv, IReadOnlyList<string> parents)
     {
         _country = Countries.For(company.Country);
-        var month = new DateTime(inv.Year, inv.Month, 1).ToString("MMMM yyyy", Inv);
+        var month = inv.PeriodName;
         return Document.Create(doc => doc.Page(page =>
         {
             Setup(page);
@@ -234,7 +234,7 @@ public static class FeePdf
     public static byte[] Receipt(CompanySettings company, FeeInvoice inv, FeePayment payment, IReadOnlyList<string> parents)
     {
         _country = Countries.For(company.Country);
-        var month = new DateTime(inv.Year, inv.Month, 1).ToString("MMMM yyyy", Inv);
+        var month = inv.PeriodName;
         var balanceAfter = Math.Max(0, inv.Total - inv.Payments.Where(p => p.PaidOn < payment.PaidOn
                                                                           || (p.PaidOn == payment.PaidOn && p.Id <= payment.Id)).Sum(p => p.Amount));
         return Document.Create(doc => doc.Page(page =>

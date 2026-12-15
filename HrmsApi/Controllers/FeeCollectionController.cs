@@ -74,6 +74,114 @@ public class FeeCollectionController : ControllerBase
         }));
     }
 
+    /// <summary>
+    /// GET /api/school/fee-collection/balances?q=&amp;classId= — term-wise fees: every active student (or
+    /// those matching q) with the total, paid and balance of tuition, transport and other fees, what is
+    /// due by today, and advance. Students with a balance first.
+    /// </summary>
+    [HttpGet("balances")]
+    public async Task<IActionResult> Balances([FromQuery] string? q, [FromQuery] int? classId, [FromQuery] string? pending)
+    {
+        var (today, _) = await TodayAsync();
+        var term = (q ?? "").Trim().ToLower();
+        var digits = new string(term.Where(char.IsDigit).ToArray());
+        var students = _db.Students.AsNoTracking().Where(s => s.IsActive);
+        if (classId != null) students = students.Where(s => s.ClassId == classId);
+        if (term.Length > 0)
+            students = students.Where(s =>
+                s.FullName.ToLower().Contains(term)
+                || (s.AdmissionNo != null && s.AdmissionNo.ToLower().Contains(term))
+                || s.Parents.Any(p => p.Parent.FullName.ToLower().Contains(term)
+                                      || (digits.Length >= 4 && p.Parent.Phone != null && p.Parent.Phone.Contains(digits))));
+
+        var list = await students.Select(s => new
+        {
+            s.Id, s.FullName, s.AdmissionNo,
+            className = s.Class != null ? s.Class.Name : null,
+            classOrder = s.Class != null ? s.Class.SortOrder : int.MaxValue,
+            parent = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.FullName).FirstOrDefault(),
+            phone = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.Phone).FirstOrDefault()
+        }).ToListAsync();
+        var ids = list.Select(s => s.Id).ToList();
+
+        var sums = await _db.FeeInvoices.AsNoTracking().Where(i => ids.Contains(i.StudentId) && i.Status != FeeInvoice.Void)
+            .GroupBy(i => new { i.StudentId, category = i.Category ?? "Other" })
+            .Select(g => new
+            {
+                g.Key.StudentId, g.Key.category,
+                total = g.Sum(i => i.Total), paid = g.Sum(i => i.AmountPaid),
+                dueNow = g.Where(i => i.DueDate <= today).Sum(i => i.Total - i.AmountPaid)
+            }).ToListAsync();
+        var advance = await _db.StudentCredits.AsNoTracking().Where(c => ids.Contains(c.StudentId))
+            .GroupBy(c => c.StudentId).Select(g => new { g.Key, amount = g.Sum(c => c.Amount) }).ToListAsync();
+
+        object Part(int sid, Func<string, bool> which)
+        {
+            var mine = sums.Where(x => x.StudentId == sid && which(x.category)).ToList();
+            var total = mine.Sum(x => x.total);
+            var paid = mine.Sum(x => x.paid);
+            return new { total, paid, balance = Math.Max(0, total - paid) };
+        }
+        var rows = list.Select(s =>
+        {
+            var mine = sums.Where(x => x.StudentId == s.Id).ToList();
+            var total = mine.Sum(x => x.total);
+            var paid = mine.Sum(x => x.paid);
+            return new
+            {
+                s.Id, s.FullName, s.AdmissionNo, s.className, s.classOrder, s.parent, s.phone,
+                tuition = Part(s.Id, c => c == FeeCategory.Tuition),
+                transport = Part(s.Id, c => c == FeeCategory.Transport),
+                other = Part(s.Id, c => c != FeeCategory.Tuition && c != FeeCategory.Transport),
+                total, paid, balance = Math.Max(0, total - paid),
+                dueNow = Math.Max(0, mine.Sum(x => x.dueNow)),
+                advance = advance.FirstOrDefault(a => a.Key == s.Id)?.amount ?? 0
+            };
+        }).Where(r => pending == FeeCallList.DueNow ? r.dueNow > 0 : pending != FeeCallList.AnyBalance || r.balance > 0)
+          .OrderByDescending(r => r.balance > 0).ThenBy(r => r.classOrder).ThenBy(r => r.FullName).ToList();
+
+        return Ok(new
+        {
+            students = rows.Take(500),
+            count = rows.Count,
+            summary = new
+            {
+                total = rows.Sum(r => r.total), paid = rows.Sum(r => r.paid), balance = rows.Sum(r => r.balance),
+                dueNow = rows.Sum(r => r.dueNow), withBalance = rows.Count(r => r.balance > 0)
+            }
+        });
+    }
+
+    /// <summary>GET /api/school/fee-collection/call-list/options — the fees billed (tuition, transport, each admission fee…) with their terms, to choose from.</summary>
+    [HttpGet("call-list/options")]
+    public async Task<IActionResult> CallListOptions()
+    {
+        var (today, _) = await TodayAsync();
+        return Ok(new { today = today.ToString("yyyy-MM-dd"), kinds = await FeeCallList.KindsAsync(_db) });
+    }
+
+    /// <summary>
+    /// GET /api/school/fee-collection/call-list?kinds=Tuition:2&amp;kinds=item:Caution deposit&amp;dueBy=2026-08-30&amp;classId=
+    /// — Excel: the students with the chosen fees pending (a kind, or one term of it; none = every fee), due by
+    /// the date (none = the whole year), with both parents' phone numbers; brothers and sisters next to each other.
+    /// </summary>
+    [HttpGet("call-list")]
+    public async Task<IActionResult> CallList([FromQuery] List<string>? kinds, [FromQuery] DateTime? dueBy, [FromQuery] int? classId)
+    {
+        var (today, _) = await TodayAsync();
+        var filter = new FeeCallFilter((kinds ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.Trim()).Distinct().ToList(), dueBy?.Date);
+        var rows = await FeeCallList.RowsAsync(_db, today, classId, filter);
+        var description = FeeCallList.Describe(filter, await FeeCallList.KindsAsync(_db));
+        var file = FeeCallList.Excel(await _settings.GetAsync(), rows, description);
+        await Audit("Exported", 0, $"Exported the fee call list: {description}; {rows.Count} students" + (classId != null ? $", class #{classId}" : ""));
+        return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"fee-call-list-{today:yyyy-MM-dd}.xlsx");
+    }
+
+    private static int CategoryOrder(string c) => c switch
+    {
+        FeeCategory.Tuition => 0, FeeCategory.Transport => 1, FeeCategory.Admission => 2, FeeCategory.Deposit => 3, _ => 4
+    };
+
     /// <summary>GET /api/school/fee-collection/students/{id} — the student, every month still due (also months ahead already generated), advance, recent receipts.</summary>
     [HttpGet("students/{id:int}")]
     public async Task<IActionResult> Student(int id)
@@ -100,13 +208,27 @@ public class FeeCollectionController : ControllerBase
             .Select(r => new { r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.PaidOn, r.AmountReceived, r.AdvanceUsed, r.AdvanceAdded, r.Methods, r.Status })
             .ToListAsync();
 
+        // Term-wise fees: billed / paid / balance per kind of fee (every invoice, paid ones too)
+        // (each admission fee — registration, caution deposit… — on its own)
+        var all = await _db.FeeInvoices.AsNoTracking().Where(i => i.StudentId == id && i.Status != FeeInvoice.Void)
+            .Select(i => new FeeInvoice { Category = i.Category, Title = i.Title, Total = i.Total, AmountPaid = i.AmountPaid }).ToListAsync();
+        var totals = all.GroupBy(i => (category: i.Category ?? "Other", kind: FeeCategory.Label(i)))
+            .OrderBy(g => CategoryOrder(g.Key.category)).ThenBy(g => g.Key.kind)
+            .Select(g => new
+            {
+                g.Key.category, g.Key.kind, total = g.Sum(i => i.Total), paid = g.Sum(i => i.AmountPaid),
+                balance = Math.Max(0, g.Sum(i => i.Total) - g.Sum(i => i.AmountPaid))
+            }).ToList();
+
         return Ok(new
         {
             student = s,
+            totals,
             months = invoices.Select(i => new
             {
-                i.Id, i.InvoiceNo, i.Year, i.Month,
-                label = new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En),
+                i.Id, i.InvoiceNo, i.Year, i.Month, i.Title, i.Category, i.TermNo, dueDate = i.DueDate.ToString("yyyy-MM-dd"),
+                kind = FeeCategory.Label(i),
+                label = i.Title ?? new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En),
                 lines = i.Lines.OrderBy(l => l.SortOrder).Select(l => new { l.Description, l.Amount }),
                 i.Total, i.AmountPaid, balance = i.Total - i.AmountPaid,
                 isFuture = i.Year * 12 + i.Month > thisMonth,
@@ -266,7 +388,7 @@ public class FeeCollectionController : ControllerBase
         {
             r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.StudentId, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
             r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
-            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance,
+            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance, d.PaidFor,
             months = d.Months
         };
     }
@@ -282,7 +404,7 @@ public class FeeCollectionController : ControllerBase
         {
             familyReceiptNo = familyNo, receiptNo = familyNo, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
             r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
-            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance,
+            d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance, d.PaidFor,
             months = d.Months, children,
             // Any one of the receipts: cancelling it cancels the whole family payment
             id = children[0].Id
@@ -312,7 +434,8 @@ public class FeeCollectionController : ControllerBase
             string.Join(", ", parts.Select(p => p.StudentName + (p.ClassName != null ? $" ({p.ClassName})" : ""))),
             string.Join(", ", parts.Select(p => p.AdmissionNo).Where(a => !string.IsNullOrWhiteSpace(a))),
             null, parts.Select(p => p.ParentName).FirstOrDefault(n => n != null), months,
-            parts.Sum(p => p.AdvanceBalance), Family: true);
+            parts.Sum(p => p.AdvanceBalance), Family: true,
+            PaidFor: string.Join(", ", parts.SelectMany(p => (p.PaidFor ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct()) is { Length: > 0 } f ? f : null);
     }
 
     private static string FirstName(string name) => name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
@@ -337,15 +460,21 @@ public class FeeCollectionController : ControllerBase
             var mine = r.Payments.Where(p => p.InvoiceId == i.Id).ToList();
             var lastId = mine.Max(p => p.Id);
             var paidUpToHere = i.Payments.Where(p => p.Id <= lastId).Sum(p => p.Amount);
-            var label = new DateTime(i.Year, i.Month, 1).ToString("MMMM yyyy", En);
-            var fees = string.Join(", ", i.Lines.OrderBy(l => l.SortOrder)
+            var label = i.PeriodName;
+            // Term-wise fees: each line with its amount (tuition share, concession); monthly: the fee names
+            var fees = i.Category != null && i.Lines.Count > 1
+                ? string.Join("; ", i.Lines.OrderBy(l => l.SortOrder).Select(l => $"{l.Description} {SchoolClock.Country.Money(l.Amount, forPdf: true)}"))
+                : string.Join(", ", i.Lines.OrderBy(l => l.SortOrder)
                 .Select(l => l.Description.Replace($" — {label}", "")).Distinct());
-            return new ReceiptMonth(new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En), fees,
+            return new ReceiptMonth(i.Title ?? new DateTime(i.Year, i.Month, 1).ToString("MMM yyyy", En), fees,
                 mine.Sum(p => p.Amount), Math.Max(0, i.Total - paidUpToHere));
         }).ToList();
 
         var advance = await FeeCollectionService.CreditBalanceAsync(_db, r.StudentId);
-        return new ReceiptData(r, student.FullName, student.AdmissionNo, student.className, student.parent, months, advance);
+        // What the money was for: "Tuition fee", "Transport fee", "Registration fee", "Monthly fees"
+        var paidFor = string.Join(", ", invoices.Select(FeeCategory.Label).Distinct());
+        return new ReceiptData(r, student.FullName, student.AdmissionNo, student.className, student.parent, months, advance,
+            PaidFor: paidFor.Length > 0 ? paidFor : null);
     }
 
     private Task Audit(string action, int id, string description) =>

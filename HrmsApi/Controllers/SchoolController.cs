@@ -575,7 +575,7 @@ public class SchoolController : ControllerBase
         var s = await _db.Students.FindAsync(id) ?? throw new KeyNotFoundException("Child not found.");
         if (await _db.Conversations.AnyAsync(c => c.StudentId == id && c.Messages.Any()))
             return BadRequest(new { message = $"{s.FullName} has message history. Mark the child inactive instead, so the messages are kept." });
-        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id))
+        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id) || await _db.StudentFeePlans.AnyAsync(p => p.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
         if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });

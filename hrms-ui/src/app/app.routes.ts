@@ -66,10 +66,8 @@ const schoolAnnouncements = () => import('./modules/school/pages/school-announce
 const schoolMessages      = () => import('./modules/school/pages/school-messages/school-messages.component').then(m => m.SchoolMessagesComponent);
 const schoolAttendance    = () => import('./modules/school/pages/school-attendance/school-attendance.component').then(m => m.SchoolAttendanceComponent);
 const schoolFees          = () => import('./modules/school/pages/school-fees/school-fees.component').then(m => m.SchoolFeesComponent);
-const feesMaster          = () => import('./modules/school/pages/fees-master/fees-master.component').then(m => m.FeesMasterComponent);
-const feeCollection       = () => import('./modules/school/pages/fee-collection/fee-collection.component').then(m => m.FeeCollectionComponent);
 const academicYear        = () => import('./modules/school/pages/academic-year/academic-year.component').then(m => m.AcademicYearComponent);
-const examsSetup          = () => import('./modules/school/pages/exams-setup/exams-setup.component').then(m => m.ExamsSetupComponent);
+const examsPage           = () => import('./modules/school/pages/exams/exams.component').then(m => m.ExamsComponent);
 const examMarks           = () => import('./modules/school/pages/exam-marks/exam-marks.component').then(m => m.ExamMarksComponent);
 const schoolTimetable     = () => import('./modules/school/pages/school-timetable/school-timetable.component').then(m => m.SchoolTimetableComponent);
 const myTimetable         = () => import('./modules/school/pages/my-timetable/my-timetable.component').then(m => m.MyTimetableComponent);
@@ -184,10 +182,11 @@ const companyRoutes: Routes = [
       { path: 'school/messages',      loadComponent: schoolMessages,      title: 'Messages' },
       { path: 'school/attendance',    loadComponent: schoolAttendance,    title: 'Attendance & Daily Reports' },
       { path: 'school/fees',          loadComponent: schoolFees,          canActivate: [adminGuard], title: 'Fees' },
-      { path: 'school/fees-master',   loadComponent: feesMaster,          canActivate: [adminGuard], title: 'Fees Master' },
-      { path: 'school/fee-collection', loadComponent: feeCollection,     canActivate: [adminGuard], title: 'Fee Collection' },
+      // Fees Master and Fee Collection are tabs of the Fees page now; old addresses open those tabs
+      { path: 'school/fees-master',   redirectTo: () => '/school/fees?tab=master' },
+      { path: 'school/fee-collection', redirectTo: () => '/school/fees?tab=collection' },
       { path: 'school/academic-year', loadComponent: academicYear,       canActivate: [adminGuard], title: 'Academic Year & Promotion' },
-      { path: 'school/exams',         loadComponent: examsSetup,         canActivate: [adminGuard], title: 'Exams & Subjects' },
+      { path: 'school/exams',         loadComponent: examsPage,          canActivate: [adminGuard], title: 'Exams' },   // tabs: Exams & Subjects, Marks & Results
       { path: 'school/marks',         loadComponent: examMarks,          title: 'Marks & Results' },
       { path: 'school/timetable',     loadComponent: schoolTimetable,     title: 'Timetable' },
       { path: 'school/my-timetable',  loadComponent: myTimetable,         title: 'My Timetable' },

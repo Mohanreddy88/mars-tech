@@ -6,6 +6,9 @@ import { SchoolService, SchoolClass, SESSION_TYPES } from '../../../../core/serv
 import {
   SchoolFeesService, FeeItem, FeeSettings, InvoiceRow, InvoiceSummary, InvoiceDetail, InvoiceLine, PaymentClaim, PAYMENT_METHODS, rm
 } from '../../../../core/services/school-fees.service';
+import { FeeStructureComponent } from '../../components/fee-structure/fee-structure.component';
+import { FeeCollectionComponent } from '../fee-collection/fee-collection.component';
+import { country } from '../../../../core/country';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
@@ -13,7 +16,7 @@ import { InputModalComponent } from '../../../../shared/components/input-modal/i
 import { PriceListsComponent } from '../../components/price-lists/price-lists.component';
 import { DepositsComponent } from '../../components/deposits/deposits.component';
 
-type Tab = 'invoices' | 'claims' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
+type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
 
 /**
  * School → Fees (admin). Monthly invoices per child (session fee + add-ons − sibling discount),
@@ -22,7 +25,8 @@ type Tab = 'invoices' | 'claims' | 'prices' | 'deposits' | 'items' | 'addons' | 
 @Component({
   selector: 'app-school-fees',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent,
+    FeeStructureComponent, FeeCollectionComponent],
   templateUrl: './school-fees.component.html',
   styleUrls: ['../../school-shared.scss', './school-fees.component.scss']
 })
@@ -40,6 +44,8 @@ export class SchoolFeesComponent implements OnInit {
   readonly methods = PAYMENT_METHODS;
 
   tab: Tab = 'invoices';
+  /** India: fees come from Fees Master (term-wise), so price lists, add-ons and these settings aren't used. */
+  readonly isIndia = country().code === 'IN';
   /** A price list exists (fees come from it, not from the session fee items). */
   hasPriceList = false;
 
@@ -118,12 +124,16 @@ export class SchoolFeesComponent implements OnInit {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap;
     const t = qp.get('tab') as Tab | null;
-    if (t && ['invoices', 'claims', 'prices', 'deposits', 'items', 'addons', 'settings'].includes(t)) this.tab = t;
+    // India: one Fees page — Fees Master, Fee Collection, Deposits, Invoices, To confirm (opens on Fees Master)
+    if (this.isIndia) this.tab = t && ['master', 'collection', 'deposits', 'invoices', 'claims'].includes(t) ? t : 'master';
+    else if (t && ['invoices', 'claims', 'prices', 'deposits', 'items', 'addons', 'settings'].includes(t)) this.tab = t;
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     this.fees.getPriceLists().subscribe({ next: l => { this.hasPriceList = l.length > 0; this.cdr.markForCheck(); }, error: () => {} });
     if (qp.get('month')) { const [y, m] = qp.get('month')!.split('-').map(Number); if (y && m) { this.year = y; this.month = m; } }
     this.loadItems();
     this.loadTab();
+    // India opens on Fees Master: still load the counts, for the "To confirm" badge
+    if (this.isIndia && this.tab !== 'invoices') this.loadInvoices(true);
   }
 
   setTab(t: Tab): void {

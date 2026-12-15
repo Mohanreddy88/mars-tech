@@ -33,7 +33,9 @@ export class DepositsComponent implements OnInit {
   note = '';
   busy = false;
 
-  get heldTotal(): number { return this.rows.filter(r => r.status === 'Held').reduce((s, r) => s + r.amount, 0); }
+  get heldTotal(): number { return this.rows.filter(r => r.state === 'Held').reduce((s, r) => s + r.amount, 0); }
+  get notPaidTotal(): number { return this.rows.filter(r => r.state === 'NotPaid').reduce((s, r) => s + r.amount, 0); }
+  readonly stateLabel: Record<string, string> = { NotPaid: 'Not paid yet', Held: 'Held (paid)', Refunded: 'Refunded', Deducted: 'Deducted' };
 
   ngOnInit(): void { this.load(); }
 

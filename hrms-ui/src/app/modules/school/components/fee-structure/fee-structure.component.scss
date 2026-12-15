@@ -1,0 +1,48 @@
+.fs-toolbar {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+  label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+  select { padding: 8px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; min-width: 200px; background: white; }
+}
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.fs-card { padding: 16px; margin-bottom: 16px; }
+.fs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.fs-section {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7280;
+  margin: 16px 0 6px;
+}
+.fs-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.fs-chip {
+  border: 1px solid #e5e7eb; border-radius: 999px; padding: 4px 12px; font-size: 13px; background: #f9fafb;
+  &.deposit { background: #eff6ff; border-color: #bfdbfe; }
+}
+.fs-notes { margin-top: 14px; white-space: pre-line; font-size: 13px; color: #4b5563; border-top: 1px dashed #e5e7eb; padding-top: 10px; }
+
+.fs-modal { max-width: 820px; }
+.modal-form {
+  .term-row, .item-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .term-row input[type="text"] { flex: 1.2; }
+  .term-row input[type="date"] { flex: 1; }
+  .item-row input[type="text"] { flex: 2; }
+  .item-row input[type="number"] { flex: 1; }
+  input[type="text"], input[type="date"], input[type="number"] {
+    padding: 8px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; min-width: 0; background: white;
+    &:focus { border-color: #2563eb; outline: none; }
+  }
+}
+.pct-input {
+  display: inline-flex; align-items: center; gap: 4px; width: 110px; flex: none;
+  input { width: 80px !important; }
+  span { color: #6b7280; }
+}
+.pct { font-weight: 600; text-transform: none; letter-spacing: 0; color: #16a34a; margin-left: 6px; &.bad { color: #dc2626; } }
+
+.class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; max-height: 340px; overflow: auto; padding: 2px; }
+.class-row {
+  display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400;
+  span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  input { width: 120px; flex: none; }
+}
+.hint { font-size: 12px; color: #6b7280; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.skipped { max-height: 180px; overflow: auto; font-size: 13px; padding-left: 18px; }

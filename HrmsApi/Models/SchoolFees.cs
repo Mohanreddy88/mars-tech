@@ -54,6 +54,13 @@ public class FeeInvoice
     public decimal   AmountPaid     { get; set; }
     public string    Status         { get; set; } = Unpaid;
     public string?   Notes          { get; set; }
+    /// <summary>Term-wise fees (India): "Tuition fee — Term 1 (2025-26)"; null for a monthly invoice (named by its month).</summary>
+    public string?   Title          { get; set; }
+    /// <summary>Term-wise fees: <see cref="FeeCategory"/> (Tuition / Transport / Admission); null for monthly invoices.</summary>
+    public string?   Category       { get; set; }
+    /// <summary>Term-wise fees: the child's fee plan this invoice belongs to, and which term of it.</summary>
+    public int?      StudentFeePlanId { get; set; }
+    public int?      TermNo         { get; set; }
     /// <summary>When the parents were told about it; until then only the office sees it.</summary>
     public DateTime? SentAt         { get; set; }
     /// <summary>Last time it was sent (first send or "send again").</summary>
@@ -65,6 +72,9 @@ public class FeeInvoice
     public DateTime  CreatedAt      { get; set; } = DateTime.UtcNow;
 
     public decimal Balance => Status == Void ? 0 : Math.Max(0, Total - AmountPaid);
+
+    /// <summary>What the invoice is for, as people say it: its title (a term), else its month ("November 2026").</summary>
+    public string PeriodName => Title ?? new DateTime(Year, Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     public Student Student { get; set; } = null!;
     public List<FeeInvoiceLine> Lines { get; set; } = new();

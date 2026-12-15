@@ -7,7 +7,8 @@
         <p>{{ isAdmin ? 'Every child, their class, session and parents.' : 'Children in your class, with their parents\' contact details.' }}</p>
       </div>
     }
-    @if (isAdmin) {
+    <!-- India: children are added with "New admission" (admission form + parents + fees) on the Admission page -->
+    @if (isAdmin && !(isIndia && embedded)) {
       <div class="header-actions">
         @if (!embedded) { <a class="btn btn-outline-primary" routerLink="/school/registrations/parents"><i class="bi bi-people"></i> Parents</a> }
         <button class="btn btn-primary" (click)="openCreate()">
@@ -45,7 +46,9 @@
     <div class="table-card empty-state">
       <i class="bi bi-emoji-smile"></i>
       <h5>No children {{ classId ? 'in this class' : 'yet' }}</h5>
-      @if (isAdmin) {
+      @if (isAdmin && isIndia && embedded) {
+        <p>Use <strong>New admission</strong> at the top to admit a child with their parents and fees.</p>
+      } @else if (isAdmin) {
         <button class="btn btn-primary" (click)="openCreate()"><i class="bi bi-plus-lg"></i> Add Child</button>
       }
     </div>

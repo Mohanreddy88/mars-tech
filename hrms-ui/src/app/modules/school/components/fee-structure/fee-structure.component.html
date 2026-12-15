@@ -1,0 +1,336 @@
+<div class="fs-toolbar">
+  <div class="form-group mb-0">
+    <label for="fs-year">Academic year</label>
+    <select id="fs-year" [(ngModel)]="yearId" (ngModelChange)="load()" [disabled]="loading">
+      @for (y of data?.years ?? []; track y.id) { <option [ngValue]="y.id">{{ y.name }}{{ y.isCurrent ? ' (current)' : '' }}</option> }
+    </select>
+  </div>
+  <div class="header-actions">
+    @if (data && data.structures.length > 0) {
+      <button class="btn btn-outline-primary" (click)="startNextYear()" [disabled]="busy"
+              title="After the year-end promotion: each child's fees for this year from their new class">
+        <i class="bi bi-arrow-repeat"></i> Set children's fees for {{ year?.name }}
+      </button>
+    }
+    @if (data && (data.structures.length === 0 || pickBranch)) {
+      <button class="btn btn-primary" (click)="add()" [disabled]="!yearId"><i class="bi bi-plus-lg"></i> New fee structure</button>
+    }
+  </div>
+</div>
+
+@if (loading) {
+  <div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+} @else if (data) {
+  @if (data.years.length === 0) {
+    <div class="table-card empty-state">
+      <i class="bi bi-calendar3"></i>
+      <h5>No academic year yet</h5>
+      <p>Add the school year (e.g. 2026-27) under <strong>School → Academic Year</strong> first. The fee structure belongs to a year.</p>
+    </div>
+  } @else if (data.structures.length === 0) {
+    <div class="table-card empty-state">
+      <i class="bi bi-table"></i>
+      <h5>No fee structure for {{ year?.name }}</h5>
+      <p>Enter the yearly tuition of each class, the terms it is paid in (e.g. 40% by 30 March, 30% by 30 August, 30% by
+        30 December), transport slabs, the registration fee and the caution deposit. Parents can then pay any amount at any time —
+        it clears the earliest term first.</p>
+      <button class="btn btn-primary" (click)="add()"><i class="bi bi-plus-lg"></i> Add the fee structure</button>
+    </div>
+  } @else {
+    @if (data.childrenWithoutFees > 0) {
+      <div class="alert alert-info py-2">
+        <i class="bi bi-info-circle"></i> {{ data.childrenWithoutFees }} active
+        {{ data.childrenWithoutFees === 1 ? 'child has' : 'children have' }} no fees for {{ year?.name }} yet.
+        New admissions get them in the admission form; for the rest use <strong>Set children's fees</strong> (after the promotion)
+        or <strong>Fee Collection → the child → Set fees</strong>.
+      </div>
+    }
+
+    @for (s of data.structures; track s.id) {
+      <div class="table-card fs-card">
+        <div class="fs-head">
+          <div>
+            <h5 class="mb-0">{{ s.name }}</h5>
+            <div class="cell-sub">
+              {{ s.yearName }}@if (branches.length > 0) { · <i class="bi bi-buildings"></i> {{ branchName(s.branchId) }} }
+              · {{ s.plans }} {{ s.plans === 1 ? 'child' : 'children' }} on it
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-sm btn-outline-primary" (click)="edit(s)"><i class="bi bi-pencil"></i> Edit</button>
+            <button class="btn btn-sm btn-outline-secondary" (click)="startCopy(s)"><i class="bi bi-copy"></i> Copy to next year</button>
+            @if (s.plans === 0) {
+              <button class="btn btn-sm btn-outline-danger" (click)="deleting = s" aria-label="Delete"><i class="bi bi-trash"></i></button>
+            }
+          </div>
+        </div>
+
+        <!-- Tuition: like the printed fee card -->
+        <div class="fs-section">Tuition fee</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Class</th><th class="text-end">Yearly</th>
+                @for (t of tuitionTerms(s); track t.termNo) {
+                  <th class="text-end">{{ t.name }}<div class="cell-sub">{{ t.percent }}% · by {{ t.dueDate | date: 'd MMM yyyy' }}</div></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of s.classes; track c.classId) {
+                <tr>
+                  <td>{{ c.className }}</td>
+                  <td class="text-end"><strong>{{ c.amount | money }}</strong></td>
+                  @for (a of shares(c.amount, tuitionTerms(s)); track $index) { <td class="text-end">{{ a | money }}</td> }
+                </tr>
+              } @empty {
+                <tr><td colspan="9" class="text-muted">No class has a tuition fee yet. Edit to add them.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (items(s, 'Transport').length > 0) {
+          <div class="fs-section">Transport (optional, collected separately)</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Distance</th><th class="text-end">Yearly</th>
+                  @for (t of transportTerms(s); track t.termNo) {
+                    <th class="text-end">{{ t.name }}<div class="cell-sub">{{ t.percent }}% · by {{ t.dueDate | date: 'd MMM yyyy' }}</div></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (i of items(s, 'Transport'); track i.id) {
+                  <tr>
+                    <td>{{ i.name }}</td>
+                    <td class="text-end"><strong>{{ i.amount | money }}</strong></td>
+                    @for (a of shares(i.amount, transportTerms(s)); track $index) { <td class="text-end">{{ a | money }}</td> }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @if (items(s, 'OneTime').length > 0 || items(s, 'Deposit').length > 0) {
+          <div class="fs-section">At admission</div>
+          <div class="fs-chips">
+            @for (i of items(s, 'OneTime'); track i.id) { <span class="fs-chip">{{ i.name }} <strong>{{ i.amount | money }}</strong></span> }
+            @for (i of items(s, 'Deposit'); track i.id) { <span class="fs-chip deposit">{{ i.name }} <strong>{{ i.amount | money }}</strong> · refundable</span> }
+          </div>
+        }
+
+        @if (s.notes) { <div class="fs-notes">{{ s.notes }}</div> }
+      </div>
+    }
+  }
+}
+
+<!-- ── Add / edit ── -->
+@if (form; as f) {
+  <div class="modal-overlay" (click)="form = null">
+    <div class="modal-box wide fs-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ f.id ? 'Edit fee structure' : 'New fee structure' }} · {{ year?.name }}</h5>
+        <button class="btn-close-modal" (click)="form = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (f.error) { <div class="alert alert-danger py-2 mb-3">{{ f.error }}</div> }
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="fs-name">Name</label>
+            <input id="fs-name" type="text" [(ngModel)]="f.name" maxlength="100" />
+          </div>
+          @if (pickBranch && !f.id) {
+            <div class="form-group">
+              <label for="fs-branch">Branch</label>
+              <select id="fs-branch" [(ngModel)]="f.branchId">
+                <option [ngValue]="null">All branches</option>
+                @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }} only</option> }
+              </select>
+            </div>
+          }
+
+          <!-- Tuition terms -->
+          <div class="section-title">Tuition terms <span class="pct" [class.bad]="percentTotal(f.tuitionTerms) !== 100">{{ percentTotal(f.tuitionTerms) }}% of 100%</span></div>
+          <div class="span-2">
+            @for (t of f.tuitionTerms; track $index; let i = $index) {
+              <div class="term-row">
+                <input type="text" [(ngModel)]="t.name" maxlength="60" aria-label="Term name" />
+                <input type="date" [(ngModel)]="t.dueDate" aria-label="Due date" />
+                <div class="pct-input"><input type="number" [(ngModel)]="t.percent" min="1" max="100" aria-label="Percent" /><span>%</span></div>
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.tuitionTerms.splice(i, 1)" [disabled]="f.tuitionTerms.length === 1" aria-label="Remove term"><i class="bi bi-x"></i></button>
+              </div>
+            }
+            <button type="button" class="btn btn-sm btn-link px-0" (click)="addTerm(f.tuitionTerms, 'Term')"><i class="bi bi-plus"></i> Add a term</button>
+          </div>
+
+          <!-- Tuition per class -->
+          <div class="section-title">Yearly tuition fee per class</div>
+          <div class="span-2 hint mb-2">Leave a class empty if it isn't charged this way. <i class="bi bi-arrow-down"></i> copies the fee to the next class.</div>
+          <div class="span-2 class-grid">
+            @for (c of formClasses(f); track c.classId; let i = $index) {
+              <label class="class-row">
+                <span [title]="c.name">{{ c.name }}</span>
+                <input type="number" [(ngModel)]="c.amount" min="0" step="100" [attr.aria-label]="'Yearly fee ' + c.name" />
+                <button type="button" class="btn btn-sm btn-light" (click)="copyDown(f, i)" title="Same fee for the next class" aria-label="Copy down"><i class="bi bi-arrow-down"></i></button>
+              </label>
+            } @empty {
+              <div class="text-muted">Add classes under School → Classes first.</div>
+            }
+          </div>
+
+          <!-- Transport -->
+          <div class="section-title">Transport slabs (optional)</div>
+          <div class="span-2">
+            @for (r of f.transport; track $index; let i = $index) {
+              <div class="item-row">
+                <input type="text" [(ngModel)]="r.name" maxlength="100" placeholder="e.g. Up to 5 km" aria-label="Slab" />
+                <input type="number" [(ngModel)]="r.amount" min="0" step="100" placeholder="Yearly fee" aria-label="Yearly fee" />
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.transport.splice(i, 1)" aria-label="Remove"><i class="bi bi-x"></i></button>
+              </div>
+            }
+            <button type="button" class="btn btn-sm btn-link px-0" (click)="f.transport.push({ id: null, name: '', amount: null })"><i class="bi bi-plus"></i> Add a slab</button>
+            @if (f.transport.length > 0) {
+              <div class="hint mt-2 mb-1">Transport instalments <span class="pct" [class.bad]="percentTotal(f.transportTerms) !== 100">{{ percentTotal(f.transportTerms) }}% of 100%</span></div>
+              @for (t of f.transportTerms; track $index; let i = $index) {
+                <div class="term-row">
+                  <input type="text" [(ngModel)]="t.name" maxlength="60" aria-label="Instalment name" />
+                  <input type="date" [(ngModel)]="t.dueDate" aria-label="Due date" />
+                  <div class="pct-input"><input type="number" [(ngModel)]="t.percent" min="1" max="100" aria-label="Percent" /><span>%</span></div>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.transportTerms.splice(i, 1)" [disabled]="f.transportTerms.length === 1" aria-label="Remove instalment"><i class="bi bi-x"></i></button>
+                </div>
+              }
+              <button type="button" class="btn btn-sm btn-link px-0" (click)="addTerm(f.transportTerms, 'Instalment')"><i class="bi bi-plus"></i> Add an instalment</button>
+            }
+          </div>
+
+          <!-- At admission -->
+          <div class="section-title">One-time fees at admission</div>
+          <div class="span-2">
+            @for (r of f.oneTime; track $index; let i = $index) {
+              <div class="item-row">
+                <input type="text" [(ngModel)]="r.name" maxlength="100" placeholder="e.g. Registration fee" aria-label="Fee" />
+                <input type="number" [(ngModel)]="r.amount" min="0" step="100" placeholder="Amount" aria-label="Amount" />
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.oneTime.splice(i, 1)" aria-label="Remove"><i class="bi bi-x"></i></button>
+              </div>
+            }
+            <button type="button" class="btn btn-sm btn-link px-0" (click)="f.oneTime.push({ id: null, name: '', amount: null })"><i class="bi bi-plus"></i> Add a fee</button>
+          </div>
+
+          <div class="section-title">Refundable deposit</div>
+          <div class="span-2">
+            @for (r of f.deposits; track $index; let i = $index) {
+              <div class="item-row">
+                <input type="text" [(ngModel)]="r.name" maxlength="100" placeholder="e.g. Caution deposit" aria-label="Deposit" />
+                <input type="number" [(ngModel)]="r.amount" min="0" step="100" placeholder="Amount" aria-label="Amount" />
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.deposits.splice(i, 1)" aria-label="Remove"><i class="bi bi-x"></i></button>
+              </div>
+            }
+            @if (f.deposits.length === 0) {
+              <button type="button" class="btn btn-sm btn-link px-0" (click)="f.deposits.push({ id: null, name: 'Caution deposit', amount: null })"><i class="bi bi-plus"></i> Add a deposit</button>
+            }
+          </div>
+
+          <div class="form-group span-2 mt-2">
+            <label for="fs-notes">Notes printed for parents (optional)</label>
+            <textarea id="fs-notes" [(ngModel)]="f.notes" maxlength="2000" rows="3"
+                      placeholder="e.g. We do not collect capitation fee. Tuition fee may increase up to 10% annually."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="form = null">Cancel</button>
+        <button class="btn btn-primary" (click)="save()" [disabled]="busy">
+          @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ── Copy to another year ── -->
+@if (copying; as c) {
+  <div class="modal-overlay" (click)="copying = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Copy {{ c.from.name }}</h5>
+        <button class="btn-close-modal" (click)="copying = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (c.error) { <div class="alert alert-danger py-2 mb-3">{{ c.error }}</div> }
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="cp-year">To the year</label>
+            <select id="cp-year" [(ngModel)]="c.toYearId">
+              <option [ngValue]="null">—</option>
+              @for (y of laterYears; track y.id) { <option [ngValue]="y.id">{{ y.name }}</option> }
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cp-inc">Increase tuition and transport by</label>
+            <div class="pct-input"><input id="cp-inc" type="number" [(ngModel)]="c.increase" min="0" max="100" /><span>%</span></div>
+          </div>
+        </div>
+        <div class="hint">One-time fees and the deposit stay the same. Due dates move to the new year. You can change everything afterwards.</div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="copying = null">Cancel</button>
+        <button class="btn btn-primary" (click)="doCopy()" [disabled]="busy">Copy</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ── Children's fees for the year (after promotion) ── -->
+@if (nextYear; as n) {
+  <div class="modal-overlay" (click)="nextYear = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Set children's fees for {{ year?.name }}</h5>
+        <button class="btn-close-modal" (click)="nextYear = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (n.error) { <div class="alert alert-danger py-2 mb-3">{{ n.error }}</div> }
+        @if (n.result; as r) {
+          <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> Fees set for {{ r.created }} {{ r.created === 1 ? 'child' : 'children' }}.</div>
+          @if (r.skipped.length > 0) {
+            <div class="hint mb-1">Not set ({{ r.skipped.length }}):</div>
+            <ul class="skipped">@for (s of r.skipped; track $index) { <li>{{ s }}</li> }</ul>
+          }
+          <div class="hint">The term invoices are not sent to parents yet — send them from Fee Invoices when you're ready.</div>
+        } @else {
+          <p>Every active child placed in a class for {{ year?.name }} (by the year-end promotion, School → Academic Year) who has no
+            fees for it yet gets the new class's tuition, split into the terms. Unpaid fees from last year stay due and are collected first.</p>
+          <label class="check"><input type="checkbox" [(ngModel)]="n.keepDiscount" /> Keep each child's discount from last year</label>
+          <div class="hint mt-1">The same transport slab is kept when this year's structure has a slab with the same name.</div>
+        }
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="nextYear = null">{{ n.result ? 'Close' : 'Cancel' }}</button>
+        @if (!n.result) {
+          <button class="btn btn-primary" (click)="doNextYear()" [disabled]="busy">
+            @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> } Set fees
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (deleting; as d) {
+  <div class="modal-overlay" (click)="deleting = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row"><h5>Delete {{ d.name }}?</h5></div>
+      <div class="modal-form"><p class="mb-0">No child's fees were made from it yet, so nothing else changes.</p></div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="deleting = null">Cancel</button>
+        <button class="btn btn-danger" (click)="confirmDelete()" [disabled]="busy">Delete</button>
+      </div>
+    </div>
+  </div>
+}
