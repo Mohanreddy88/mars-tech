@@ -1,7 +1,7 @@
 # HTTPS certificates are issued and renewed automatically by Caddy (Let's Encrypt).
-# Both domains serve the same app (option B). DNS for every name below → 189.72.155.35
+# Both domains serve the same app (option B). DNS for every name below → 191.215.51.216
 # Company addresses (esync.marshrms.com, admin.marshrms.com, esync.uat.marshrms.com …) need the
-# wildcard DNS records  *  and  *.uat  → 189.72.155.35.
+# wildcard DNS records  *  and  *.uat  → 191.215.51.216.
 
 {
 	# Certificates for company addresses are issued on first visit, but only for names the

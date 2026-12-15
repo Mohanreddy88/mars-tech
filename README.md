@@ -60,7 +60,7 @@ code ──push──▶ uat branch ──auto (~5-10 min)──▶ uat.marstech
 4. Production updates itself. Never push to `main` directly — GitHub rejects it (ruleset `protect-main`).
 
 If a build fails, the site keeps running the previous version; fix and push again.
-Logs: `ssh root@189.72.155.35 'tail -20 /var/log/hrms-prod-deploy.log'` (or `hrms-uat-deploy.log`).
+Logs: `ssh root@191.215.51.216 'tail -20 /var/log/hrms-prod-deploy.log'` (or `hrms-uat-deploy.log`).
 
 ## Database changes
 Schema changes use **EF Core migrations**: every database (production, UAT, each client) is updated
@@ -72,9 +72,9 @@ Never edit a migration that has already been released; add a new one.
 
 | Item | Value |
 |------|-------|
-| VPS | Hostinger KVM 2 — `189.72.155.35` (Ubuntu 22.04) |
-| SSH | `ssh root@189.72.155.35` — key-based only |
-| DNS | Hostinger hPanel, both domains: `A @`, `A www`, `A uat`, `A *` (companies + portal), `A *.uat` → `189.72.155.35` |
+| VPS | Hostinger KVM 4 — `191.215.51.216` (Ubuntu 26.04) |
+| SSH | `ssh root@191.215.51.216` — key-based only |
+| DNS | Hostinger hPanel, both domains: `A @`, `A www`, `A uat`, `A *` (companies + portal), `A *.uat` → `191.215.51.216` |
 | Email | Hostinger SMTP `smtp.hostinger.com:587` as `support@marstech.tech` |
 | Secrets | only on the server: `/opt/hrms/deploy/.env` and `/opt/hrms-uat/deploy/.env.uat` |
 

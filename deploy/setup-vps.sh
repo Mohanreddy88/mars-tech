@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-time setup for a fresh Hostinger VPS (Ubuntu 22.04/24.04). Run as root:
+# One-time setup for a fresh Hostinger VPS (Ubuntu 22.04–26.04). Run as root:
 #   curl -fsSL https://raw.githubusercontent.com/Mohanreddy88/mars-tech/main/deploy/setup-vps.sh | bash
 # or, after cloning:  bash deploy/setup-vps.sh
 set -euo pipefail

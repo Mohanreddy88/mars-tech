@@ -24,7 +24,7 @@ until `FIREBASE_CREDENTIALS_JSON` is set in the server `.env` files.
   (https://github.com/Mohanreddy88/mars-tech/compare/main...uat). Don't merge PRs for the user unless asked.
 - End commit messages with the attribution line required by the session.
 
-## Deployment (Hostinger VPS 189.72.155.35, Ubuntu 22.04, `ssh root@189.72.155.35`)
+## Deployment (Hostinger VPS KVM 4 191.215.51.216, Ubuntu 26.04, `ssh root@191.215.51.216`)
 - Prod: `/opt/hrms` on `main`, compose project `hrms` (`deploy/docker-compose.yml` + `deploy/.env`):
   services `db` (Postgres 16), `app` (nginx + Angular + API), `caddy` (HTTPS for all domains).
 - UAT: `/opt/hrms-uat` on `uat`, compose project `hrms-uat` (`deploy/docker-compose.uat.yml` + `deploy/.env.uat`),
