@@ -107,6 +107,13 @@ India admission (`AdmissionController` `[RequiresIndia]`, `Services/IndiaSchool.
 Aadhaar is stored SecretBox-encrypted with a key from `Jwt:Key` — rotating JWT_SECRET_KEY makes saved Aadhaar numbers unreadable.
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
+India term-wise fees (`FeeStructuresController`, `Services/FeePlans.cs`, Fees Master → Fee Structure): a structure per academic
+year (tuition per class, transport slabs, one-time fees, caution deposit, terms by %); each child's `StudentFeePlan` (made in the
+New admission wizard; Fee Collection only gives the one-time concession) becomes ordinary `FeeInvoice`s per term (`Category`, `TermNo`, `Title`), so
+collection/receipts/parent app are shared. Discount ("fee concession") is on tuition only and given ONCE per plan (`DiscountByName/At`,
+then locked; counter: `plans/{id}/concession`); admission fees are one invoice each (`Admission` / `Deposit`); receipts print "Paid for".
+Re-spreading never drops a term below what was paid. Pending-fee call list: `FeeCallList` (Excel: chosen fees/terms, due by a date or whole year, both parents' phones,
+siblings together). India deposit invoices (`Deposit`) show "Not paid yet" on Deposits until paid; MY deposits unchanged.
 India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
 Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
 so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.

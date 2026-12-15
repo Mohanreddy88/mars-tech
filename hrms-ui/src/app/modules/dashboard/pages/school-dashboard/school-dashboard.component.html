@@ -187,7 +187,7 @@
         <section class="sd-card">
           <header>
             <h3><i class="bi bi-journal-bookmark"></i> Exam results{{ data.exams.hasMarks ? ' — ' + data.exams.examName : '' }}</h3>
-            <a routerLink="/school/marks" class="sd-more">Marks & Results <i class="bi bi-arrow-right"></i></a>
+            <a routerLink="/school/exams" [queryParams]="{ tab: 'marks' }" class="sd-more">Marks & Results <i class="bi bi-arrow-right"></i></a>
           </header>
           @if (!data.exams.hasMarks) {
             <p class="sd-empty">No marks entered yet. Results, top students and weak subjects appear here once marks are in.</p>

@@ -76,6 +76,11 @@ public class HrmsDbContext : DbContext
     public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
     public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
+    public DbSet<FeeStructure>          FeeStructures         => Set<FeeStructure>();
+    public DbSet<FeeStructureClass>     FeeStructureClasses   => Set<FeeStructureClass>();
+    public DbSet<FeeStructureItem>      FeeStructureItems     => Set<FeeStructureItem>();
+    public DbSet<FeeStructureTerm>      FeeStructureTerms     => Set<FeeStructureTerm>();
+    public DbSet<StudentFeePlan>        StudentFeePlans       => Set<StudentFeePlan>();
     public DbSet<TimetableSlot>         TimetableSlots        => Set<TimetableSlot>();
     public DbSet<TimetableLog>          TimetableLogs         => Set<TimetableLog>();
     public DbSet<ProfilePhoto>          ProfilePhotos         => Set<ProfilePhoto>();
@@ -996,6 +1001,63 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Fee Structure (India, term-wise fees)
+        modelBuilder.Entity<FeeStructure>(e =>
+        {
+            e.ToTable("FeeStructures");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.HasIndex(x => new { x.AcademicYearId, x.BranchId });
+            e.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<FeeStructureClass>(e =>
+        {
+            e.ToTable("FeeStructureClasses");
+            e.HasKey(x => new { x.FeeStructureId, x.ClassId });
+            e.HasIndex(x => x.ClassId);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.HasOne(x => x.FeeStructure).WithMany(s => s.Classes).HasForeignKey(x => x.FeeStructureId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<FeeStructureItem>(e =>
+        {
+            e.ToTable("FeeStructureItems");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.HasIndex(x => x.FeeStructureId);
+            e.HasOne(x => x.FeeStructure).WithMany(s => s.Items).HasForeignKey(x => x.FeeStructureId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<FeeStructureTerm>(e =>
+        {
+            e.ToTable("FeeStructureTerms");
+            e.Property(x => x.Category).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.Property(x => x.DueDate).HasColumnType("date");
+            e.Property(x => x.Percent).HasPrecision(6, 2);
+            e.HasIndex(x => x.FeeStructureId);
+            e.HasOne(x => x.FeeStructure).WithMany(s => s.Terms).HasForeignKey(x => x.FeeStructureId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StudentFeePlan>(e =>
+        {
+            e.ToTable("StudentFeePlans");
+            e.Property(x => x.TuitionFee).HasPrecision(12, 2);
+            e.Property(x => x.Discount).HasPrecision(12, 2);
+            e.Property(x => x.DiscountReason).HasMaxLength(200);
+            e.Property(x => x.DiscountByName).HasMaxLength(150);
+            e.Property(x => x.TransportName).HasMaxLength(100);
+            e.Property(x => x.TransportFee).HasPrecision(12, 2);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Ignore(x => x.NetTuition);
+            e.HasIndex(x => new { x.StudentId, x.AcademicYearId }).IsUnique();
+            e.HasIndex(x => x.AcademicYearId);
+            // Plans carry invoices (financial records): a child with a plan can't be deleted (mark inactive instead)
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<FeeStructure>().WithMany().HasForeignKey(x => x.FeeStructureId).OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<FeeItem>(e =>
         {
             e.Property(x => x.Name).IsRequired().HasMaxLength(100);
@@ -1025,7 +1087,11 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Notes).HasMaxLength(500);
             e.Property(x => x.VoidReason).HasMaxLength(300);
             e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Title).HasMaxLength(150);
+            e.Property(x => x.Category).HasMaxLength(20);
             e.Ignore(x => x.Balance);
+            e.Ignore(x => x.PeriodName);
+            e.HasIndex(x => x.StudentFeePlanId);   // no FK: invoices stay even if a plan is removed
             e.HasIndex(x => x.InvoiceNo).IsUnique();
             e.HasIndex(x => new { x.Year, x.Month });
             e.HasIndex(x => new { x.StudentId, x.Year, x.Month });
@@ -1115,6 +1181,7 @@ public class HrmsDbContext : DbContext
         b.Entity<Employee>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<User>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<FeeHead>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<FeeStructure>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Announcement>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<SchoolBanner>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Story>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
@@ -1152,6 +1219,9 @@ public class HrmsDbContext : DbContext
         b.Entity<ClassSubject>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<ExamClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<FeeHeadClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<FeeStructureClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<StudentFeePlan>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<FeeStructure>().HasQueryFilter(x => BranchFilter == null || x.BranchId == null || x.BranchId == BranchFilter);
         // Parents with a child in the branch (Children is already limited to the branch), or added in it
         b.Entity<Parent>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter || x.Children.Any());
         // Fees for every branch or this one; notices, banners and stories of this branch

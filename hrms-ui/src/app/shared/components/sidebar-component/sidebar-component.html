@@ -69,6 +69,22 @@
             }
           </ul>
         }
+
+        <!-- India: Fees is its own menu (Fees Master, Fee Collection, Deposits, Invoices, To confirm) -->
+        @if (feesMenu; as f) {
+          <li [routerLink]="f.route" routerLinkActive="active-menu">
+            <i class="bi bi-cash-coin"></i>
+            <span>{{ f.label }}</span>
+          </li>
+        }
+
+        <!-- India: Exams is its own menu (tabs: Exams & Subjects, Marks & Results) -->
+        @if (examsMenu) {
+          <li routerLink="/school/exams" routerLinkActive="active-menu">
+            <i class="bi bi-journal-bookmark"></i>
+            <span>Exams</span>
+          </li>
+        }
       }
 
       <!-- Branch admins (school groups): only the school pages and staff; HR, payroll and settings are the head office's -->
@@ -118,11 +134,13 @@
         </ul>
       }
 
-      <!-- 6. Timesheets -->
-      <li routerLink="/timesheets" routerLinkActive="active-menu">
-        <i class="bi bi-clock-history"></i>
-        <span>Timesheets</span>
-      </li>
+      <!-- 6. Timesheets (hidden for companies with school features on) -->
+      @if (!school) {
+        <li routerLink="/timesheets" routerLinkActive="active-menu">
+          <i class="bi bi-clock-history"></i>
+          <span>Timesheets</span>
+        </li>
+      }
 
       <!-- 7. Payroll -->
       <li class="menu-parent" [class.open]="payrollMenuOpen" (click)="togglePayrollMenu($event)">

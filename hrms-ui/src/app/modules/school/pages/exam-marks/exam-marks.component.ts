@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -23,6 +23,8 @@ interface MarkInput { id: number; name: string; admissionNo: string | null; roll
   styleUrls: ['../../school-shared.scss', './exam-marks.component.scss']
 })
 export class ExamMarksComponent implements OnInit {
+  /** Shown as a tab of the Exams page (no page title of its own). */
+  @Input() embedded = false;
   private api = inject(ExamsService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);

@@ -12,3 +12,5 @@
   input { max-width: 260px; }
   .cert-sep { width: 1px; height: 24px; background: #e5e7eb; margin: 0 4px; }
 }
+// Gives this component the shared modal form styles (labels above inputs, two columns) without a second padding / scroll area
+.modal-form.embedded { padding: 0; overflow: visible; }

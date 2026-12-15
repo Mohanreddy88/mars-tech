@@ -3,29 +3,42 @@
   <div class="page-header">
     <div>
       <h3>Fees</h3>
-      <p>Monthly invoices for each child, payments and receipts.</p>
+      @if (isIndia) {
+        <p>The fee structure, collecting fees, deposits, invoices and payments parents reported.</p>
+      } @else {
+        <p>Monthly invoices for each child, payments and receipts.</p>
+      }
     </div>
   </div>
 
   <div class="tabs">
-    <button [class.active]="tab === 'invoices'" (click)="setTab('invoices')"><i class="bi bi-receipt"></i> Invoices</button>
-    <button [class.active]="tab === 'claims'" (click)="setTab('claims')">
+    <!-- India: everything about fees on one page, in this order -->
+    @if (isIndia) {
+      <button [class.active]="tab === 'master'" (click)="setTab('master')"><i class="bi bi-journal-text"></i> Fees Master</button>
+      <button [class.active]="tab === 'collection'" (click)="setTab('collection')"><i class="bi bi-cash-stack"></i> Fee Collection</button>
+    }
+    <button [class.active]="tab === 'invoices'" [style.order]="isIndia ? 4 : null" (click)="setTab('invoices')"><i class="bi bi-receipt"></i> Invoices</button>
+    <button [class.active]="tab === 'claims'" [style.order]="isIndia ? 5 : null" (click)="setTab('claims')">
       <i class="bi bi-patch-check"></i> To confirm
       @if ((summary?.claimsPending ?? 0) > 0) { <span class="count-dot">{{ summary?.claimsPending }}</span> }
     </button>
-    <button [class.active]="tab === 'prices'" (click)="setTab('prices')"><i class="bi bi-card-list"></i> Price lists</button>
-    <button [class.active]="tab === 'deposits'" (click)="setTab('deposits')"><i class="bi bi-safe"></i> Deposits</button>
+    @if (!isIndia) { <button [class.active]="tab === 'prices'" (click)="setTab('prices')"><i class="bi bi-card-list"></i> Price lists</button> }
+    <button [class.active]="tab === 'deposits'" [style.order]="isIndia ? 3 : null" (click)="setTab('deposits')"><i class="bi bi-safe"></i> Deposits</button>
+    @if (!isIndia) {
     <button [class.active]="tab === 'items'" (click)="setTab('items')"><i class="bi bi-tags"></i> Add-ons &amp; fee items</button>
     <button [class.active]="tab === 'addons'" (click)="setTab('addons')"><i class="bi bi-puzzle"></i> Add-ons per child</button>
     <button [class.active]="tab === 'settings'" (click)="setTab('settings')"><i class="bi bi-gear"></i> Settings</button>
+    }
   </div>
 
   @if (tab === 'prices') { <app-price-lists /> }
+  @if (tab === 'master') { <app-fee-structure /> }
+  @if (tab === 'collection') { <app-fee-collection [embedded]="true" /> }
   @if (tab === 'deposits') { <app-deposits /> }
 
   <!-- ═════════════ Invoices ═════════════ -->
   @if (tab === 'invoices') {
-    @if (sessionItems.length === 0 && !hasPriceList) {
+    @if (sessionItems.length === 0 && !hasPriceList && !isIndia) {
       <div class="alert alert-info py-2">
         <i class="bi bi-info-circle"></i> First set this year's fees and timings under
         <a href="javascript:void(0)" (click)="setTab('prices')">Price lists</a>, then create the month's invoices here.

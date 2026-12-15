@@ -23,6 +23,13 @@ export interface DueMonth {
   year: number;
   month: number;
   label: string;
+  /** Term-wise fees: "Tuition fee — Term 1 (2026-27)", Tuition / Transport / Admission, the term; null for monthly invoices. */
+  title?: string | null;
+  category?: string | null;
+  /** "Tuition fee", "Transport fee", "Registration fee"… */
+  kind?: string;
+  termNo?: number | null;
+  dueDate?: string;
   lines: { description: string; amount: number }[];
   total: number;
   amountPaid: number;
@@ -37,6 +44,8 @@ export interface CollectionStudent {
     parents: { fullName: string; relationship: string; phone: string | null }[];
   };
   months: DueMonth[];
+  /** Term-wise fees: total / paid / balance per kind of fee ("Other" = monthly fees). */
+  totals?: { category: string; kind: string; total: number; paid: number; balance: number }[];
   advance: number;
   advanceHistory: { createdAt: string; amount: number; description: string }[];
   receipts: { id: number; receiptNo: string; familyReceiptNo?: string | null; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
@@ -78,6 +87,8 @@ export interface FeeReceiptView {
   advanceUsed: number;
   advanceAdded: number;
   methods: string;
+  /** What the money was for: "Tuition fee", "Registration fee"… */
+  paidFor?: string | null;
   note: string | null;
   status: 'Active' | 'Cancelled';
   cancelReason: string | null;

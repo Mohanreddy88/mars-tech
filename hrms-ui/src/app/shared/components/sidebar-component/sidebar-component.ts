@@ -114,12 +114,24 @@ export class SidebarComponent implements OnInit {
    * version of the web app doesn't have yet) are skipped. Without a menu from the API (older
    * server) the Malaysian menu is used, as before.
    */
-  schoolMenu(role: 'admin' | 'teacher'): { key: string; label: string; route: string; icon: string }[] {
+  /** India: Fees is its own top-level menu (not under School Management) — the admin's fees entry, if the menu has one. */
+  get feesMenu(): { key: string; label: string; route: string; icon: string } | null {
+    return this.isIndia ? this.schoolMenu('admin', true).find(i => i.key === 'fees') ?? null : null;
+  }
+
+  /** India: Exams is its own top-level menu — one page with tabs Exams & Subjects and Marks & Results. */
+  get examsMenu(): boolean {
+    return this.isIndia && this.schoolMenu('admin', true).some(i => i.key === 'exams' || i.key === 'marks');
+  }
+
+  schoolMenu(role: 'admin' | 'teacher', withFees = false): { key: string; label: string; route: string; icon: string }[] {
     const items = this.school?.menu?.length ? this.school.menu
       : role === 'admin' ? SidebarComponent.defaultAdminMenu : SidebarComponent.defaultTeacherMenu;
     return items.flatMap(i => {
       const page = SidebarComponent.schoolPages[i.key];
       if (!page || i.key === 'banners') return [];   // Banners live under Master now
+      if (i.key === 'fees' && role === 'admin' && this.isIndia && !withFees) return [];   // India: its own menu (feesMenu)
+      if ((i.key === 'exams' || i.key === 'marks') && role === 'admin' && this.isIndia && !withFees) return [];   // India: the Exams menu
       const icon = role === 'teacher' && i.key === 'timetable' ? 'bi-calendar3-week' : page.icon;
       return [{ key: i.key, label: i.label, route: page.route, icon }];
     });
@@ -137,8 +149,8 @@ export class SidebarComponent implements OnInit {
     'banners':       { route: '/school/banners',       icon: 'bi-images' },
     'messages':      { route: '/school/messages',      icon: 'bi-chat-dots' },
     'fees':          { route: '/school/fees',          icon: 'bi-cash-coin' },
-    'fees-master':   { route: '/school/fees-master',   icon: 'bi-journal-text' },
-    'fee-collection': { route: '/school/fee-collection', icon: 'bi-cash-stack' },
+    'fees-master':   { route: '/school/fees',          icon: 'bi-journal-text' },
+    'fee-collection': { route: '/school/fees',          icon: 'bi-cash-stack' },
     'academic-year': { route: '/school/academic-year', icon: 'bi-calendar-range' },
     'exams':         { route: '/school/exams',         icon: 'bi-journal-bookmark' },
     'marks':         { route: '/school/marks',         icon: 'bi-clipboard-data' }
@@ -193,6 +205,7 @@ export class SidebarComponent implements OnInit {
     const path = url.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(p + '/');
     if (under('/school/banners') || under('/master')) return 'master';   // Master → Banners
+    if (under('/school/exams')) return null;   // India: Exams is a top-level menu
     if (under('/school')) return 'school';
     if (under('/payroll')) return 'payroll';
     if (under('/attendance')) return 'attendance';

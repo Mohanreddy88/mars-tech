@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -10,6 +10,19 @@ import {
 } from '../../../../core/services/fee-collection.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
+import { BalancesData, CallListOptions, FeePlan, FeeStructureService } from '../../../../core/services/fee-structure.service';
+import { saveBlob } from '../../../../core/services/admission.service';
+import { schoolToday } from '../../../../core/services/school-day.service';
+import { SchoolClass } from '../../../../core/services/school.service';
+
+/**
+ * What a counter payment is for (term-wise fees): 'All', 'Tuition', 'Transport', 'Other' (monthly
+ * fees), or one admission fee on its own — 'item:Registration fee', 'item:Caution deposit'.
+ */
+export type PayFor = string;
+const PAY_FOR_LABEL: Record<string, string> = {
+  All: 'Everything', Tuition: 'Tuition fee', Transport: 'Transport fee', Other: 'Other fees'
+};
 
 interface PayRow { method: string; amount: number | null; reference: string; }
 
@@ -28,6 +41,8 @@ interface PayRow { method: string; amount: number | null; reference: string; }
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })
 export class FeeCollectionComponent implements OnInit, OnDestroy {
+  /** Shown as a tab of the Fees page (no page title). */
+  @Input() embedded = false;
   private api = inject(FeeCollectionService);
   private school = inject(SchoolService);
   private toast = inject(ToastService);
@@ -64,7 +79,200 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   /** The children at the counter: the student, then the brothers and sisters paid with them. */
   get children(): CollectionStudent[] { return this.current ? [this.current, ...this.together.values()] : []; }
 
-  get allMonths(): DueMonth[] { return this.children.flatMap(c => c.months); }
+  get allMonths(): DueMonth[] { return this.children.flatMap(c => c.months.filter(m => this.inPayFor(m))); }
+
+  // ── Term-wise fees: the student list, what a payment is for, the child's fees for the year ──
+  private feeApi = inject(FeeStructureService);
+
+  /** "Students" (everyone with their total / paid / balance) or the counter for one student. */
+  view: 'list' | 'counter' = 'list';
+  balances: BalancesData | null = null;
+  balancesLoading = false;
+  listQuery = '';
+  listClassId: number | null = null;
+  classes: SchoolClass[] = [];
+  private list$ = new Subject<void>();
+
+  payFor: PayFor = 'All';
+  plans: FeePlan[] = [];
+  /** The fees dialog: a plan to change, or "new" to set the fees. */
+
+  /** "Tuition fee", "Transport fee", "Registration fee"… */
+  payLabel(p: PayFor): string { return p.startsWith('item:') ? p.substring(5) : PAY_FOR_LABEL[p] ?? p; }
+
+  /** Tuition and transport are collected by kind; each admission fee (registration, deposit…) on its own. */
+  keyOf(m: DueMonth): PayFor {
+    if (m.category === 'Admission' || m.category === 'Deposit') return 'item:' + (m.kind ?? m.label);
+    return m.category ?? 'Other';
+  }
+  private inPayFor(m: DueMonth): boolean { return this.payFor === 'All' || this.keyOf(m) === this.payFor; }
+
+  /** The kinds of fee this student (and the brothers and sisters at the counter) still owe. */
+  get payForOptions(): PayFor[] {
+    const months = this.children.flatMap(c => c.months);
+    if (!months.some(m => m.category)) return [];
+    const keys = months.map(m => this.keyOf(m));
+    const order = (k: string) => k === 'Tuition' ? 0 : k === 'Transport' ? 1 : k.startsWith('item:') ? 2 : 3;
+    const kinds = [...new Set(keys)].sort((a, b) => order(a) - order(b));
+    return kinds.length > 1 ? ['All', ...kinds] : kinds;
+  }
+
+  // ── Fee concession: on tuition, given once (then read-only: who gave it and when) ──
+  concession: { mode: 'amount' | 'percent'; value: number | null; reason: string; busy: boolean; error: string } | null = null;
+
+  // ── Pending fees: filter and the call list for ringing parents ──
+  listPending: 'due' | 'balance' | null = null;
+  callListOpen = false;
+  exporting = false;
+  /** The fees to choose from (loaded when the window opens). */
+  callOptions: CallListOptions | null = null;
+  /** Up to today, up to a chosen date, or the whole year. */
+  callPeriod: 'today' | 'date' | 'year' = 'today';
+  callDueBy = '';
+  /** Per fee: ticked, and (tuition / transport) which terms. */
+  callPick: Record<string, { on: boolean; terms: Set<number> }> = {};
+
+  openCallList(): void {
+    this.callListOpen = true;
+    this.callOptions = null;
+    this.feeApi.callListOptions().subscribe({
+      next: o => {
+        this.callOptions = o;
+        this.callDueBy = this.callDueBy || o.today;
+        this.callPick = {};
+        for (const k of o.kinds) this.callPick[k.key] = { on: true, terms: new Set(k.terms.map(t => t.no)) };
+        this.cdr.markForCheck();
+      },
+      error: () => { this.toast.error('Call list', 'Could not load the fees.'); this.callListOpen = false; this.cdr.markForCheck(); }
+    });
+  }
+
+  toggleTerm(key: string, no: number): void {
+    const p = this.callPick[key];
+    p.terms.has(no) ? p.terms.delete(no) : p.terms.add(no);
+    p.on = p.terms.size > 0;
+  }
+
+  /** Tick or untick a fee (with all its terms). */
+  toggleKind(key: string, on: boolean): void {
+    const k = this.callOptions?.kinds.find(x => x.key === key);
+    this.callPick[key] = { on, terms: new Set(on ? (k?.terms ?? []).map(t => t.no) : []) };
+  }
+
+  selectAllKinds(on: boolean): void { for (const k of this.callOptions?.kinds ?? []) this.toggleKind(k.key, on); }
+
+  /** What to send: [] = every fee; else whole kinds, or single terms ("Tuition:2"). */
+  private callKinds(): string[] | null {
+    const kinds = this.callOptions?.kinds ?? [];
+    const picked: string[] = [];
+    let all = true;
+    for (const k of kinds) {
+      const p = this.callPick[k.key];
+      if (!p?.on) { all = false; continue; }
+      if (k.terms.length === 0 || k.terms.every(t => p.terms.has(t.no))) picked.push(k.key);
+      else { all = false; k.terms.filter(t => p.terms.has(t.no)).forEach(t => picked.push(`${k.key}:${t.no}`)); }
+    }
+    if (picked.length === 0) return null;
+    return all ? [] : picked;
+  }
+
+  exportCallList(): void {
+    const kinds = this.callKinds();
+    if (kinds == null) { this.toast.error('Call list', 'Tick at least one fee.'); return; }
+    if (this.callPeriod === 'date' && !this.callDueBy) { this.toast.error('Call list', 'Choose the date.'); return; }
+    const dueBy = this.callPeriod === 'year' ? null : this.callPeriod === 'today' ? (this.callOptions?.today ?? schoolToday()) : this.callDueBy;
+    this.exporting = true;
+    this.feeApi.callList(kinds, dueBy, this.listClassId).subscribe({
+      next: b => { this.exporting = false; this.callListOpen = false; saveBlob(b, `fee-call-list-${schoolToday()}.xlsx`); this.cdr.markForCheck(); },
+      error: () => { this.exporting = false; this.toast.error('Call list', 'Could not make the call list.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** The "Set fee" window: the student's tuition concession. */
+  setFeeOpen = false;
+  openSetFee(): void { this.openConcession(); this.setFeeOpen = true; }
+
+  openConcession(): void { this.concession = { mode: 'amount', value: null, reason: '', busy: false, error: '' }; }
+
+  get concessionAmount(): number {
+    const c = this.concession, p = this.currentPlan;
+    if (!c || !p) return 0;
+    const v = Math.max(0, Number(c.value) || 0);
+    return Math.min(p.tuitionFee, c.mode === 'percent' ? Math.round(p.tuitionFee * Math.min(v, 100) / 100) : v);
+  }
+
+  saveConcession(): void {
+    const c = this.concession, p = this.currentPlan;
+    if (!c || !p) return;
+    c.error = '';
+    if (this.concessionAmount <= 0) { c.error = 'Enter the concession amount.'; return; }
+    c.busy = true;
+    const amount = this.concessionAmount;
+    this.feeApi.concession(p.id, amount, c.reason.trim() || null).subscribe({
+      next: () => {
+        this.concession = null;
+        this.setFeeOpen = false;
+        this.toast.success('Fee concession', `${money(amount)} off the tuition for ${this.current?.student.fullName}.`);
+        if (this.current) this.open(this.current.student.id, this.payFor);
+        this.loadBalances();
+      },
+      error: err => { c.busy = false; c.error = err?.error?.message ?? 'Could not save the concession.'; this.cdr.markForCheck(); }
+    });
+  }
+
+  /** Term-wise: money handed over clears the earliest term first, so every term of the kind is ticked. */
+  setPayFor(p: PayFor): void {
+    this.payFor = p;
+    this.selected = new Set(this.allMonths.map(m => m.id));
+    this.amountsEdited = false;
+    this.refreshAmounts();
+  }
+
+  get termWise(): boolean { return this.children.some(c => c.months.some(m => !!m.category)) || this.plans.length > 0; }
+
+  /** Term-wise: what is due by today for the ticked terms (else the next term), as the amount to start with. */
+  get suggested(): number {
+    const ticked = this.allMonths.filter(m => this.selected.has(m.id));
+    const dueNow = ticked.filter(m => !m.isFuture || m.isOverdue || (m.dueDate ?? '9999') <= (this.current?.today ?? '')).reduce((s, m) => s + m.balance, 0);
+    const first = dueNow > 0 ? dueNow : (ticked[0]?.balance ?? 0);
+    return Math.max(0, this.round(Math.min(first, this.selectedDue) - this.advanceUsed));
+  }
+
+  get currentPlan(): FeePlan | null { return this.plans[0] ?? null; }
+
+  setView(v: 'list' | 'counter'): void {
+    this.view = v;
+    if (v === 'list') this.loadBalances();
+  }
+
+  onListFilter(): void { this.list$.next(); }
+
+  loadBalances(): void {
+    this.balancesLoading = true;
+    this.feeApi.balances(this.listQuery, this.listClassId, this.listPending).subscribe({
+      next: b => { this.balances = b; this.balancesLoading = false; this.cdr.markForCheck(); },
+      error: err => {
+        this.balancesLoading = false;
+        this.toast.error('Fee Collection', err?.error?.message ?? 'Could not load the students.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  /** From the list: the student at the counter, paying the kind of fee clicked. */
+  collectFor(id: number, payFor: PayFor = 'All'): void {
+    this.view = 'counter';
+    this.open(id, payFor);
+  }
+
+  private loadPlans(id: number): void {
+    this.plans = [];
+    this.feeApi.plans(id).subscribe({
+      next: p => { if (this.current?.student.id === id) { this.plans = p; this.openConcession(); this.cdr.markForCheck(); } },
+      error: () => {}
+    });
+  }
+
 
   get totalAdvance(): number { return this.children.reduce((s, c) => s + Math.max(0, c.advance), 0); }
 
@@ -82,7 +290,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
       next: s => {
         this.loadingSibling = null;
         this.together.set(m.id, s);
-        s.months.filter(x => !x.isFuture).forEach(x => this.selected.add(x.id));
+        s.months.filter(x => this.inPayFor(x) && (!!x.category || !x.isFuture)).forEach(x => this.selected.add(x.id));
         this.refreshAmounts();
         this.cdr.markForCheck();
       },
@@ -108,9 +316,14 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     ).subscribe(r => { this.results = r; this.searching = false; this.cdr.markForCheck(); });
     this.search$.next('');
     this.loadDay();
+    this.listSub = this.list$.pipe(debounceTime(300)).subscribe(() => this.loadBalances());
+    this.loadBalances();
+    this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
   }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); }
+  private listSub?: Subscription;
+
+  ngOnDestroy(): void { this.sub?.unsubscribe(); this.listSub?.unsubscribe(); }
 
   onQuery(): void { this.search$.next(this.query.trim()); }
 
@@ -125,22 +338,33 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   // ── student ──
 
-  open(id: number): void {
+  open(id: number, payFor?: PayFor): void {
     this.loadingStudent = true;
+    this.view = 'counter';
     this.api.student(id).subscribe({
       next: s => {
         this.current = s;
+        this.loadPlans(id);   // after the student, so the answer is kept for them
         this.loadingStudent = false;
         this.paidOn = s.today;
         this.note = '';
         this.useAdvance = true;
         this.amountsEdited = false;
-        // Tick everything due up to this month; months ahead stay unticked (advance payment)
-        this.selected = new Set(s.months.filter(m => !m.isFuture).map(m => m.id));
         this.rows = [{ method: 'Cash', amount: null, reference: '' }];
         this.together = new Map();
         this.family = [];
         this.advanceKeeper = s.student.id;
+        const termWise = s.months.some(m => !!m.category);
+        if (termWise) {
+          // Term-wise: start with tuition (or what was clicked); every term of it is ticked, the money clears the earliest first
+          const options = this.payForOptions;
+          this.payFor = payFor && options.includes(payFor) ? payFor : options.includes('Tuition') ? 'Tuition' : (options[0] ?? 'All');
+          this.selected = new Set(this.allMonths.map(m => m.id));
+        } else {
+          // Tick everything due up to this month; months ahead stay unticked (advance payment)
+          this.payFor = 'All';
+          this.selected = new Set(s.months.filter(m => !m.isFuture).map(m => m.id));
+        }
         this.refreshAmounts();
         this.cdr.markForCheck();
         // Brothers and sisters, for paying together
@@ -157,7 +381,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     });
   }
 
-  close(): void { this.current = null; this.receipt = null; }
+  close(): void { this.current = null; this.receipt = null; this.plans = []; }
 
   feesText(m: DueMonth): string {
     return m.lines.map(l => l.description.replace(/ — .*$/, '')).join(', ');
@@ -198,7 +422,9 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   /** Keep the first amount equal to what's due until the office types amounts themselves. */
   refreshAmounts(): void {
     if (this.amountsEdited || this.rows.length === 0) return;
-    this.rows = [{ ...this.rows[0], amount: this.toPay || null }];
+    // Term-wise: start with what is due now (the parent may hand over any amount)
+    const start = this.allMonths.some(m => !!m.category) ? this.suggested : this.toPay;
+    this.rows = [{ ...this.rows[0], amount: start || null }];
   }
 
   onAmountChange(): void { this.amountsEdited = true; }
@@ -236,6 +462,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
         this.loadDay();
         this.refreshResults();
+        this.loadBalances();
         this.cdr.markForCheck();
       },
       error: err => {
@@ -250,7 +477,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   afterReceipt(): void {
     const id = this.receipt?.studentId;
     this.receipt = null;
-    if (id) this.open(id);
+    if (id) this.open(id, this.payFor);
   }
 
   // ── receipts ──

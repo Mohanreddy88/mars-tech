@@ -3,7 +3,7 @@
     <div>
       <h3>{{ isIndia ? 'Admission' : 'Registrations' }}</h3>
       @if (isIndia) {
-        <p>Children, their parents and families. <strong>Add Child</strong> opens the admission form; use <strong>New registration</strong> to add a child with their mother and father in one go.</p>
+        <p>Children, their parents and families. <strong>New admission</strong> takes the admission form, the parents and the fees in one go.</p>
       } @else {
         <p>Children, their parents and families. Use <strong>New registration</strong> to add a child with their mother and father in one go.</p>
       }
@@ -28,7 +28,7 @@
         <button class="btn btn-outline-primary" (click)="importing = true"><i class="bi bi-file-earmark-arrow-up"></i> Import from Excel</button>
         <button class="btn btn-outline-secondary" (click)="openSettings()" title="Admission numbers"><i class="bi bi-gear"></i> Settings</button>
       }
-      <button class="btn btn-primary" (click)="wizard = true"><i class="bi bi-person-plus"></i> New registration</button>
+      <button class="btn btn-primary" (click)="wizard = true"><i class="bi bi-person-plus"></i> {{ isIndia ? 'New admission' : 'New registration' }}</button>
     </div>
   </div>
 

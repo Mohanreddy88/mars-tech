@@ -1,10 +1,12 @@
-<div class="school-page">
+<div class="school-page" [class.embedded]="embedded">
+  @if (!embedded) {
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
       <p>Enter each subject's marks, then see the class results and print progress cards and hall tickets.</p>
     </div>
   </div>
+  }
 
   @if (loading) {
     <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
@@ -15,7 +17,7 @@
         <h5>No exams to enter yet</h5>
         @if (mine.isAdmin) {
           <p>Set up the subjects and this year's exams first.</p>
-          <a class="btn btn-primary" routerLink="/school/exams">Exams &amp; Subjects</a>
+          <a class="btn btn-primary" routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>
         } @else {
           <p>The office hasn't set up exams for your classes yet.</p>
         }
@@ -37,7 +39,7 @@
 
       @if (tab === 'enter') {
         @if (subjects.length === 0) {
-          <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams">Exams &amp; Subjects</a>. }</div>
+          <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>. }</div>
         } @else {
           <div class="subject-tabs">
             @for (s of subjects; track s.subjectId) {
