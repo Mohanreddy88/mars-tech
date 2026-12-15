@@ -44,3 +44,14 @@
     strong { text-align: right; }
   }
 }
+
+// India: fees step
+.static-value { padding: 10px 0; font-weight: 600; }
+.disc-row { display: flex; gap: 8px; align-items: center; input { flex: 1; } }
+.hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+.fee-summary {
+  margin-top: 4px;
+  .review-row.sub { padding-top: 4px; padding-bottom: 4px; padding-left: 28px; font-size: 13px; > span { color: #6b7280; } }
+  .review-row.total { background: #f0f9ff; strong { font-size: 16px; } }
+}
+.form-group .check { margin-bottom: 6px; font-weight: 400; }

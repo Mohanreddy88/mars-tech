@@ -39,7 +39,7 @@ public static class SchoolMenu
 
     // India: the shared pages under Indian school names. India-only pages (Fees Master,
     // Fee Collection, Family Group, Transport, ID Cards) are added here as they are built.
-    // "Fee Invoices" is the shared fee page: the invoices Fees Master generates, payments, receipts.
+    // "Fees" is one page with tabs: Fees Master, Fee Collection, Deposits, Invoices, To confirm.
     private static readonly SchoolMenuItem[] IndiaAdmin =
     {
         new("classes",       "Classes & Sections"),
@@ -52,9 +52,7 @@ public static class SchoolMenu
         new("announcements", "Announcements"),
         new("stories",       "Stories"),
         new("messages",      "Messages"),
-        new("fee-collection", "Fee Collection"),
-        new("fees-master",   "Fees Master"),
-        new("fees",          "Fee Invoices"),
+        new("fees",          "Fees"),   // one page: Fees Master, Fee Collection, Deposits, Invoices, To confirm
     };
 
     private static readonly SchoolMenuItem[] IndiaTeacher =

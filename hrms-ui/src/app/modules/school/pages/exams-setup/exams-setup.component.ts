@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -29,6 +29,8 @@ const TELANGANA: GradeRow[] = [
   styleUrls: ['../../school-shared.scss', './exams-setup.component.scss']
 })
 export class ExamsSetupComponent implements OnInit {
+  /** Shown as a tab of the Exams page (no page title of its own). */
+  @Input() embedded = false;
   private api = inject(ExamsService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);

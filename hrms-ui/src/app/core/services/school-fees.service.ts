@@ -157,8 +157,10 @@ export interface StudentDepositRow {
   description: string; amount: number; status: 'Held' | 'Refunded' | 'Deducted';
   createdAt: string; settledAt: string | null; settledByName: string | null; note: string | null;
   invoiceNo: string | null; invoicePaid: boolean;
+  /** NotPaid (India: the caution deposit isn't paid yet) → Held once paid → Refunded / Deducted. */
+  state: 'NotPaid' | 'Held' | 'Refunded' | 'Deducted';
   /** The child's unpaid invoices (to deduct the deposit from). */
-  openInvoices: { id: number; invoiceNo: string; year: number; month: number; balance: number }[];
+  openInvoices: { id: number; invoiceNo: string; year: number; month: number; title?: string | null; balance: number }[];
 }
 @Injectable({ providedIn: 'root' })
 export class SchoolFeesService {

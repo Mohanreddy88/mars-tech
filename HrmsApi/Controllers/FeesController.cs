@@ -179,14 +179,14 @@ public class FeesController : ControllerBase
                 i.Id, i.InvoiceNo, i.StudentId, studentName = i.Student.FullName,
                 className = i.Student.Class != null ? i.Student.Class.Name : null,
                 i.IssueDate, i.DueDate, i.Subtotal, i.Discount, i.Total, i.AmountPaid, i.Status, i.SentAt,
-                i.SendCount, i.LastSentAt,
+                i.SendCount, i.LastSentAt, i.Title, i.Category,
                 pendingClaim = i.Claims.Any(c => c.Status == FeePaymentClaim.Pending),
                 parents = i.Student.Parents.Where(p => p.Parent.IsActive).Select(p => p.Parent.FullName).ToList()
             }).ToListAsync();
 
         var rows = all.Select(i => new
         {
-            i.Id, i.InvoiceNo, i.StudentId, i.studentName, i.className, i.parents,
+            i.Id, i.InvoiceNo, i.StudentId, i.studentName, i.className, i.parents, i.Title, i.Category,
             issueDate = i.IssueDate.ToString("yyyy-MM-dd"), dueDate = i.DueDate.ToString("yyyy-MM-dd"),
             i.Subtotal, i.Discount, i.Total, i.AmountPaid,
             balance = i.Status == FeeInvoice.Void ? 0 : Math.Max(0, i.Total - i.AmountPaid),
@@ -855,7 +855,7 @@ public class FeesController : ControllerBase
         i.SendCount, i.LastSentAt,
         claims = (claims ?? Enumerable.Empty<ClaimView>()).ToList(),
         i.Id, i.InvoiceNo, i.StudentId, studentName = i.Student.FullName, className = i.Student.Class?.Name,
-        i.Year, i.Month, monthName = MonthName(i),
+        i.Year, i.Month, monthName = MonthName(i), i.Title, i.Category, i.TermNo,
         issueDate = i.IssueDate.ToString("yyyy-MM-dd"), dueDate = i.DueDate.ToString("yyyy-MM-dd"),
         i.Subtotal, i.Discount, i.Total, i.AmountPaid, i.Balance, i.Status, i.Notes, i.SentAt, i.VoidReason,
         overdue = i.Status is FeeInvoice.Unpaid or FeeInvoice.Partial && i.DueDate < SchoolClock.Today,
@@ -907,8 +907,9 @@ public class FeesController : ControllerBase
         item.IsActive    = req.IsActive;
     }
 
-    private static string MonthName(FeeInvoice i) => new DateTime(i.Year, i.Month, 1).ToString("MMMM yyyy", Money);
-    internal static string Rm(decimal v) => "RM " + v.ToString("#,##0.00", Money);
+    private static string MonthName(FeeInvoice i) => i.PeriodName;
+    /// <summary>Money in the company's currency ("RM 1,234.00" / "₹12,34,567.00"; the country is set per request).</summary>
+    internal static string Rm(decimal v) => SchoolClock.Country.Money(v);
 
     private Task Audit(string action, string entity, int id, string description) =>
         _audit.LogAsync(action, entity, id.ToString(), description, User.Identity?.Name ?? "unknown",

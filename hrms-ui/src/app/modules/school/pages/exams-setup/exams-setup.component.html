@@ -1,11 +1,13 @@
-<div class="school-page">
+<div class="school-page" [class.embedded]="embedded">
+  @if (!embedded) {
   <div class="page-header">
     <div>
       <h3>Exams &amp; Subjects</h3>
       <p>Subjects of each class, this year's exams and the grade scale. Teachers enter marks under
-        <a routerLink="/school/marks">Marks &amp; Results</a>.</p>
+        <a routerLink="/school/exams" [queryParams]="{ tab: 'marks' }">Marks &amp; Results</a>.</p>
     </div>
   </div>
+  }
 
   <div class="reg-tabs" role="tablist">
     <button role="tab" [class.active]="tab === 'subjects'" (click)="tab = 'subjects'"><i class="bi bi-book"></i> Subjects</button>

@@ -1,0 +1,16 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Exams</h3>
+      <p>Subjects, this year's exams and the grade scale; marks, class results, progress cards and hall tickets.</p>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" [class.active]="tab === 'setup'" (click)="setTab('setup')"><i class="bi bi-journal-bookmark"></i> Exams &amp; Subjects</button>
+    <button role="tab" [class.active]="tab === 'marks'" (click)="setTab('marks')"><i class="bi bi-clipboard-data"></i> Marks &amp; Results</button>
+  </div>
+
+  @if (tab === 'setup') { <app-exams-setup [embedded]="true" /> }
+  @if (tab === 'marks') { <app-exam-marks [embedded]="true" /> }
+</div>

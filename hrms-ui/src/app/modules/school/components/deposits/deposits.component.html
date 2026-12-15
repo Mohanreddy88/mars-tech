@@ -1,5 +1,5 @@
 <div class="filters-row">
-  <span>Refundable deposits the school holds. Return them after the academic year: refund, or deduct from an unpaid invoice.</span>
+  <span>Refundable deposits: "Not paid yet" until the parent pays it, then "Held" until it is returned — refunded, or deducted from an unpaid invoice.</span>
   <label class="check ms-auto"><input type="checkbox" [(ngModel)]="all" (ngModelChange)="load()" /> Show refunded too</label>
 </div>
 
@@ -9,7 +9,7 @@
   <div class="table-card empty-state">
     <i class="bi bi-safe"></i>
     <h5>No deposits held</h5>
-    <p>Deposits in the price list are billed in each new child's second month.</p>
+    <p>Deposits are billed when a child is admitted (the caution deposit in the fee structure, or the price list's deposit).</p>
   </div>
 } @else {
   <div class="table-card">
@@ -22,19 +22,20 @@
             <td>{{ r.description }} · <strong>{{ rm(r.amount) }}</strong></td>
             <td>{{ r.invoiceNo ?? '—' }} @if (r.invoiceNo) { <span class="cell-sub">{{ r.invoicePaid ? 'paid' : 'not paid yet' }}</span> }</td>
             <td>
-              <span class="tag" [class.warn]="r.status === 'Held'" [class.ok]="r.status !== 'Held'">{{ r.status }}</span>
+              <span class="tag" [class.bad]="r.state === 'NotPaid'" [class.warn]="r.state === 'Held'" [class.ok]="r.state === 'Refunded' || r.state === 'Deducted'">{{ stateLabel[r.state] }}</span>
               @if (r.note) { <div class="cell-sub">{{ r.note }}</div> }
               @if (r.settledByName) { <div class="cell-sub">by {{ r.settledByName }} · {{ r.settledAt | date: 'd MMM yyyy' }}</div> }
             </td>
             <td class="actions-cell">
-              @if (r.status === 'Held') { <button class="btn btn-sm btn-outline-primary" (click)="start(r)">Return deposit</button> }
+              @if (r.state === 'Held') { <button class="btn btn-sm btn-outline-primary" (click)="start(r)">Return deposit</button> }
+              @else if (r.state === 'NotPaid') { <span class="cell-sub">Collect it under Fee Collection</span> }
             </td>
           </tr>
         }
       </tbody>
     </table>
   </div>
-  <p class="cell-sub mt-2">Held: {{ rm(heldTotal) }}</p>
+  <p class="cell-sub mt-2">Held (paid): {{ rm(heldTotal) }}@if (notPaidTotal > 0) { · not paid yet: {{ rm(notPaidTotal) }} }</p>
 }
 
 @if (settling) {
@@ -52,7 +53,7 @@
         </label>
         @if (how === 'deduct') {
           <select class="mt-2" [(ngModel)]="invoiceId" aria-label="Invoice">
-            @for (i of settling.openInvoices; track i.id) { <option [ngValue]="i.id">{{ i.invoiceNo }} · {{ monthName(i.year, i.month) }} · balance {{ rm(i.balance) }}</option> }
+            @for (i of settling.openInvoices; track i.id) { <option [ngValue]="i.id">{{ i.invoiceNo }} · {{ i.title ?? monthName(i.year, i.month) }} · balance {{ rm(i.balance) }}</option> }
           </select>
         }
         <div class="form-group mt-3">

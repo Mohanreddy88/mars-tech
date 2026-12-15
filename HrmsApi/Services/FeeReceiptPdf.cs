@@ -14,7 +14,9 @@ public sealed record ReceiptData(
     FeeReceipt Receipt, string StudentName, string? AdmissionNo, string? ClassName, string? ParentName,
     IReadOnlyList<ReceiptMonth> Months, decimal AdvanceBalance,
     /// <summary>A family payment: several children on one receipt (each month row names the child).</summary>
-    bool Family = false);
+    bool Family = false,
+    /// <summary>What the money was for: "Tuition fee", "Transport fee", "Registration fee", "Monthly fees".</summary>
+    string? PaidFor = null);
 
 /// <summary>
 /// Fee Collection receipt PDFs, in the sizes Indian school counters print:
@@ -114,6 +116,7 @@ public static class FeeReceiptPdf
                     Pair(c, d.Family ? "Students" : "Student", d.StudentName + (d.ClassName != null ? $"  ({d.ClassName})" : ""));
                     if (!string.IsNullOrWhiteSpace(d.AdmissionNo)) Pair(c, "Admission no.", d.AdmissionNo!);
                     if (!string.IsNullOrWhiteSpace(d.ParentName)) Pair(c, "Parent", d.ParentName!);
+                    if (!string.IsNullOrWhiteSpace(d.PaidFor)) Pair(c, "Paid for", d.PaidFor!);
                 });
                 row.ConstantItem(170).Column(c =>
                 {
@@ -124,10 +127,10 @@ public static class FeeReceiptPdf
 
             col.Item().PaddingTop(8).Table(t =>
             {
-                t.ColumnsDefinition(c => { c.ConstantColumn(80); c.RelativeColumn(); c.ConstantColumn(90); c.ConstantColumn(70); });
+                t.ColumnsDefinition(c => { c.RelativeColumn(1.1f); c.RelativeColumn(1.6f); c.ConstantColumn(90); c.ConstantColumn(70); });
                 t.Header(h =>
                 {
-                    Head(h.Cell(), "Month", company);
+                    Head(h.Cell(), "Month / term", company);
                     Head(h.Cell(), "Fees", company);
                     Head(h.Cell(), "Paid", company, right: true);
                     Head(h.Cell(), "Status", company);
@@ -186,6 +189,7 @@ public static class FeeReceiptPdf
             col.Item().Text($"{(d.Family ? "Students" : "Student")}: {d.StudentName}");
             if (d.ClassName != null) col.Item().Text($"Class: {d.ClassName}");
             if (!string.IsNullOrWhiteSpace(d.AdmissionNo)) col.Item().Text($"Adm. no: {d.AdmissionNo}");
+            if (!string.IsNullOrWhiteSpace(d.PaidFor)) col.Item().Text($"For: {d.PaidFor}").Bold();
             col.Item().PaddingVertical(4).LineHorizontal(0.5f);
             foreach (var mo in d.Months)
             {

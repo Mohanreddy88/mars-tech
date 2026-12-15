@@ -227,11 +227,14 @@ public class PriceListsController : ControllerBase
             childActive = d.Student.IsActive, d.Description, d.Amount, d.Status, d.CreatedAt, d.SettledAt, d.SettledByName, d.Note,
             invoiceNo = _db.FeeInvoices.Where(i => i.Id == d.InvoiceId).Select(i => i.InvoiceNo).FirstOrDefault(),
             invoicePaid = _db.FeeInvoices.Where(i => i.Id == d.InvoiceId).Select(i => i.Status == FeeInvoice.Paid).FirstOrDefault(),
+            // What the office sees: "NotPaid" until the deposit's invoice is paid, then "Held"; afterwards Refunded / Deducted
+            state = d.Status != StudentDeposit.Held ? d.Status
+                : _db.FeeInvoices.Any(i => i.Id == d.InvoiceId && i.Category == FeeCategory.Deposit && i.Status != FeeInvoice.Paid) ? "NotPaid" : StudentDeposit.Held,
             // The child's unpaid invoices, to deduct the deposit from
             openInvoices = _db.FeeInvoices
                 .Where(i => i.StudentId == d.StudentId && (i.Status == FeeInvoice.Unpaid || i.Status == FeeInvoice.Partial))
                 .OrderByDescending(i => i.Year).ThenByDescending(i => i.Month)
-                .Select(i => new { i.Id, i.InvoiceNo, i.Year, i.Month, balance = i.Total - i.AmountPaid }).ToList()
+                .Select(i => new { i.Id, i.InvoiceNo, i.Year, i.Month, i.Title, balance = i.Total - i.AmountPaid }).ToList()
         }).ToListAsync());
     }
 
@@ -246,6 +249,9 @@ public class PriceListsController : ControllerBase
         var d = await _db.StudentDeposits.Include(x => x.Student).FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new KeyNotFoundException("Deposit not found.");
         if (d.Status != StudentDeposit.Held) return BadRequest(new { message = "This deposit was already settled." });
+        // India: the caution deposit is its own invoice — nothing to return until it is paid
+        if (await _db.FeeInvoices.AnyAsync(i => i.Id == d.InvoiceId && i.Category == FeeCategory.Deposit && i.Status != FeeInvoice.Paid))
+            return BadRequest(new { message = $"{d.Student.FullName}'s deposit isn't paid yet, so there is nothing to return." });
         var me = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office";
         var note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim()[..Math.Min(req.Note.Trim().Length, 300)];
 
@@ -275,7 +281,7 @@ public class PriceListsController : ControllerBase
         d.SettledAt = DateTime.UtcNow;
         d.SettledByName = me;
         await _db.SaveChangesAsync();
-        await Audit("Updated", d.Id, $"Deposit of {d.Student.FullName} (RM {d.Amount.ToString("0.00", Inv)}) {d.Status.ToLower()}" + (d.Note != null ? $": {d.Note}" : ""));
+        await Audit("Updated", d.Id, $"Deposit of {d.Student.FullName} ({SchoolClock.Country.Money(d.Amount)}) {d.Status.ToLower()}" + (d.Note != null ? $": {d.Note}" : ""));
         return Ok(new { d.Id, d.Status, d.Note });
     }
 
