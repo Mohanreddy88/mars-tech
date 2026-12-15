@@ -7,11 +7,11 @@ All in Docker; DB is not exposed to the internet. Railway deployment is untouche
 | Item | Value |
 |------|-------|
 | Site | https://marstech.tech and https://marshrms.com — same app (`www.` redirects to apex) |
-| VPS | Hostinger KVM 2 — `189.72.155.35`, Ubuntu 22.04, 2 vCPU / 8 GB / 100 GB, 4 GB swap |
-| SSH | `ssh root@189.72.155.35` (key-based; add keys in hPanel → VPS → SSH keys) |
+| VPS | Hostinger KVM 4 — `191.215.51.216`, Ubuntu 26.04, 4 vCPU / 16 GB / 200 GB, 4 GB swap (moved from KVM 2 `189.72.155.35` on 2026-12-15) |
+| SSH | `ssh root@191.215.51.216` (key-based; add keys in hPanel → VPS → SSH keys) |
 | Code on server | `/opt/hrms` (clone of this repo) |
 | Secrets | `/opt/hrms/deploy/.env` on the server only — DB password, JWT key, SMTP password |
-| DNS | both domains: `A @`, `A www` (or `CNAME www`), `A uat`, `A *`, `A *.uat` → `189.72.155.35`; Hostinger mail MX/SPF/DKIM records unchanged |
+| DNS | both domains: `A @`, `A www` (or `CNAME www`), `A uat`, `A *`, `A *.uat` → `191.215.51.216`; Hostinger mail MX/SPF/DKIM records unchanged |
 | Email links | `FrontendUrl` (env `FRONTEND_URL` in `.env` / `.env.uat`) — default https://marshrms.com / https://uat.marshrms.com |
 | Email | Hostinger SMTP `smtp.hostinger.com:587` as `support@marstech.tech` |
 | HTTPS | Let's Encrypt via Caddy, renews automatically |
@@ -19,7 +19,7 @@ All in Docker; DB is not exposed to the internet. Railway deployment is untouche
 | Backups | cron 02:30 daily → `/opt/hrms-backups` (14 days) |
 | Companies | one database per company (`hrms_<code>`), list in `hrms_master`; portal https://admin.marshrms.com |
 
-**Deploy an update:** push to `main`, then `ssh root@189.72.155.35 'cd /opt/hrms/deploy && bash deploy.sh'`
+**Deploy an update:** push to `main`, then `ssh root@191.215.51.216 'cd /opt/hrms/deploy && bash deploy.sh'`
 
 **Change the email password:** edit `SMTP_PASSWORD='...'` in `/opt/hrms/deploy/.env` (keep the single quotes), then `docker compose up -d app`.
 
@@ -65,6 +65,10 @@ so one company can be restored without touching the others:
 ```bash
 docker compose exec -T db pg_restore -U hrms -d hrms_esync --clean < /opt/hrms-backups/db-hrms_esync-XXXX.dump
 ```
+UAT is backed up in the same run, into the same folder with a `uat-` prefix (`db-uat-<database>-<stamp>.dump`,
+`uploads-uat-*`, `media-uat-*`) because UAT has databases with the same names as prod. Restore those from
+`/opt/hrms-uat/deploy` with `docker compose -f docker-compose.uat.yml --env-file .env.uat exec -T db pg_restore …`.
+A UAT failure only logs a WARNING, so it never blocks a prod release.
 
 ## Useful commands
 ```bash
@@ -108,10 +112,10 @@ Separate stack on the same VPS: own database, uploads and image. Deploys from th
 | Compose | `docker-compose.yml` + `.env` | `docker-compose.uat.yml` + `.env.uat` |
 | Deploy | `bash deploy.sh` | `bash deploy-uat.sh` |
 
-DNS: `A uat → 189.72.155.35`. The production Caddy serves both sites; it reaches the UAT app over the
+DNS: `A uat → 191.215.51.216`. The production Caddy serves both sites; it reaches the UAT app over the
 shared Docker network `web` (alias `uat-app`). UAT pages send `X-Robots-Tag: noindex`.
 
-**Workflow:** push to `uat` → `ssh root@189.72.155.35 'cd /opt/hrms-uat/deploy && bash deploy-uat.sh'` →
+**Workflow:** push to `uat` → `ssh root@191.215.51.216 'cd /opt/hrms-uat/deploy && bash deploy-uat.sh'` →
 testers sign off on uat.marstech.tech → merge `uat` into `main` → `bash deploy.sh` in `/opt/hrms/deploy`.
 
 UAT logs: `cd /opt/hrms-uat/deploy && docker compose -f docker-compose.uat.yml --env-file .env.uat logs -f app`
