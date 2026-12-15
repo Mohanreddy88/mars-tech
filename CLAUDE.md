@@ -42,7 +42,8 @@ until `FIREBASE_CREDENTIALS_JSON` is set in the server `.env` files.
   `/var/log/hrms-uat-deploy.log`, `/var/log/hrms-prod-deploy.log`. Failed commits aren't retried until a newer push.
 - `deploy.sh` recreates Caddy when the Caddyfile changed — but a release that changes `deploy.sh` itself runs the
   old copy, so recreate Caddy manually in that case (`docker compose up -d --no-deps --force-recreate caddy`).
-- Backups: nightly 02:30 + pre-release, `/opt/hrms-backups`, 14 days — every database dumped separately.
+- Backups: nightly 02:30 + pre-release, `/opt/hrms-backups`, 14 days — every database dumped separately
+  (UAT too, files prefixed `uat-`; a UAT failure only logs a WARNING and never blocks a prod release).
 - Email: Hostinger SMTP (`smtp.hostinger.com:587`, `support@marstech.tech`) set via `SMTP_*` in the server `.env` files.
   Email links use `FrontendUrl` (env `FRONTEND_URL`, defaults https://marshrms.com / https://uat.marshrms.com).
 - Server git clones use `core.fileMode=false` (scripts are chmod +x'd on the server).

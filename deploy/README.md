@@ -65,6 +65,10 @@ so one company can be restored without touching the others:
 ```bash
 docker compose exec -T db pg_restore -U hrms -d hrms_esync --clean < /opt/hrms-backups/db-hrms_esync-XXXX.dump
 ```
+UAT is backed up in the same run, into the same folder with a `uat-` prefix (`db-uat-<database>-<stamp>.dump`,
+`uploads-uat-*`, `media-uat-*`) because UAT has databases with the same names as prod. Restore those from
+`/opt/hrms-uat/deploy` with `docker compose -f docker-compose.uat.yml --env-file .env.uat exec -T db pg_restore …`.
+A UAT failure only logs a WARNING, so it never blocks a prod release.
 
 ## Useful commands
 ```bash
