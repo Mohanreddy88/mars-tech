@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
-      <p>Enter each subject's marks, then see the class results and print progress cards and hall tickets.</p>
+      <p>Enter each subject's marks, then see the class results and print progress cards, the date sheet and hall tickets.</p>
     </div>
   </div>
   }
@@ -23,6 +23,10 @@
         }
       </div>
     } @else {
+      <div class="view-tabs" role="tablist">
+        <button role="tab" [class.active]="tab === 'enter'" [attr.aria-selected]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
+        <button role="tab" [class.active]="tab === 'results'" [attr.aria-selected]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
+      </div>
       <div class="filters-row">
         <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" aria-label="Class">
           @for (c of mine.classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
@@ -31,10 +35,6 @@
           @for (e of exams; track e.id) { <option [ngValue]="e.id">{{ e.name }} (max {{ e.maxMarks }}){{ e.isLocked ? ' — locked' : '' }}</option> }
           @empty { <option [ngValue]="null">No exam for this class</option> }
         </select>
-        <div class="seg ms-auto" role="tablist">
-          <button role="tab" [class.on]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
-          <button role="tab" [class.on]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
-        </div>
       </div>
 
       @if (tab === 'enter') {
@@ -83,11 +83,28 @@
         }
       } @else {
         @if (results; as rs) {
+          @if (summary; as sm) {
+            <div class="stat-tiles">
+              <div class="stat-tile tone-purple"><i class="bi bi-graph-up" aria-hidden="true"></i>
+                <div><div class="label">Class average</div><div class="value">{{ sm.average != null ? sm.average + '%' : '—' }}</div>
+                <div class="sub">{{ sm.averageGrade ? 'grade ' + sm.averageGrade : 'no complete results yet' }}</div></div></div>
+              <div class="stat-tile tone-green"><i class="bi bi-trophy" aria-hidden="true"></i>
+                <div style="min-width: 0"><div class="label">Class topper</div><div class="value">{{ sm.topper?.fullName ?? '—' }}</div>
+                <div class="sub">@if (sm.topper) { {{ sm.topper.percent }}% · {{ sm.topper.grade }} }</div></div></div>
+              <div class="stat-tile tone-blue"><i class="bi bi-check2-all" aria-hidden="true"></i>
+                <div><div class="label">Results complete</div><div class="value">{{ complete }} of {{ rs.results.length }}</div>
+                <div class="sub">every subject entered</div></div></div>
+              <div class="stat-tile tone-red"><i class="bi bi-life-preserver" aria-hidden="true"></i>
+                <div><div class="label">Need extra help</div><div class="value">{{ sm.needHelp }} {{ sm.needHelp === 1 ? 'child' : 'children' }}</div>
+                <div class="sub">grade {{ sm.lowGrades }}</div></div></div>
+            </div>
+          }
           <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
             <span class="cell-sub">{{ complete }} of {{ rs.results.length }} results complete</span>
             <div class="header-actions ms-auto">
               <button class="btn btn-sm btn-outline-primary" (click)="cards()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Year's progress cards</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="dateSheet()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Date sheet</button>
               <button class="btn btn-sm btn-outline-primary" (click)="halls()" [disabled]="busy !== ''"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
               <button class="btn btn-sm btn-outline-primary" (click)="excel()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</button>
               @if (busy) { <span class="spinner-border spinner-border-sm text-primary"></span> }
@@ -111,16 +128,19 @@
                       <td class="text-center">
                         @if (s.absent) { <span class="tag warn">AB</span> }
                         @else if (s.marks == null) { <span class="text-muted">—</span> }
-                        @else { {{ s.marks }} <span class="cell-sub">{{ s.grade }}</span> }
+                        @else { {{ s.marks }} <span [class]="gradeClass(s.grade)" style="font-size: 11px; padding: 0 5px; min-width: 0">{{ s.grade }}</span> }
                       </td>
                     }
                     <td class="text-end">{{ r.total }}/{{ r.maxTotal }}</td>
                     <td class="text-end">{{ r.percent ?? '—' }}</td>
-                    <td><strong>{{ r.grade ?? '—' }}</strong></td>
+                    <td>@if (r.grade) { <span [class]="gradeClass(r.grade)">{{ r.grade }}</span> } @else { — }</td>
                     <td>{{ r.gpa ?? '—' }}</td>
                     <td><input type="text" class="remark" [(ngModel)]="remarks[r.studentId]" (ngModelChange)="remarksDirty = true" maxlength="300"
                                placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" /></td>
-                    <td><button class="btn btn-sm btn-outline-primary" (click)="cards(r.studentId, r.fullName)" title="Progress card"><i class="bi bi-printer"></i></button></td>
+                    <td class="nowrap">
+                      <button class="btn btn-sm btn-outline-primary me-1" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
+                      <button class="btn btn-sm btn-outline-secondary" (click)="halls(r.studentId, r.fullName)" title="Hall ticket" [attr.aria-label]="'Hall ticket of ' + r.fullName"><i class="bi bi-ticket-perforated"></i></button>
+                    </td>
                   </tr>
                 }
               </tbody>

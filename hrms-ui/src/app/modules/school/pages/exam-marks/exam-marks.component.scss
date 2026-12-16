@@ -1,9 +1,12 @@
-.seg {
-  display: inline-flex; border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden;
+/* Enter marks | Results: underlined tabs (same look as the Exams setup tabs), so they don't read as buttons */
+.view-tabs {
+  display: flex; gap: 4px; border-bottom: 2px solid #e5e7eb; margin-bottom: 14px;
   button {
-    border: none; background: #fff; padding: 6px 14px; font-weight: 600; color: #4b5563; cursor: pointer;
+    border: none; background: none; padding: 10px 16px; font-size: 14px; font-weight: 600; color: #6b7280;
+    border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer;
     i { margin-right: 4px; }
-    &.on { background: #2563eb; color: #fff; }
+    &:hover { color: #374151; }
+    &.active { color: #2563eb; border-bottom-color: #2563eb; }
   }
 }
 .subject-tabs {

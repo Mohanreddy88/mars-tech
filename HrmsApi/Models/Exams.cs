@@ -48,8 +48,37 @@ public class Exam
     public bool      IsLocked       { get; set; }
     public DateTime  CreatedAt      { get; set; } = DateTime.UtcNow;
 
+    // Printed on the hall tickets and the date sheet
+    /// <summary>Where the exam is held, e.g. "Main block, Hyderabad". Empty = the school itself.</summary>
+    public string?   Centre         { get; set; }
+    /// <summary>When the children must be at school on an exam day.</summary>
+    public TimeSpan? ReportingTime  { get; set; }
+    /// <summary>Rules for the children, one per line.</summary>
+    public string?   Instructions   { get; set; }
+
     public AcademicYear     AcademicYear { get; set; } = null!;
     public List<ExamClass>  Classes      { get; set; } = new();
+}
+
+/// <summary>
+/// The date sheet (exam timetable): when a class writes one subject of an exam. Classes may write a
+/// subject on different days. Rows for a class that no longer sits the exam, or no longer takes the
+/// subject, are removed with that change.
+/// </summary>
+public class ExamSchedule
+{
+    public int       Id        { get; set; }
+    public int       ExamId    { get; set; }
+    public int       ClassId   { get; set; }
+    public int       SubjectId { get; set; }
+    /// <summary>School date (<c>SchoolClock</c>).</summary>
+    public DateTime  Date      { get; set; }
+    public TimeSpan? StartTime { get; set; }
+    public TimeSpan? EndTime   { get; set; }
+
+    public Exam        Exam    { get; set; } = null!;
+    public SchoolClass Class   { get; set; } = null!;
+    public Subject     Subject { get; set; } = null!;
 }
 
 /// <summary>A class that sits an exam.</summary>

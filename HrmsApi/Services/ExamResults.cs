@@ -113,6 +113,33 @@ public static class ExamResults
     }
 
     /// <summary>
+    /// The parent printed on progress cards and hall tickets: the father, else the mother (single mothers), else a
+    /// guardian — labelled with what they are, so a mother is never printed as "Father".
+    /// </summary>
+    public static async Task<Dictionary<int, CardParent>> CardParentsAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds) =>
+        (await db.StudentParents.AsNoTracking().Where(sp => studentIds.Contains(sp.StudentId))
+            .Select(sp => new { sp.StudentId, sp.Parent.FullName, sp.Parent.Relationship }).ToListAsync())
+        .GroupBy(x => x.StudentId)
+        .ToDictionary(g => g.Key, g =>
+        {
+            var p = g.FirstOrDefault(x => x.Relationship == "Father") ?? g.FirstOrDefault(x => x.Relationship == "Mother")
+                    ?? g.OrderBy(x => x.FullName).First();
+            return new CardParent(p.Relationship is "Father" or "Mother" ? p.Relationship : "Guardian", p.FullName);
+        });
+
+    /// <summary>
+    /// Annual card: each child's class-teacher remark from the latest of <paramref name="exams"/> (in the order given)
+    /// that has one. Children without any written remark are left out (the card then shows the grade's word).
+    /// </summary>
+    public static async Task<Dictionary<int, string>> LatestRemarksAsync(HrmsDbContext db, IReadOnlyList<Exam> exams)
+    {
+        var order = exams.Select((e, i) => (e.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var ids = order.Keys.ToList();
+        return (await db.ExamRemarks.AsNoTracking().Where(r => ids.Contains(r.ExamId)).ToListAsync())
+            .GroupBy(r => r.StudentId).ToDictionary(g => g.Key, g => g.MaxBy(r => order[r.ExamId])!.Remark);
+    }
+
+    /// <summary>
     /// Days the school took attendance (any child) between the dates, and the days this child was present.
     /// </summary>
     public static async Task<Dictionary<int, AttendanceSummary>> AttendanceAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds, DateTime from, DateTime to)

@@ -42,6 +42,10 @@ public class CompanySettings
     public byte[]? LogoData { get; set; }
     [MaxLength(50)] public string? LogoContentType { get; set; }
 
+    // Schools: printed on hall tickets, date sheets and progress cards (PNG/JPEG, see DetectLogoType)
+    public byte[]? PrincipalSignatureData { get; set; }
+    public byte[]? SchoolSealData { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>
@@ -123,6 +127,7 @@ public class CompanySettings
     public string NameForDocuments => IsConfigured ? LegalName : "COMPANY NAME NOT SET";
 
     public const int MaxLogoBytes = 1024 * 1024; // 1 MB
+    public const int MaxSignatureBytes = 300 * 1024; // principal's signature / school seal
 
     /// <summary>"image/png" or "image/jpeg" judged from the file's content (not its name), else null.</summary>
     public static string? DetectLogoType(byte[] bytes) =>

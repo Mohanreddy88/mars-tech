@@ -50,6 +50,7 @@ public class HrmsDbContext : DbContext
     public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
     public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
     public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
+    public DbSet<ExamSchedule>          ExamSchedules         => Set<ExamSchedule>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -765,6 +766,8 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.MaxMarks).HasPrecision(6, 2);
             e.Property(x => x.StartDate).HasColumnType("date");
             e.Property(x => x.EndDate).HasColumnType("date");
+            e.Property(x => x.Centre).HasMaxLength(120);
+            e.Property(x => x.Instructions).HasMaxLength(1500);
             e.HasIndex(x => new { x.AcademicYearId, x.Name }).IsUnique();
             e.HasOne(x => x.AcademicYear).WithMany().HasForeignKey(x => x.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -806,6 +809,17 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.MinPercent).HasPrecision(5, 2);
             e.Property(x => x.GradePoint).HasPrecision(4, 1);
             e.Property(x => x.Remark).HasMaxLength(40);
+        });
+
+        modelBuilder.Entity<ExamSchedule>(e =>
+        {
+            e.ToTable("ExamSchedules");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.HasIndex(x => new { x.ExamId, x.ClassId, x.SubjectId }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+            // Deleting a subject removes its date sheet rows first (ExamsController); no second cascade path for SQL Server
+            e.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
@@ -1218,6 +1232,7 @@ public class HrmsDbContext : DbContext
         b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<ClassSubject>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<ExamClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<ExamSchedule>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<FeeHeadClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<FeeStructureClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<StudentFeePlan>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
