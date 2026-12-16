@@ -80,7 +80,9 @@ public class SchoolController : ControllerBase
                 logoUrl = company.LogoData == null ? null : $"/api/company-settings/logo?v={company.UpdatedAt.Ticks}",
                 phone   = company.Phone,
                 address = company.Address,
-                website = company.Website
+                website = company.Website,
+                // Current academic year's name (India "2026-27"), shown in the sidebar; null when none
+                academicYear = enabled ? await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => y.Name).FirstOrDefaultAsync() : null
             }
         });
     }

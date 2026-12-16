@@ -1,7 +1,7 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { DepartmentService } from '../../../../core/services/department.service';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -72,8 +72,12 @@ export class EmployeeListComponent implements OnInit {
     private schoolService: SchoolService
   ) {}
 
+  private route = inject(ActivatedRoute);
+
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
+    // Top bar search: /employees?q=…
+    this.route.queryParamMap.subscribe(q => { const term = q.get('q'); if (term != null) { this.search = term; this.cdr.markForCheck(); } });
     this.schoolService.me$.subscribe(me => { this.isSchool = !!me?.enabled; this.cdr.markForCheck(); });
     this.schoolService.loadMe().subscribe();
     this.loadEmployees();

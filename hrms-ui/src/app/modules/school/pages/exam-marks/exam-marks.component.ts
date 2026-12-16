@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { ExamItem, ExamsService, MarksSheet, MyExams, ResultsSheet } from '../../../../core/services/exams.service';
+import { ExamItem, ExamsService, MarksSheet, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 
@@ -13,7 +13,7 @@ interface MarkInput { id: number; name: string; admissionNo: string | null; roll
  * School → Marks & Results (India): admins and class teachers (their own classes). Choose the
  * exam and class; "Enter marks" one subject at a time, or see the class "Results" (totals,
  * percentage, grade, GPA, rank), write each child's remark and download progress cards, the
- * year's progress cards, hall tickets and the result sheet.
+ * year's progress cards, the class's date sheet, hall tickets (class or one child) and the result sheet.
  */
 @Component({
   selector: 'app-exam-marks',
@@ -142,6 +142,23 @@ export class ExamMarksComponent implements OnInit {
 
   get complete(): number { return this.results?.results.filter(r => r.complete).length ?? 0; }
 
+  /** The tiles above the results: class average, topper, and children in the two lowest grades. */
+  get summary(): { average: number | null; averageGrade: string | null; topper: StudentResult | null; needHelp: number; lowGrades: string } | null {
+    const rs = this.results;
+    if (!rs) return null;
+    const done = rs.results.filter(r => r.percent != null);
+    const average = done.length ? Math.round(done.reduce((t, r) => t + r.percent!, 0) / done.length * 100) / 100 : null;
+    const bands = [...rs.grades].sort((a, b) => b.minPercent - a.minPercent);
+    const gradeOf = (p: number) => (bands.find(b => p >= b.minPercent) ?? bands[bands.length - 1])?.grade ?? null;
+    const low = bands.slice(-2).map(b => b.grade);
+    const topper = done.reduce<StudentResult | null>((best, r) => !best || r.percent! > best.percent! ? r : best, null);
+    return { average, averageGrade: average == null ? null : gradeOf(average), topper,
+             needHelp: done.filter(r => r.grade != null && low.includes(r.grade)).length, lowGrades: low.join(' or ') };
+  }
+
+  /** CSS class for a grade chip (theme.scss: .grade-chip.g-A1 …). */
+  gradeClass(g: string | null): string { return 'grade-chip g-' + (g ?? '').replace(/[^A-Za-z0-9]/g, ''); }
+
   saveRemarks(): void {
     if (!this.results || !this.classId) return;
     this.saving = true;
@@ -155,7 +172,14 @@ export class ExamMarksComponent implements OnInit {
     this.busy = key;
     req.subscribe({
       next: b => { this.busy = ''; saveBlob(b, name); this.cdr.markForCheck(); },
-      error: () => { this.busy = ''; this.toast.error('Download', 'Could not make the file.'); this.cdr.markForCheck(); }
+      error: async err => {
+        this.busy = '';
+        // The error body of a file request is a Blob: show the API's own message (e.g. "No dates are set yet")
+        let msg = 'Could not make the file.';
+        try { msg = JSON.parse(await (err?.error as Blob).text())?.message ?? msg; } catch { /* keep the default */ }
+        this.toast.error('Download', msg);
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -169,6 +193,10 @@ export class ExamMarksComponent implements OnInit {
       this.download('cards' + (studentId ?? ''), this.api.progressCards(this.examId, this.classId, studentId), `Progress-${studentId ? name : this.label}.pdf`);
   }
   annual(): void { if (this.classId) this.download('annual', this.api.annualCards(this.classId), `Annual-Progress-${this.label}.pdf`); }
-  halls(): void { if (this.examId && this.classId) this.download('halls', this.api.hallTickets(this.examId, this.classId), `Hall-Tickets-${this.label}.pdf`); }
+  halls(studentId?: number, name?: string): void {
+    if (this.examId && this.classId)
+      this.download('halls' + (studentId ?? ''), this.api.hallTickets(this.examId, this.classId, studentId), `Hall-Ticket-${studentId ? name : this.label}.pdf`);
+  }
+  dateSheet(): void { if (this.examId && this.classId) this.download('ds', this.api.dateSheet(this.examId, this.classId), `Date-Sheet-${this.label}.pdf`); }
   excel(): void { if (this.examId && this.classId) this.download('excel', this.api.resultsExcel(this.examId, this.classId), `Results-${this.label}.xlsx`); }
 }

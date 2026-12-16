@@ -1,19 +1,25 @@
 <div class="sidebar" [class.mobile-open]="isMobileMenuOpen">
 
   <div class="sidebar-brand">
-    @if (branding?.logoUrl) {
-      <div class="brand-logo"><img [src]="branding!.logoUrl" alt="{{ branding!.displayName }} logo" /></div>
-    }
-    @if (branding?.isConfigured) {
-      <div class="brand-company">{{ branding!.displayName }}</div>
-    }
-    @if (isAdmin && branding?.companyType === 'School') {
-      <h2 class="brand-title">School Dashboard</h2>
-      <p class="brand-subtitle">Manage Students, Staff & Fees</p>
-    } @else {
-      <h2 class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</h2>
-      <p class="brand-subtitle">{{ isAdmin ? 'Manage Employees & Data' : isParent ? 'Your children at school' : 'Employee Self-Service' }}</p>
-    }
+    <div class="brand-app"><span class="brand-mark">M</span>MarsHRMS</div>
+    <div class="brand-card">
+      @if (branding?.logoUrl) {
+        <div class="brand-crest"><img [src]="branding!.logoUrl" alt="{{ branding!.displayName }} logo" /></div>
+      } @else if (branding?.isConfigured) {
+        <div class="brand-crest initials" aria-hidden="true">{{ initials }}</div>
+      }
+      @if (branding?.isConfigured) {
+        <div class="brand-company">{{ branding!.displayName }}</div>
+      }
+      @if (isAdmin && branding?.companyType === 'School') {
+        <div class="brand-title">School Dashboard</div>
+      } @else {
+        <div class="brand-title">{{ isAdmin ? 'HR Dashboard' : isParent ? 'Parent Portal' : 'My Portal' }}</div>
+      }
+      @if (session) {
+        <span class="brand-session">Session {{ session }}</span>
+      }
+    </div>
     @if (isAdmin && branding && !branding.isConfigured) {
       <a class="brand-setup" routerLink="/master/company-settings">
         <i class="bi bi-exclamation-triangle-fill"></i> Set up company details
@@ -46,7 +52,6 @@
           <div class="menu-parent-header">
             <i class="bi bi-mortarboard-fill"></i>
             <span>School Management</span>
-            @if (unreadMessages > 0 && !schoolMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
             <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="schoolMenuOpen"></i>
           </div>
         </li>
@@ -70,6 +75,29 @@
           </ul>
         }
 
+        <!-- Communication: messages, announcements and stories in one group -->
+        @if (commsMenu('admin').length) {
+          <li class="menu-parent" [class.open]="commsMenuOpen" (click)="toggleCommsMenu($event)">
+            <div class="menu-parent-header">
+              <i class="bi bi-chat-square-heart"></i>
+              <span>Communication</span>
+              @if (unreadMessages > 0 && !commsMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="commsMenuOpen"></i>
+            </div>
+          </li>
+          @if (commsMenuOpen) {
+            <ul class="submenu">
+              @for (item of commsMenu('admin'); track item.key) {
+                <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                  <i class="bi {{ item.icon }}"></i>
+                  <span>{{ item.label }}</span>
+                  @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+                </li>
+              }
+            </ul>
+          }
+        }
+
         <!-- India: Fees is its own menu (Fees Master, Fee Collection, Deposits, Invoices, To confirm) -->
         @if (feesMenu; as f) {
           <li [routerLink]="f.route" routerLinkActive="active-menu">
@@ -89,16 +117,18 @@
 
       <!-- Branch admins (school groups): only the school pages and staff; HR, payroll and settings are the head office's -->
       @if (!branchAdmin) {
-      <!-- 4. Attendance -->
-      <li class="menu-parent" [class.open]="attendanceMenuOpen" (click)="toggleAttendanceMenu($event)">
+      <!-- HR Management: attendance, leave, timesheets and payroll in one group (headings inside) -->
+      <li class="menu-parent" [class.open]="hrMenuOpen" (click)="toggleHrMenu($event)">
         <div class="menu-parent-header">
-          <i class="bi bi-calendar-check-fill"></i>
-          <span>Attendance</span>
-          <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="attendanceMenuOpen"></i>
+          <i class="bi bi-person-workspace"></i>
+          <span>HR Management</span>
+          @if (pendingLeaveCount > 0 && !hrMenuOpen) { <span class="pending-badge">{{ pendingLeaveCount }}</span> }
+          <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="hrMenuOpen"></i>
         </div>
       </li>
-      @if (attendanceMenuOpen) {
+      @if (hrMenuOpen) {
         <ul class="submenu">
+          <li class="submenu-label" aria-hidden="true">Attendance</li>
           <li routerLink="/attendance" routerLinkActive="active-submenu" [routerLinkActiveOptions]="{exact:true}">
             <i class="bi bi-calendar-week"></i>
             <span>Attendance History</span>
@@ -107,19 +137,15 @@
             <i class="bi bi-check2-circle"></i>
             <span>Pending Approval</span>
           </li>
-        </ul>
-      }
+          <!-- Timesheets (hidden for companies with school features on) -->
+          @if (!school) {
+            <li routerLink="/timesheets" routerLinkActive="active-submenu">
+              <i class="bi bi-clock-history"></i>
+              <span>Timesheets</span>
+            </li>
+          }
 
-      <!-- 5. Leave -->
-      <li class="menu-parent" [class.open]="leaveMenuOpen" (click)="toggleLeaveMenu($event)">
-        <div class="menu-parent-header">
-          <i class="bi bi-calendar-event-fill"></i>
-          <span>Leave</span>
-          <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="leaveMenuOpen"></i>
-        </div>
-      </li>
-      @if (leaveMenuOpen) {
-        <ul class="submenu">
+          <li class="submenu-label" aria-hidden="true">Leave</li>
           <li routerLink="/leave/requests" routerLinkActive="active-submenu">
             <i class="bi bi-list-check"></i>
             <span>Leave Approvals</span>
@@ -128,30 +154,11 @@
             }
           </li>
           <li routerLink="/leave/balance" routerLinkActive="active-submenu">
-            <i class="bi bi-wallet2"></i>
+            <i class="bi bi-calendar-event-fill"></i>
             <span>Leave Balance</span>
           </li>
-        </ul>
-      }
 
-      <!-- 6. Timesheets (hidden for companies with school features on) -->
-      @if (!school) {
-        <li routerLink="/timesheets" routerLinkActive="active-menu">
-          <i class="bi bi-clock-history"></i>
-          <span>Timesheets</span>
-        </li>
-      }
-
-      <!-- 7. Payroll -->
-      <li class="menu-parent" [class.open]="payrollMenuOpen" (click)="togglePayrollMenu($event)">
-        <div class="menu-parent-header">
-          <i class="bi bi-cash-stack"></i>
-          <span>Payroll</span>
-          <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="payrollMenuOpen"></i>
-        </div>
-      </li>
-      @if (payrollMenuOpen) {
-        <ul class="submenu">
+          <li class="submenu-label" aria-hidden="true">Payroll</li>
           <li routerLink="/payroll/generate" routerLinkActive="active-submenu">
             <i class="bi bi-calculator"></i>
             <span>Generate Payslip</span>
@@ -289,7 +296,6 @@
           <div class="menu-parent-header">
             <i class="bi bi-mortarboard-fill"></i>
             <span>School</span>
-            @if (unreadMessages > 0 && !schoolMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
             <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="schoolMenuOpen"></i>
           </div>
         </li>
@@ -300,10 +306,31 @@
               <li [routerLink]="item.route" routerLinkActive="active-submenu">
                 <i class="bi {{ item.icon }}"></i>
                 <span>{{ item.label }}</span>
-                @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
               </li>
             }
           </ul>
+        }
+
+        @if (commsMenu('teacher').length) {
+          <li class="menu-parent" [class.open]="commsMenuOpen" (click)="toggleCommsMenu($event)">
+            <div class="menu-parent-header">
+              <i class="bi bi-chat-square-heart"></i>
+              <span>Communication</span>
+              @if (unreadMessages > 0 && !commsMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="commsMenuOpen"></i>
+            </div>
+          </li>
+          @if (commsMenuOpen) {
+            <ul class="submenu">
+              @for (item of commsMenu('teacher'); track item.key) {
+                <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                  <i class="bi {{ item.icon }}"></i>
+                  <span>{{ item.label }}</span>
+                  @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+                </li>
+              }
+            </ul>
+          }
         }
       }
 

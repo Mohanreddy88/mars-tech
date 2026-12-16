@@ -2,18 +2,6 @@
   <!-- School groups: a branch admin's dashboard is their branch's school dashboard -->
   @if (branchAdmin) {
     <div class="dashboard-content">
-      <div class="dashboard-header">
-        <div class="header-text">
-          <h1>Dashboard</h1>
-          <p class="subtitle">{{ currentMonth }} • {{ branchName || 'Your branch' }}</p>
-        </div>
-        <div class="quick-actions">
-          <button class="action-btn" (click)="navigateTo('/employees/add')">
-            <i class="bi bi-person-plus"></i>
-            <span>Add Teacher/Staff</span>
-          </button>
-        </div>
-      </div>
       <app-school-dashboard />
     </div>
   }
@@ -36,7 +24,8 @@
 
   <!-- Dashboard Content -->
   <div class="dashboard-content" *ngIf="dashboardData && !loading">
-    <!-- Header Section -->
+    <!-- Header Section (schools: the school dashboard's greeting takes its place) -->
+    @if (!isSchool) {
     <div class="dashboard-header">
       <div class="header-text">
         <h1>Dashboard</h1>
@@ -68,8 +57,10 @@
       </div>
     </div>
 
-    <!-- Sliding highlights: what needs attention right now (HR and school) -->
-    <app-highlights-carousel />
+    }
+
+    <!-- Sliding highlights: what needs attention right now (schools: the To do card instead) -->
+    @if (!isSchool) { <app-highlights-carousel /> }
 
     <!-- Schools: the school dashboard first; the HR figures below as "Staff & Payroll" -->
     @if (isSchool) {

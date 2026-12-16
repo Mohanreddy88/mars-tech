@@ -14,6 +14,14 @@ export interface ExamItem {
   isLocked: boolean; sortOrder: number; classIds: number[];
   /** Marks entered so far (an exam with marks can't be deleted). */
   marks: number;
+  /** Printed on hall tickets and the date sheet. */
+  centre: string | null;
+  /** "HH:mm". */
+  reportingTime: string | null;
+  /** One rule per line. */
+  instructions: string | null;
+  /** Papers on the date sheet (all classes). */
+  papers: number;
 }
 export interface GradeRow { grade: string; minPercent: number; gradePoint: number; remark: string | null; }
 
@@ -54,7 +62,21 @@ export interface ResultsSheet {
 
 export interface ExamSave {
   name: string; kind: ExamKind; maxMarks: number; startDate: string | null; endDate: string | null; classIds: number[]; isLocked: boolean;
+  centre: string | null; reportingTime: string | null; instructions: string | null;
 }
+
+/** The date sheet for editing: each class that sits the exam, with its subjects' papers. */
+export interface ScheduleClass {
+  id: number; name: string;
+  subjects: { subjectId: number; name: string; code: string | null; date: string | null; startTime: string | null; endTime: string | null }[];
+}
+export interface ExamSchedule {
+  exam: { id: number; name: string; startDate: string | null; endDate: string | null };
+  classes: ScheduleClass[];
+}
+export interface ScheduleRow { subjectId: number; date: string | null; startTime: string | null; endTime: string | null; }
+
+export type SignatureKind = 'signature' | 'seal';
 
 @Injectable({ providedIn: 'root' })
 export class ExamsService {
@@ -105,9 +127,35 @@ export class ExamsService {
     if (studentId) p = p.set('studentId', studentId);
     return this.http.get(`${this.api}/annual-cards`, { params: p, responseType: 'blob' });
   }
-  hallTickets(examId: number, classId: number): Observable<Blob> {
-    return this.http.get(`${this.api}/${examId}/hall-tickets`, { params: new HttpParams().set('classId', classId), responseType: 'blob' });
+  hallTickets(examId: number, classId: number, studentId?: number): Observable<Blob> {
+    let p = new HttpParams().set('classId', classId);
+    if (studentId) p = p.set('studentId', studentId);
+    return this.http.get(`${this.api}/${examId}/hall-tickets`, { params: p, responseType: 'blob' });
   }
+
+  // Date sheet
+  schedule(examId: number): Observable<ExamSchedule> { return this.http.get<ExamSchedule>(`${this.api}/${examId}/schedule`); }
+  saveSchedule(examId: number, classIds: number[], rows: ScheduleRow[]): Observable<{ saved: number; skipped: number }> {
+    return this.http.put<{ saved: number; skipped: number }>(`${this.api}/${examId}/schedule`, { classIds, rows });
+  }
+  /** One class, or every class that sits the exam (admin). */
+  dateSheet(examId: number, classId?: number): Observable<Blob> {
+    let p = new HttpParams();
+    if (classId) p = p.set('classId', classId);
+    return this.http.get(`${this.api}/${examId}/date-sheet`, { params: p, responseType: 'blob' });
+  }
+
+  // Principal's signature and school seal
+  signatures(): Observable<{ signature: boolean; seal: boolean; version: number }> {
+    return this.http.get<{ signature: boolean; seal: boolean; version: number }>(`${this.api}/signatures`);
+  }
+  signatureImage(kind: SignatureKind): Observable<Blob> { return this.http.get(`${this.api}/signatures/${kind}`, { responseType: 'blob' }); }
+  uploadSignature(kind: SignatureKind, file: File): Observable<void> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<void>(`${this.api}/signatures/${kind}`, form);
+  }
+  deleteSignature(kind: SignatureKind): Observable<void> { return this.http.delete<void>(`${this.api}/signatures/${kind}`); }
   resultsExcel(examId: number, classId: number): Observable<Blob> {
     return this.http.get(`${this.api}/${examId}/results/excel`, { params: new HttpParams().set('classId', classId), responseType: 'blob' });
   }

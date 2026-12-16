@@ -1,14 +1,44 @@
 <div class="navbar">
 
   <div class="navbar-left">
-    <button class="mobile-menu-toggle" (click)="toggleMobileMenu()">
+    <button class="mobile-menu-toggle" (click)="toggleMobileMenu()" aria-label="Menu">
       <i class="bi bi-list"></i>
     </button>
-    <div class="avatar">{{ avatarChar }}</div>
-    <span class="welcome-text">Welcome, {{ username }}</span>
+    <!-- The school (or company): crest, name and address -->
+    @if (branding?.isConfigured) {
+      <div class="org-crest" [class.initials]="!branding!.logoUrl" aria-hidden="true">
+        @if (branding!.logoUrl) { <img [src]="branding!.logoUrl" alt="" /> } @else { {{ orgInitials }} }
+      </div>
+      <div class="org-text">
+        <div class="org-name">{{ branding!.displayName }}</div>
+        @if (address) { <div class="org-address">{{ address }}</div> }
+      </div>
+    } @else {
+      <span class="welcome-text">Welcome, {{ username }}</span>
+    }
   </div>
 
   <div class="navbar-right">
+    <!-- Search children (schools) or staff: opens the list with the word filled in -->
+    @if (canSearch) {
+      <div class="top-search" [class.open]="searchOpen && term.trim()">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" [value]="term" (input)="term = $any($event.target).value; searchOpen = true"
+               (focus)="searchOpen = true" (blur)="closeSearchSoon()" (keydown.enter)="search(isSchool ? 'children' : 'staff')"
+               (keydown.escape)="searchOpen = false"
+               [placeholder]="isSchool ? 'Search student, staff or admission no…' : 'Search employees…'"
+               [attr.aria-label]="isSchool ? 'Search students and staff' : 'Search employees'" />
+        @if (searchOpen && term.trim()) {
+          <div class="search-menu" role="listbox">
+            @if (isSchool) {
+              <button type="button" (mousedown)="search('children')"><i class="bi bi-mortarboard"></i> Students matching “{{ term.trim() }}”</button>
+            }
+            <button type="button" (mousedown)="search('staff')"><i class="bi bi-person-badge"></i> {{ isSchool ? 'Teachers & staff' : 'Employees' }} matching “{{ term.trim() }}”</button>
+          </div>
+        }
+      </div>
+    }
+
     <!-- School groups: which branch the pages show -->
     @if (branchInfo && branchInfo.branches.length > 0) {
       @if (branchInfo.isBranchAdmin) {
@@ -26,7 +56,11 @@
       }
     }
     <app-notification-center></app-notification-center>
-    <button class="btn-logout" (click)="logout()">Logout</button>
+    <div class="user-chip">
+      <div class="avatar">{{ avatarChar }}</div>
+      <div class="user-text"><b>{{ displayUser }}</b><small>{{ roleLabel }}</small></div>
+    </div>
+    <button class="btn-logout" (click)="logout()" title="Log out"><i class="bi bi-box-arrow-right"></i><span>Logout</span></button>
   </div>
 
 </div>

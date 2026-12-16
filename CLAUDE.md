@@ -81,6 +81,14 @@ falls back to the FAQ answer. Usage per question in `BotAiUsage`. Tools must nev
 Tools are offered by role (parent / employee / class teacher / admin); `suggest_page` adds a page button (keys in
 `BotActions`, mapped by both clients) and `offer_download` a file button (whitelisted API paths, fetched with the token).
 
+## Web look and feel (hrms-ui)
+Shared theme in `src/theme.scss` (after styles.scss in angular.json): each section has a colour ("area") picked from
+the address (`core/theme-area.ts` → `data-area` on the layout → `--area`, `--area-tint`, `--area-icon`); the compact
+page header, tabs, main buttons, forms, pop-ups, tables and cards are styled there for every page (`main.page-content …`),
+so prefer the shared classes (`page-header`, `table-card`, `stat-tiles`, `grade-chip`, `modal-box`…) over page-only styles.
+Navy sidebar + top bar (school crest, address, search → `?q=` on the children / staff lists). Signed-out pages use
+`<app-auth-shell>`. Our own design — never copy another product's layout or artwork.
+
 ## Secrets — the repo is PUBLIC
 Never commit `deploy/.env`, `deploy/.env.uat`, `HrmsApi/appsettings.Development.json` or any password/API key.
 Secrets live only on the server. Don't print secret values in output; mask them.
@@ -108,6 +116,10 @@ India admission (`AdmissionController` `[RequiresIndia]`, `Services/IndiaSchool.
 Aadhaar is stored SecretBox-encrypted with a key from `Jwt:Key` — rotating JWT_SECRET_KEY makes saved Aadhaar numbers unreadable.
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
+Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; saved for several classes at once, no
+overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also
+have centre, reporting time and rules (one per line). Hall tickets (class or one child) and the date-sheet PDF use them;
+principal's signature + school seal (`CompanySettings.PrincipalSignatureData` / `SchoolSealData`) print on both and on progress cards.
 India term-wise fees (`FeeStructuresController`, `Services/FeePlans.cs`, Fees Master → Fee Structure): a structure per academic
 year (tuition per class, transport slabs, one-time fees, caution deposit, terms by %); each child's `StudentFeePlan` (made in the
 New admission wizard; Fee Collection only gives the one-time concession) becomes ordinary `FeeInvoice`s per term (`Category`, `TermNo`, `Title`), so

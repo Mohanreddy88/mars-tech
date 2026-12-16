@@ -1,12 +1,13 @@
-import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ExamItem, ExamKind, ExamSetup, ExamsService, GradeRow, SubjectItem } from '../../../../core/services/exams.service';
+import { ExamItem, ExamKind, ExamSchedule, ExamSave, ExamSetup, ExamsService, GradeRow, ScheduleRow, SignatureKind, SubjectItem } from '../../../../core/services/exams.service';
+import { saveBlob } from '../../../../core/services/admission.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 
-type Tab = 'subjects' | 'exams' | 'grades';
+type Tab = 'subjects' | 'exams' | 'grades' | 'signatures';
 
 /** The Telangana grade scale (CCE), offered as "Reset to the Telangana scale". */
 const TELANGANA: GradeRow[] = [
@@ -16,9 +17,23 @@ const TELANGANA: GradeRow[] = [
   { grade: 'D', minPercent: 35, gradePoint: 4, remark: 'Pass' }, { grade: 'E', minPercent: 0, gradePoint: 3, remark: 'Needs improvement' },
 ];
 
+/** Usual rules for the children, offered as a start for an exam's instructions (one per line). */
+const USUAL_RULES = [
+  'Be at school by the reporting time. Latecomers may not be let into the hall.',
+  'Bring this hall ticket to every exam and show it when asked.',
+  'Bring your own pens, pencils, eraser, sharpener, scale and geometry box.',
+  'Mobile phones, smart watches and calculators are not allowed.',
+  'Do not leave the hall before the time is over.',
+].join('\n');
+
+/** A row of the date sheet being edited. */
+interface PaperInput { subjectId: number; name: string; date: string; startTime: string; endTime: string; }
+
 /**
  * School → Exams & Subjects (India, admin): the subjects and which classes take them, the exams of
- * the current academic year (FA-1 … SA-2, maximum marks, classes, lock) and the grade scale.
+ * the current academic year (FA-1 … SA-2, maximum marks, classes, lock, centre, reporting time, rules),
+ * each exam's date sheet (per class, copied to other classes in one go), the grade scale and the
+ * principal's signature / school seal printed on hall tickets, date sheets and progress cards.
  * Marks are entered under School → Marks & Results.
  */
 @Component({
@@ -28,7 +43,7 @@ const TELANGANA: GradeRow[] = [
   templateUrl: './exams-setup.component.html',
   styleUrls: ['../../school-shared.scss', './exams-setup.component.scss']
 })
-export class ExamsSetupComponent implements OnInit {
+export class ExamsSetupComponent implements OnInit, OnDestroy {
   /** Shown as a tab of the Exams page (no page title of its own). */
   @Input() embedded = false;
   private api = inject(ExamsService);
@@ -46,8 +61,18 @@ export class ExamsSetupComponent implements OnInit {
   confirmSubject: SubjectItem | null = null;
 
   // Exams
-  examForm: { id: number | null; name: string; kind: ExamKind; maxMarks: number; startDate: string; endDate: string; isLocked: boolean; classIds: Set<number> } | null = null;
+  examForm: { id: number | null; name: string; kind: ExamKind; maxMarks: number; startDate: string; endDate: string; isLocked: boolean; classIds: Set<number>;
+    centre: string; reportingTime: string; instructions: string } | null = null;
   confirmExam: ExamItem | null = null;
+
+  // Date sheet of one exam
+  ds: { exam: ExamItem; data: ExamSchedule; classId: number; rows: PaperInput[]; also: Set<number>; dirty: boolean; error: string } | null = null;
+  busy = '';
+
+  // Principal's signature / school seal
+  sig: { signature: boolean; seal: boolean } | null = null;
+  sigUrl: Partial<Record<SignatureKind, string>> = {};
+  readonly sigKinds: { kind: SignatureKind; label: string }[] = [{ kind: 'signature', label: "Principal's signature" }, { kind: 'seal', label: 'School seal (stamp)' }];
 
   // Grades
   grades: GradeRow[] = [];
@@ -56,6 +81,13 @@ export class ExamsSetupComponent implements OnInit {
   saving = false;
 
   ngOnInit(): void { this.load(); }
+
+  ngOnDestroy(): void { Object.values(this.sigUrl).forEach(u => u && URL.revokeObjectURL(u)); }
+
+  setTab(t: Tab): void {
+    this.tab = t;
+    if (t === 'signatures' && !this.sig) this.loadSignatures();
+  }
 
   load(): void {
     this.api.setup().subscribe({
@@ -138,9 +170,9 @@ export class ExamsSetupComponent implements OnInit {
     this.error = '';
     this.examForm = e
       ? { id: e.id, name: e.name, kind: e.kind, maxMarks: e.maxMarks, startDate: e.startDate?.substring(0, 10) ?? '', endDate: e.endDate?.substring(0, 10) ?? '',
-          isLocked: e.isLocked, classIds: new Set(e.classIds) }
+          isLocked: e.isLocked, classIds: new Set(e.classIds), centre: e.centre ?? '', reportingTime: e.reportingTime ?? '', instructions: e.instructions ?? '' }
       : { id: null, name: '', kind: 'Formative', maxMarks: 50, startDate: '', endDate: '', isLocked: false,
-          classIds: new Set(this.classesWithSubjects()) };
+          classIds: new Set(this.classesWithSubjects()), centre: '', reportingTime: '', instructions: '' };
   }
 
   /** Classes that have subjects: the usual choice for a new exam. */
@@ -152,8 +184,9 @@ export class ExamsSetupComponent implements OnInit {
     const f = this.examForm;
     if (!f) return;
     this.saving = true;
-    const body = { name: f.name.trim(), kind: f.kind, maxMarks: Number(f.maxMarks), startDate: f.startDate || null, endDate: f.endDate || null,
-      classIds: [...f.classIds], isLocked: f.isLocked };
+    const body: ExamSave = { name: f.name.trim(), kind: f.kind, maxMarks: Number(f.maxMarks), startDate: f.startDate || null, endDate: f.endDate || null,
+      classIds: [...f.classIds], isLocked: f.isLocked,
+      centre: f.centre.trim() || null, reportingTime: f.reportingTime || null, instructions: f.instructions.trim() || null };
     (f.id ? this.api.updateExam(f.id, body) : this.api.createExam(body)).subscribe({
       next: () => { this.saving = false; this.examForm = null; this.toast.success('Exams', `${body.name} saved.`); this.load(); },
       error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
@@ -161,7 +194,8 @@ export class ExamsSetupComponent implements OnInit {
   }
 
   toggleLock(e: ExamItem): void {
-    this.api.updateExam(e.id, { name: e.name, kind: e.kind, maxMarks: e.maxMarks, startDate: e.startDate, endDate: e.endDate, classIds: e.classIds, isLocked: !e.isLocked }).subscribe({
+    this.api.updateExam(e.id, { name: e.name, kind: e.kind, maxMarks: e.maxMarks, startDate: e.startDate, endDate: e.endDate, classIds: e.classIds, isLocked: !e.isLocked,
+      centre: e.centre, reportingTime: e.reportingTime, instructions: e.instructions }).subscribe({
       next: () => { this.toast.success('Exams', `${e.name} ${e.isLocked ? 'unlocked: marks can be changed' : 'locked: results are final'}.`); this.load(); },
       error: err => this.toast.error('Exams', err?.error?.message ?? 'Could not change it.')
     });
@@ -181,6 +215,157 @@ export class ExamsSetupComponent implements OnInit {
     this.api.standardExams().subscribe({
       next: r => { this.toast.success('Exams', r.added ? `${r.added} exam(s) added.` : 'FA-1 … SA-2 are already there.'); this.load(); },
       error: err => this.toast.error('Exams', err?.error?.message ?? 'Could not add the exams.')
+    });
+  }
+
+  useUsualRules(): void {
+    if (this.examForm) this.examForm.instructions = this.examForm.instructions.trim() ? `${this.examForm.instructions.trim()}\n${USUAL_RULES}` : USUAL_RULES;
+  }
+
+  // ── Date sheet ──
+
+  openDateSheet(e: ExamItem): void {
+    this.api.schedule(e.id).subscribe({
+      next: d => {
+        if (d.classes.length === 0) { this.toast.error('Date sheet', `No class sits ${e.name}. Edit the exam to choose its classes.`); return; }
+        // Start with the first class that has no dates yet, else the first class
+        const first = d.classes.find(c => c.subjects.length > 0 && c.subjects.every(s => !s.date)) ?? d.classes[0];
+        this.ds = { exam: e, data: d, classId: first.id, rows: [], also: new Set(), dirty: false, error: '' };
+        this.fillRows();
+        this.cdr.markForCheck();
+      },
+      error: err => this.toast.error('Date sheet', err?.error?.message ?? 'Could not load.')
+    });
+  }
+
+  private fillRows(): void {
+    const ds = this.ds!;
+    const cls = ds.data.classes.find(c => c.id === ds.classId);
+    ds.rows = (cls?.subjects ?? []).map(s => ({ subjectId: s.subjectId, name: s.name, date: s.date?.substring(0, 10) ?? '', startTime: s.startTime ?? '', endTime: s.endTime ?? '' }));
+    ds.also = new Set();
+    ds.dirty = false;
+    ds.error = '';
+  }
+
+  pickDsClass(id: number): void {
+    const ds = this.ds!;
+    if (id === ds.classId) return;
+    if (ds.dirty && !confirm('The date sheet of this class is not saved. Leave it?')) return;
+    ds.classId = id;
+    this.fillRows();
+  }
+
+  /** "4/6" — papers dated out of the class's subjects (with the edits on screen for the open class). */
+  dsFilled(c: { id: number; subjects: { date: string | null }[] }): string {
+    const ds = this.ds!;
+    const dated = c.id === ds.classId ? ds.rows.filter(r => r.date).length : c.subjects.filter(s => s.date).length;
+    return `${dated}/${c.subjects.length}`;
+  }
+
+  /** Times of the row above (most papers start at the same time): fills the empty times of this row. */
+  sameTimes(i: number): void {
+    const ds = this.ds!;
+    const prev = ds.rows.slice(0, i).reverse().find(r => r.startTime);
+    if (!prev) return;
+    ds.rows[i].startTime = prev.startTime;
+    ds.rows[i].endTime = prev.endTime;
+    ds.dirty = true;
+  }
+
+  /** "2027-03-07" → a Sunday? (read as a calendar date, not shifted by the time zone) */
+  isSunday(date: string): boolean {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(y, m - 1, d).getDay() === 0;
+  }
+
+  clearRow(i: number): void {
+    const r = this.ds!.rows[i];
+    r.date = ''; r.startTime = ''; r.endTime = '';
+    this.ds!.dirty = true;
+  }
+
+  saveDateSheet(): void {
+    const ds = this.ds!;
+    const rows: ScheduleRow[] = ds.rows.map(r => ({ subjectId: r.subjectId, date: r.date || null, startTime: r.date ? r.startTime || null : null, endTime: r.date ? r.endTime || null : null }));
+    const classIds = [ds.classId, ...[...ds.also].filter(id => id !== ds.classId)];
+    this.saving = true;
+    ds.error = '';
+    this.api.saveSchedule(ds.exam.id, classIds, rows).subscribe({
+      next: r => {
+        this.saving = false;
+        const names = classIds.map(id => this.className(id)).join(', ');
+        this.toast.success('Date sheet', `Saved for ${names}.` + (r.skipped ? ` ${r.skipped} paper(s) skipped: subjects a class doesn't take.` : ''));
+        // Reload to show what was saved (also for the copied classes), staying on this class
+        const keep = ds.classId;
+        this.api.schedule(ds.exam.id).subscribe(d => {
+          if (!this.ds) return;
+          this.ds.data = d;
+          this.ds.classId = keep;
+          this.fillRows();
+          this.cdr.markForCheck();
+        });
+        this.load();
+      },
+      error: err => { this.saving = false; ds.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
+    });
+  }
+
+  closeDateSheet(): void {
+    if (this.ds?.dirty && !confirm('The date sheet is not saved. Close it anyway?')) return;
+    this.ds = null;
+  }
+
+  downloadDateSheet(e: ExamItem): void {
+    this.busy = 'ds' + e.id;
+    this.api.dateSheet(e.id).subscribe({
+      next: b => { this.busy = ''; saveBlob(b, `Date-Sheet-${e.name}.pdf`); this.cdr.markForCheck(); },
+      error: async err => {
+        this.busy = '';
+        // The error body of a blob request is a Blob: read the message from it
+        let msg = 'Could not make the date sheet.';
+        try { msg = JSON.parse(await (err?.error as Blob).text())?.message ?? msg; } catch { /* keep the default */ }
+        this.toast.error('Date sheet', msg);
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  // ── Principal's signature and school seal ──
+
+  loadSignatures(): void {
+    this.api.signatures().subscribe({
+      next: s => {
+        this.sig = { signature: s.signature, seal: s.seal };
+        (['signature', 'seal'] as SignatureKind[]).forEach(k => this.loadSigImage(k, s[k]));
+        this.cdr.markForCheck();
+      },
+      error: err => this.toast.error('Signature', err?.error?.message ?? 'Could not load.')
+    });
+  }
+
+  private loadSigImage(kind: SignatureKind, has: boolean): void {
+    if (this.sigUrl[kind]) { URL.revokeObjectURL(this.sigUrl[kind]!); delete this.sigUrl[kind]; }
+    if (!has) return;
+    this.api.signatureImage(kind).subscribe(b => { this.sigUrl[kind] = URL.createObjectURL(b); this.cdr.markForCheck(); });
+  }
+
+  uploadSig(kind: SignatureKind, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 300 * 1024) { this.toast.error('Signature', 'The image must be 300 KB or smaller.'); return; }
+    this.busy = kind;
+    this.api.uploadSignature(kind, file).subscribe({
+      next: () => { this.busy = ''; this.toast.success(kind === 'signature' ? 'Signature' : 'Seal', 'Saved. It prints on hall tickets, date sheets and progress cards.'); this.loadSignatures(); },
+      error: err => { this.busy = ''; this.toast.error('Upload', err?.error?.message ?? 'Could not upload.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  removeSig(kind: SignatureKind): void {
+    this.api.deleteSignature(kind).subscribe({
+      next: () => { this.toast.success('Removed', kind === 'signature' ? "The principal's signature is removed." : 'The school seal is removed.'); this.loadSignatures(); },
+      error: err => this.toast.error('Remove', err?.error?.message ?? 'Could not remove.')
     });
   }
 

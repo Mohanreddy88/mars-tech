@@ -17,71 +17,55 @@
 
   <!-- Dashboard Content -->
   <div class="dashboard-content" *ngIf="dashboardData && !loading">
-    <!-- Welcome Section -->
-    <div class="welcome-section">
-      <div class="welcome-text">
-        <h1>Welcome back, {{ dashboardData.employee.name }}! 👋</h1>
-        <p class="subtitle">{{ dashboardData.employee.designation }} • {{ dashboardData.employee.departmentName }}</p>
-        <p class="employee-code">Employee ID: {{ dashboardData.employee.employeeCode }}</p>
+    <!-- Greeting: who you are, today, your everyday actions -->
+    <section class="ed-hello">
+      <div class="ed-avatar" aria-hidden="true">{{ initials(dashboardData.employee.name) }}</div>
+      <div class="ed-hello-text">
+        <h1>{{ greeting }}, {{ firstName(dashboardData.employee.name) }}</h1>
+        <p>{{ today | date:'EEEE, d MMMM y' }}
+          @if (dashboardData.employee.designation) { · {{ dashboardData.employee.designation }} }
+          @if (dashboardData.employee.departmentName) { · {{ dashboardData.employee.departmentName }} }
+          · ID {{ dashboardData.employee.employeeCode }}</p>
       </div>
-      <div class="quick-actions">
-        <button class="action-btn" (click)="navigateTo('/self-service/my-attendance')">
-          <i class="bi bi-calendar-check"></i>
-          <span>Submit Attendance</span>
-        </button>
-        <button class="action-btn" (click)="navigateTo('/leave/request/new')">
-          <i class="bi bi-calendar-plus"></i>
-          <span>Request Leave</span>
-        </button>
-        <button class="action-btn" (click)="navigateTo('/self-service/my-payslips')">
-          <i class="bi bi-file-earmark-text"></i>
-          <span>View Payslips</span>
-        </button>
+      <div class="ed-actions">
+        <a class="hb hb-orange" routerLink="/self-service/my-attendance"><i class="bi bi-calendar-check"></i> My attendance</a>
+        <a class="hb hb-amber" routerLink="/leave/request/new"><i class="bi bi-calendar-plus"></i> Request leave</a>
+        <a class="hb hb-indigo" routerLink="/self-service/my-payslips"><i class="bi bi-file-earmark-text"></i> Payslips</a>
       </div>
+    </section>
+
+    <!-- Colour tiles -->
+    <div class="ed-kpis">
+      <a class="kpi k-blue" routerLink="/leave/requests">
+        <i class="bi bi-calendar-heart-fill"></i>
+        <div><div class="kpi-label">Leave days available</div><div class="kpi-value">{{ dashboardData.stats.totalLeaveBalance }}</div></div>
+      </a>
+      <a class="kpi k-green" routerLink="/leave/requests">
+        <i class="bi bi-check-circle-fill"></i>
+        <div><div class="kpi-label">Leave used this year</div><div class="kpi-value">{{ dashboardData.stats.totalLeaveUsed }}</div></div>
+      </a>
+      <a class="kpi k-amber" routerLink="/leave/requests">
+        <i class="bi bi-hourglass-split"></i>
+        <div><div class="kpi-label">Waiting for approval</div><div class="kpi-value">{{ dashboardData.pendingCounts.total }}</div></div>
+      </a>
+      <a class="kpi k-indigo" routerLink="/self-service/my-payslips">
+        <i class="bi bi-wallet2"></i>
+        <div><div class="kpi-label">Last net pay{{ dashboardData.recentPayslips.length ? ' · ' + dashboardData.recentPayslips[0].monthYear : '' }}</div>
+             <div class="kpi-value">{{ dashboardData.recentPayslips.length ? (dashboardData.recentPayslips[0].netSalary | money:0) : '—' }}</div></div>
+      </a>
     </div>
 
-    <!-- Stats Cards -->
-    <div class="stats-grid">
-      <div class="stat-card primary">
-        <div class="stat-icon">
-          <i class="bi bi-calendar-event"></i>
+    <!-- Class teachers (school): their everyday school pages -->
+    @if (teacherActions.length) {
+      <section class="ed-card">
+        <h2><i class="bi bi-lightning-charge-fill"></i> My class</h2>
+        <div class="qa">
+          @for (q of teacherActions; track q.label) {
+            <a class="q" [style.--q]="q.colour" [routerLink]="q.link"><i class="bi {{ q.icon }}"></i><span>{{ q.label }}</span></a>
+          }
         </div>
-        <div class="stat-content">
-          <h3>{{ dashboardData.stats.totalLeaveBalance }}</h3>
-          <p>Leave Days Available</p>
-        </div>
-      </div>
-
-      <div class="stat-card success">
-        <div class="stat-icon">
-          <i class="bi bi-check-circle"></i>
-        </div>
-        <div class="stat-content">
-          <h3>{{ dashboardData.stats.totalLeaveUsed }}</h3>
-          <p>Days Used This Year</p>
-        </div>
-      </div>
-
-      <div class="stat-card warning">
-        <div class="stat-icon">
-          <i class="bi bi-hourglass-split"></i>
-        </div>
-        <div class="stat-content">
-          <h3>{{ dashboardData.pendingCounts.total }}</h3>
-          <p>Pending Approvals</p>
-        </div>
-      </div>
-
-      <div class="stat-card info">
-        <div class="stat-icon">
-          <i class="bi bi-clock-history"></i>
-        </div>
-        <div class="stat-content">
-          <h3>{{ dashboardData.stats.currentMonthAttendance }}</h3>
-          <p>Attendance This Month</p>
-        </div>
-      </div>
-    </div>
+      </section>
+    }
 
     <!-- Main Dashboard Grid -->
     <div class="dashboard-grid">

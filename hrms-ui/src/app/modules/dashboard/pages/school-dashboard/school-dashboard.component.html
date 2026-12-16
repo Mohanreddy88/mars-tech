@@ -5,49 +5,154 @@
 } @else {
 <div class="sd">
 
-  <!-- ══ 1. Today at a glance ══ -->
-  <div class="sd-tiles">
-    <a class="sd-tile" routerLink="/school/attendance">
-      <div class="tile-icon t-blue"><i class="bi bi-person-check-fill"></i></div>
-      <div class="tile-body">
-        <div class="tile-label">Students present today</div>
-        <div class="tile-value">{{ data.students.present }}<small>/{{ data.students.total }}</small></div>
-        <div class="tile-sub">
-          {{ attendancePercent }}% · {{ data.students.absent }} absent
-          @if (data.students.late) { · {{ data.students.late }} late }
+  <!-- ══ Greeting: today, how much needs the admin, the three most used actions ══ -->
+  <section class="sd-hello">
+    <div class="hello-icon"><i class="bi {{ greetingIcon }}"></i></div>
+    <div class="hello-text">
+      <h2>{{ greeting }}</h2>
+      <p>{{ data.today | date:'EEEE, d MMMM y' }}
+        @if (data.academicYear) { · Session {{ data.academicYear }} }
+        · {{ needsTotal === 0 ? 'nothing is waiting for you' : needsTotal + (needsTotal === 1 ? ' thing needs you' : ' things need you') }}</p>
+    </div>
+    <div class="hello-actions">
+      <a class="hb hb-green" routerLink="/school/registrations/children" [queryParams]="{ new: 1 }"><i class="bi bi-person-plus"></i> {{ isIndia ? 'New admission' : 'New registration' }}</a>
+      <a class="hb hb-orange" routerLink="/school/fees" [queryParams]="isIndia ? { tab: 'collection' } : null"><i class="bi bi-cash-coin"></i> Collect fee</a>
+      <a class="hb hb-pink" routerLink="/school/announcements"><i class="bi bi-megaphone"></i> Announcement</a>
+    </div>
+  </section>
+
+  <!-- ══ 1. Today at a glance: colour tiles ══ -->
+  <div class="kpis">
+    <a class="kpi k-blue" routerLink="/school/registrations/children">
+      <div class="kpi-top"><i class="bi bi-mortarboard-fill"></i><div><div class="kpi-label">Students</div><div class="kpi-value">{{ data.students.total }}</div></div></div>
+      <div class="kpi-sub">{{ data.classes }} classes · {{ data.students.newThisMonth }} new this month</div>
+    </a>
+    <a class="kpi k-violet" routerLink="/employees">
+      <div class="kpi-top"><i class="bi bi-person-badge-fill"></i><div><div class="kpi-label">Teachers &amp; staff</div><div class="kpi-value">{{ data.staff.total }}</div></div></div>
+      <div class="kpi-sub">{{ data.staff.onLeave }} on leave today</div>
+    </a>
+    <a class="kpi k-orange" routerLink="/school/fees" [queryParams]="isIndia ? { tab: 'collection' } : null">
+      <div class="kpi-top"><i class="bi bi-currency-exchange"></i><div><div class="kpi-label">Today's collection</div><div class="kpi-value">{{ data.collectedToday | money:0 }}</div></div></div>
+      <div class="kpi-sub">{{ data.receiptsToday }} {{ data.receiptsToday === 1 ? 'receipt' : 'receipts' }} today
+        @if (feeSpark.length) {
+          <span class="spark" aria-hidden="true">@for (h of feeSpark; track $index) { <b [style.height.%]="h"></b> }</span>
+        }
+      </div>
+    </a>
+    <a class="kpi k-green" routerLink="/school/attendance">
+      <div class="kpi-top"><i class="bi bi-calendar2-check-fill"></i><div><div class="kpi-label">Student attendance</div><div class="kpi-value">{{ data.students.marked ? attendancePercent + '%' : '—' }}</div></div></div>
+      <div class="kpi-sub">{{ data.students.marked ? data.students.present + ' / ' + data.students.total + ' present' : 'Not taken yet today' }}
+        @if (attSpark.length) {
+          <span class="spark" aria-hidden="true">@for (h of attSpark; track $index) { <b [style.height.%]="h"></b> }</span>
+        }
+      </div>
+    </a>
+    <a class="kpi k-cyan" routerLink="/attendance">
+      <div class="kpi-top"><i class="bi bi-person-check-fill"></i><div><div class="kpi-label">Staff attendance</div><div class="kpi-value">{{ data.staff.total ? staffPercent + '%' : '—' }}</div></div></div>
+      <div class="kpi-sub">{{ data.staff.present }} / {{ data.staff.total }} present</div>
+    </a>
+    <a class="kpi k-pink" routerLink="/school/announcements">
+      <div class="kpi-top"><i class="bi bi-megaphone-fill"></i><div><div class="kpi-label">Notices this month</div><div class="kpi-value">{{ data.noticesThisMonth }}</div></div></div>
+      <div class="kpi-sub">{{ unreadMessages }} unread {{ unreadMessages === 1 ? 'message' : 'messages' }}</div>
+    </a>
+  </div>
+
+  <!-- ══ Quick actions: the work done every day ══ -->
+  <section class="sd-card">
+    <header><h3><i class="bi bi-lightning-charge-fill"></i> Quick actions</h3></header>
+    <div class="qa">
+      @for (q of quickActions; track q.label) {
+        <a class="q" [style.--q]="q.colour" [routerLink]="q.link" [queryParams]="q.query ?? null"><i class="bi {{ q.icon }}"></i><span>{{ q.label }}</span></a>
+      }
+    </div>
+  </section>
+
+  <!-- ══ Attendance today (rings) and the last 7 school days ══ -->
+  <div class="row-2">
+    <section class="sd-card">
+      <header>
+        <h3><i class="bi bi-pie-chart-fill"></i> Attendance today</h3>
+        <a routerLink="/school/attendance" class="sd-more">Open <i class="bi bi-arrow-right"></i></a>
+      </header>
+      <div class="rings">
+        <div class="ring-wrap">
+          <div class="ring" [style.background]="studentRing" role="img" [attr.aria-label]="'Students: ' + attendancePercent + '% present'">
+            <div class="ring-hole"><b>{{ data.students.marked ? attendancePercent + '%' : '—' }}</b><span>Students</span></div>
+          </div>
+          <ul class="legend">
+            <li><span class="dot" style="background:#16a34a"></span>Present<b>{{ data.students.present - data.students.late }}</b></li>
+            <li><span class="dot" style="background:#f59e0b"></span>Late<b>{{ data.students.late }}</b></li>
+            <li><span class="dot" style="background:#dc2626"></span>Absent<b>{{ data.students.absent }}</b></li>
+            <li><span class="dot" style="background:#cbd5e1"></span>Not marked<b>{{ notMarked }}</b></li>
+          </ul>
+        </div>
+        <div class="ring-wrap">
+          <div class="ring" [style.background]="staffRing" role="img" [attr.aria-label]="'Staff: ' + staffPercent + '% present'">
+            <div class="ring-hole"><b>{{ data.staff.total ? staffPercent + '%' : '—' }}</b><span>Staff</span></div>
+          </div>
+          <ul class="legend">
+            <li><span class="dot" style="background:#0891b2"></span>Present<b>{{ data.staff.present }}</b></li>
+            <li><span class="dot" style="background:#f59e0b"></span>On leave<b>{{ data.staff.onLeave }}</b></li>
+            <li><span class="dot" style="background:#cbd5e1"></span>Not in yet<b>{{ staffNotIn }}</b></li>
+          </ul>
         </div>
       </div>
-    </a>
+    </section>
 
-    <a class="sd-tile" routerLink="/school/fees">
-      <div class="tile-icon t-teal"><i class="bi bi-cash-stack"></i></div>
-      <div class="tile-body">
-        <div class="tile-label">Fees collected this month</div>
-        <div class="tile-value">{{ data.fees.collectedThisMonth | money:0 }}</div>
-        <div class="tile-sub">
-          {{ collectionPercent }}% of {{ data.fees.billedThisMonth | money:0 }} billed
-          @if (data.fees.overdue > 0) { <span class="warn">· {{ data.fees.overdue | money:0 }} overdue</span> }
+    <section class="sd-card">
+      <header><h3><i class="bi bi-bar-chart-fill"></i> Student attendance <span class="muted">· last 7 school days</span></h3></header>
+      @if (week.length === 0) {
+        <p class="sd-empty">No attendance taken in the last 30 days.</p>
+      } @else {
+        <div class="week" role="img" [attr.aria-label]="'Attendance, last ' + week.length + ' school days'">
+          @for (w of week; track w.date; let last = $last) {
+            <div class="wk" [title]="w.present + ' of ' + data.students.total + ' present'">
+              <span class="wk-val">{{ w.percent | number:'1.0-1' }}%</span>
+              <div class="wk-bar" [class.today]="last" [style.height.%]="w.height"></div>
+              <span class="wk-day">{{ w.label }}</span>
+            </div>
+          }
         </div>
+      }
+    </section>
+  </div>
+
+  <!-- ══ Fees this month · admissions · to do ══ -->
+  <div class="row-3">
+    <a class="sd-card mini" routerLink="/school/fees" [queryParams]="isIndia ? { tab: 'collection' } : null">
+      <header><h3><span class="mini-ic" style="--c:#6d28d9"><i class="bi bi-cash-stack"></i></span> Fee collection <span class="muted">· {{ data.today | date:'MMMM' }}</span></h3></header>
+      <div class="mini-body">
+        <div>
+          <div class="mini-value">{{ data.fees.collectedThisMonth | money:0 }}</div>
+          @if (feeChange != null) {
+            <div class="muted"><span class="chg" [class.down]="feeChange < 0">{{ feeChange >= 0 ? '▲' : '▼' }} {{ feeChange < 0 ? -feeChange : feeChange }}%</span> vs last month</div>
+          }
+          @if (data.fees.overdue > 0) { <div class="warn-line">{{ data.fees.overdue | money:0 }} overdue · {{ data.fees.overdueStudents }} students</div> }
+        </div>
+        @if (feeSpark.length) {
+          <span class="spark big" aria-hidden="true">@for (h of feeSpark; track $index) { <b [style.height.%]="h"></b> }</span>
+        }
       </div>
     </a>
 
-    <a class="sd-tile" routerLink="/attendance">
-      <div class="tile-icon t-violet"><i class="bi bi-person-badge-fill"></i></div>
-      <div class="tile-body">
-        <div class="tile-label">Staff present today</div>
-        <div class="tile-value">{{ data.staff.present }}<small>/{{ data.staff.total }}</small></div>
-        <div class="tile-sub">{{ data.staff.onLeave }} on leave</div>
-      </div>
+    <a class="sd-card mini" routerLink="/school/registrations/children">
+      <header><h3><span class="mini-ic" style="--c:#1d4ed8"><i class="bi bi-person-plus-fill"></i></span> {{ isIndia ? 'Admissions' : 'New children' }} <span class="muted">· {{ data.academicYear ? data.academicYear : (data.admissionsFrom | date:'y') }}</span></h3></header>
+      <div class="mini-value">{{ data.admissionsThisYear }} <small>new this {{ data.academicYear ? 'session' : 'year' }}</small></div>
+      <div class="muted">{{ data.students.newThisMonth }} this month · {{ data.students.total }} students in all</div>
     </a>
 
-    <a class="sd-tile" routerLink="/school/registrations/children">
-      <div class="tile-icon t-amber"><i class="bi bi-mortarboard-fill"></i></div>
-      <div class="tile-body">
-        <div class="tile-label">Total students</div>
-        <div class="tile-value">{{ data.students.total }}</div>
-        <div class="tile-sub">{{ data.students.newThisMonth }} new this month</div>
-      </div>
-    </a>
+    <section class="sd-card mini">
+      <header><h3><span class="mini-ic" style="--c:#b45309"><i class="bi bi-list-check"></i></span> To do</h3></header>
+      @if (needs.length === 0) {
+        <p class="sd-empty"><i class="bi bi-check-circle"></i> All clear — nothing is waiting for you.</p>
+      } @else {
+        <div class="todo">
+          @for (n of needs; track n.label) {
+            <a [routerLink]="n.link" [queryParams]="n.query"><span class="todo-n">{{ n.count }}</span><span class="todo-l">{{ n.label }}</span><i class="bi bi-chevron-right"></i></a>
+          }
+        </div>
+      }
+    </section>
   </div>
 
   <!-- ══ School groups: the branches side by side (head office, All branches) ══ -->
@@ -103,25 +208,6 @@
 
     <!-- ══ Main column ══ -->
     <div class="sd-main">
-
-      <!-- 2. Needs your attention -->
-      <section class="sd-card">
-        <header><h3><i class="bi bi-bell"></i> Needs your attention</h3></header>
-        @if (needs.length === 0) {
-          <p class="sd-empty"><i class="bi bi-check-circle"></i> All clear — nothing is waiting for you.</p>
-        } @else {
-          <div class="needs">
-            @for (n of needs; track n.label) {
-              <a class="need" [routerLink]="n.link" [queryParams]="n.query">
-                <i class="bi {{ n.icon }}"></i>
-                <span class="need-label">{{ n.label }}</span>
-                <span class="need-count">{{ n.count }}</span>
-                <i class="bi bi-chevron-right need-go"></i>
-              </a>
-            }
-          </div>
-        }
-      </section>
 
       <!-- 3. Fees -->
       <section class="sd-card">
