@@ -7,6 +7,7 @@
   justify-content: space-between;
   align-items: center;
   min-height: 56px;
+  flex-wrap: nowrap;   // Bootstrap's .navbar wraps; keep one row
   position: relative;
   z-index: 900;
 }
@@ -16,6 +17,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 auto;   // the school's name/address shrink (ellipsis) so the bar stays one row
 }
 
 /* The school: crest (logo or initials), name, address */
@@ -92,7 +94,8 @@
 .navbar-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  flex: none;
 }
 
 /* School groups: branch selector (head office) / branch name (branch admin) */
@@ -205,9 +208,12 @@
   .org-name { font-size: 14px; }
 }
 
-@media (max-width: 1200px) {
-  .top-search { width: 220px; }
-  .org-address { max-width: 300px; }
+@media (max-width: 1500px) {
+  .top-search { width: 230px; }
+}
+@media (max-width: 1250px) {
+  .top-search { width: 180px; }
+  .btn-logout span { display: none; }
 }
 @media (max-width: 1000px) {
   .user-text { display: none; }

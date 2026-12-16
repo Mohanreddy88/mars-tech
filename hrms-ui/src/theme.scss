@@ -334,3 +334,8 @@ main.page-content .spinner-border.text-primary { color: var(--area) !important; 
 
 // ── Thin scrollbars in the page body ──
 main.page-content { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+// ── Wide tables scroll sideways inside their card instead of being cut off (many cards hide overflow) ──
+main.page-content :is(div, section):has(> table.table, > table.data-table) {
+  overflow-x: auto !important;
+}
