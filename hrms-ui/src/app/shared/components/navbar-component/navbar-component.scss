@@ -1,7 +1,8 @@
 .navbar {
   background: white;
-  padding: 10px 20px;
-  border-bottom: 1px solid #e0e0e0;
+  padding: 8px 20px;
+  border-bottom: 1px solid #e5e9f2;
+  gap: 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -14,6 +15,47 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+/* The school: crest (logo or initials), name, address */
+.org-crest {
+  width: 40px; height: 40px; border-radius: 50%; flex: none; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: #fff;
+  box-shadow: 0 0 0 2px #fbbf24;
+  img { max-width: 84%; max-height: 84%; object-fit: contain; }
+  &.initials { background: #0f2150; color: #fff; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 800; font-size: 13px; }
+}
+.org-text { min-width: 0; }
+.org-name {
+  font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 16px; font-weight: 800; color: #0f172a;
+  line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.org-address { font-size: 12px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+
+/* Search */
+.top-search {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  height: 38px; width: 300px; padding: 0 12px; border-radius: 11px;
+  border: 1px solid #dbe2ee; background: #f8fafc; color: #94a3b8;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+  &:focus-within { background: #fff; border-color: var(--area, #2563eb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--area, #2563eb) 15%, transparent); }
+  input { border: none; outline: none; background: transparent; flex: 1; min-width: 0; font-size: 13px; color: #0f172a; }
+}
+.search-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 1100;
+  background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px -10px rgba(15, 23, 42, .35); border: 1px solid #e5e9f2;
+  button { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; text-align: left;
+           padding: 8px 10px; border-radius: 8px; font-size: 13px; color: #0f172a; cursor: pointer;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+           i { color: var(--area, #2563eb); } &:hover { background: #f1f5f9; } }
+}
+
+/* The signed-in user */
+.user-chip { display: flex; align-items: center; gap: 9px; }
+.user-text { display: flex; flex-direction: column; line-height: 1.2;
+  b { font-size: 13px; color: #0f172a; white-space: nowrap; }
+  small { font-size: 11.5px; color: #64748b; white-space: nowrap; }
 }
 
 .mobile-menu-toggle {
@@ -28,10 +70,11 @@
 }
 
 .avatar {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: #2563eb;
+  flex: none;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
   color: white;
   display: flex;
   align-items: center;
@@ -49,7 +92,7 @@
 .navbar-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 /* School groups: branch selector (head office) / branch name (branch admin) */
@@ -83,18 +126,24 @@
 }
 
 .btn-logout {
-  background: #2563eb;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  padding: 7px 18px;
-  font-size: 14px;
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  color: #475569;
+  border: 1px solid #dbe2ee;
+  border-radius: 10px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
 
   &:hover {
-    background: #1d4ed8;
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
   }
 }
 
@@ -148,7 +197,18 @@
   }
 
   .btn-logout {
-    padding: 6px 12px;
-    font-size: 13px;
+    padding: 0 10px;
+    span { display: none; }
   }
+
+  .org-address, .user-text, .top-search { display: none; }
+  .org-name { font-size: 14px; }
+}
+
+@media (max-width: 1200px) {
+  .top-search { width: 220px; }
+  .org-address { max-width: 300px; }
+}
+@media (max-width: 1000px) {
+  .user-text { display: none; }
 }

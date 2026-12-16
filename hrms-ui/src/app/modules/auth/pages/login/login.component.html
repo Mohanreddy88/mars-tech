@@ -1,17 +1,8 @@
-<div class="login-wrapper">
-
+<app-auth-shell>
   <div class="login-card">
 
-    @let brand = branding$ | async;
-    <div class="login-brand">
-      <div class="brand-logo" [class.company-logo]="brand?.logoUrl">
-        <img [src]="brand?.logoUrl || '/img/hrms-logo.svg'" [alt]="brand?.isConfigured ? brand!.displayName + ' logo' : 'HRMS logo'" />
-      </div>
-      <h1 class="brand-name">{{ brand?.isConfigured ? brand!.displayName : 'HR Dashboard' }}</h1>
-      <p class="brand-sub">{{ brand?.isConfigured ? 'HR & Payroll' : 'Manage Employees & Data' }}</p>
-    </div>
-
-    <h2 class="login-title">Sign in to your account</h2>
+    <h2 class="login-title">Welcome back</h2>
+    <p class="login-sub">Sign in to your account to continue.</p>
 
     @if (sessionExpiredMessage) {
       <div class="alert-warning">
@@ -71,12 +62,11 @@
         @if (loading) {
           <span class="spinner"></span> Signing in...
         } @else {
-          Sign In
+          Sign in <i class="bi bi-arrow-right"></i>
         }
       </button>
 
     </form>
 
   </div>
-
-</div>
+</app-auth-shell>

@@ -160,6 +160,8 @@ export class SchoolStudentsComponent implements OnInit {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap.get('classId');
     this.classId = qp ? +qp : null;
+    // Top bar search: …/children?q=…
+    this.route.queryParamMap.subscribe(q => { const term = q.get('q'); if (term != null) { this.search = term; this.cdr.markForCheck(); } });
     this.school.loadMe().subscribe(me => {
       this.isAdmin = !!me?.isAdmin;
       if (this.isAdmin) this.loadParents();

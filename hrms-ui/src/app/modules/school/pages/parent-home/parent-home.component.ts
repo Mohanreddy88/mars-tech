@@ -30,6 +30,7 @@ export class ParentHomeComponent implements OnInit, OnDestroy {
 
   readonly age = ageText;
   readonly utc = utc;
+  readonly today = new Date();
 
   me: SchoolMe | null = null;
   branding: CompanyBranding | null = null;

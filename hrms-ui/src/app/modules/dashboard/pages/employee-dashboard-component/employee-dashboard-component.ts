@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { SchoolService } from '../../../../core/services/school.service';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -80,14 +81,48 @@ export class EmployeeDashboardComponent implements OnInit {
   error = '';
   currentYear = new Date().getFullYear();
 
+  readonly today = new Date();
+  /** Class teacher (school): quick links to their class's pages. */
+  teacherActions: { label: string; icon: string; colour: string; link: string }[] = [];
+
   constructor(
     private http: HttpClient,
     private router: Router,
-    private authService: AuthService
+    private authService: AuthService,
+    private schoolService: SchoolService
   ) {}
 
   ngOnInit(): void {
     this.loadDashboard();
+    this.schoolService.loadMe().subscribe({
+      next: me => {
+        if (!me?.enabled || !me.isTeacher) return;
+        const keys = new Set((me.menu ?? []).map(m => m.key));
+        const all = [
+          { key: 'my-class',      label: 'My class',     icon: 'bi-easel2-fill',          colour: '#0d9488', link: '/school/my-class' },
+          { key: 'attendance',    label: 'Attendance',   icon: 'bi-calendar2-check-fill', colour: '#16a34a', link: '/school/attendance' },
+          { key: 'marks',         label: 'Marks',        icon: 'bi-clipboard-data-fill',  colour: '#7c3aed', link: '/school/marks' },
+          { key: 'timetable',     label: 'Timetable',    icon: 'bi-clock-history',        colour: '#0284c7', link: '/school/timetable' },
+          { key: 'messages',      label: 'Messages',     icon: 'bi-chat-dots-fill',       colour: '#e11d48', link: '/school/messages' },
+          { key: 'announcements', label: 'Announcements', icon: 'bi-megaphone-fill',      colour: '#db2777', link: '/school/announcements' },
+          { key: 'stories',       label: 'Stories',      icon: 'bi-images',               colour: '#c026d3', link: '/school/stories' },
+        ];
+        // The menu from the API says which pages this teacher has (country / features); keep the order above
+        this.teacherActions = all.filter(a => keys.size === 0 || keys.has(a.key)).map(({ key, ...a }) => a);
+      },
+      error: () => {}
+    });
+  }
+
+  get greeting(): string {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  }
+
+  firstName(name: string): string { return (name ?? '').trim().split(/\s+/)[0] ?? ''; }
+
+  initials(name: string): string {
+    return (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   }
 
   loadDashboard(): void {

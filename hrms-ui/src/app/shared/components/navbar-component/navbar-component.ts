@@ -1,7 +1,9 @@
 import { Component, OnInit, Output, EventEmitter, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
+import { CompanySettingsService, CompanyBranding } from '../../../core/services/company-settings.service';
+import { SchoolService } from '../../../core/services/school.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { NotificationCenterComponent } from '../notification-center/notification-center.component';
@@ -26,16 +28,48 @@ export class NavbarComponent implements OnInit {
 
   @Output() mobileMenuToggle = new EventEmitter<boolean>();
 
+  /** The school or company shown at the top (name, crest) and its address. */
+  branding: CompanyBranding | null = null;
+  address = '';
+  isSchool = false;
+  isAdmin = false;
+  roleLabel = '';
+  /** Top bar search. */
+  term = '';
+  searchOpen = false;
+
   constructor(
     private authService: AuthService,
     private http: HttpClient,
     private notificationService: NotificationService,
     private cdr: ChangeDetectorRef,
-    private branchService: BranchService
+    private branchService: BranchService,
+    private companySettings: CompanySettingsService,
+    private schoolService: SchoolService,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
+    this.companySettings.branding$.subscribe(b => { this.branding = b; this.cdr.markForCheck(); });
+    this.companySettings.loadBranding();
     const user = this.authService.getUser();
+    const role = user?.role?.toLowerCase();
+    this.isAdmin = role === 'admin';
+    this.roleLabel = this.isAdmin ? 'Administrator' : role === 'parent' ? 'Parent' : 'Employee';
+    this.schoolService.me$.subscribe(me => {
+      this.isSchool = !!me?.enabled;
+      if (me?.school?.address) this.address = this.oneLine(me.school.address);
+      if (me?.enabled) this.roleLabel = me.isAdmin ? 'School Admin' : me.isParent ? 'Parent' : me.isTeacher ? 'Class Teacher' : 'Staff';
+      this.cdr.markForCheck();
+    });
+    this.schoolService.loadMe().subscribe({
+      next: me => {
+        // A company without school features: the address from Company Settings (admins can read it)
+        if (!me?.enabled && this.isAdmin)
+          this.companySettings.get().subscribe({ next: c => { this.address = this.oneLine(c.address ?? ''); this.cdr.markForCheck(); }, error: () => {} });
+      },
+      error: () => {}
+    });
     if (user) {
       this.userEmail = user.username;
       const role = user.role?.toLowerCase();
@@ -43,8 +77,7 @@ export class NavbarComponent implements OnInit {
       if (role === 'admin') {
         this.branchService.info$.subscribe(i => { this.branchInfo = i; this.cdr.markForCheck(); });
         this.branchService.load().subscribe();
-        // For admin, just show "ADMIN"
-        this.username = 'ADMIN';
+        this.username = 'Admin';
         this.avatarChar = 'A';
       } else {
         // For employees, fetch and show their name
@@ -70,6 +103,33 @@ export class NavbarComponent implements OnInit {
       }
     }
   }
+
+  /** Admins search children (schools) and staff from the top bar. */
+  get canSearch(): boolean { return this.isAdmin; }
+
+  /** "ADMIN" → "Admin"; employees' names in normal case. */
+  get displayUser(): string {
+    return this.username.toLowerCase().replace(/(^|[\s.'-])\p{L}/gu, m => m.toUpperCase());
+  }
+
+  /** Up to three initials of the school's name, for a crest when there is no logo. */
+  get orgInitials(): string {
+    return (this.branding?.displayName ?? '').split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 3).map(w => w[0].toUpperCase()).join('');
+  }
+
+  private oneLine(text: string): string { return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(', '); }
+
+  /** Open the children or staff list with the word filled in. */
+  search(where: 'children' | 'staff'): void {
+    const q = this.term.trim();
+    if (!q) return;
+    this.searchOpen = false;
+    this.router.navigate(where === 'children' ? ['/school/registrations/children'] : ['/employees'], { queryParams: { q } });
+    this.cdr.markForCheck();
+  }
+
+  /** Let a click on a search choice land before the menu closes. */
+  closeSearchSoon(): void { setTimeout(() => { this.searchOpen = false; this.cdr.markForCheck(); }, 150); }
 
   /** Active branches for the selector. */
   get activeBranches() { return (this.branchInfo?.branches ?? []).filter(b => b.isActive); }

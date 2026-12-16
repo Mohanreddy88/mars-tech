@@ -1,0 +1,59 @@
+@let brand = branding$ | async;
+@let school = brand?.companyType === 'School';
+<div class="shell">
+  <aside class="side">
+    <div class="glow g1" aria-hidden="true"></div>
+    <div class="glow g2" aria-hidden="true"></div>
+
+    <div class="app"><span class="mark">M</span>MarsHRMS</div>
+
+    <div class="org">
+      <div class="crest" [class.initials]="!brand?.logoUrl">
+        @if (brand?.logoUrl) {
+          <img [src]="brand!.logoUrl" [alt]="brand!.displayName + ' logo'" />
+        } @else if (brand?.isConfigured) {
+          {{ initials(brand!.displayName) }}
+        } @else {
+          <img src="/img/hrms-logo.svg" alt="" />
+        }
+      </div>
+      <h1>{{ brand?.isConfigured ? brand!.displayName : 'MarsHRMS' }}</h1>
+      <p class="tag">{{ school ? 'School management' : brand?.companyType === 'Company' ? 'HR & Payroll' : 'School, HR & Payroll' }}</p>
+    </div>
+
+    <div class="pitch">
+      <h2>{{ school ? 'Everything your school runs on, in one place.' : 'Your people, attendance and payroll — in one place.' }}</h2>
+      <ul>
+        @if (school) {
+          <li><i class="bi bi-calendar2-check-fill" style="--c:#4ade80"></i>Attendance, daily reports and timetables</li>
+          <li><i class="bi bi-cash-coin" style="--c:#fb923c"></i>Fees, receipts and reminders</li>
+          <li><i class="bi bi-journal-bookmark-fill" style="--c:#c4b5fd"></i>Exams, marks and progress cards</li>
+          <li><i class="bi bi-chat-dots-fill" style="--c:#f9a8d4"></i>Messages and announcements for parents</li>
+        } @else {
+          <li><i class="bi bi-people-fill" style="--c:#67e8f9"></i>Employees and their records</li>
+          <li><i class="bi bi-calendar2-check-fill" style="--c:#4ade80"></i>Attendance, leave and approvals</li>
+          <li><i class="bi bi-wallet2" style="--c:#a5b4fc"></i>Payroll, payslips and statutory returns</li>
+          <li><i class="bi bi-phone-fill" style="--c:#f9a8d4"></i>Self-service on the web and the mobile app</li>
+        }
+      </ul>
+    </div>
+
+    <div class="foot">© {{ year }} MarsHRMS</div>
+  </aside>
+
+  <main class="content">
+    <!-- Phones: the panel above is hidden; a compact header instead -->
+    <div class="mini-brand">
+      <div class="crest small" [class.initials]="!brand?.logoUrl">
+        @if (brand?.logoUrl) { <img [src]="brand!.logoUrl" alt="" /> } @else if (brand?.isConfigured) { {{ initials(brand!.displayName) }} } @else { <img src="/img/hrms-logo.svg" alt="" /> }
+      </div>
+      <div>
+        <b>{{ brand?.isConfigured ? brand!.displayName : 'MarsHRMS' }}</b>
+        <small>{{ school ? 'School management' : 'HR & Payroll' }}</small>
+      </div>
+    </div>
+    <div class="panel">
+      <ng-content />
+    </div>
+  </main>
+</div>
