@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/payslip_models.dart';
@@ -118,8 +119,8 @@ class _YearSummary extends StatelessWidget {
           Row(
             children: [
               _SummaryFigure('Gross', Fmt.money(sum((p) => p.grossIncome))),
-              _SummaryFigure('EPF', Fmt.money(sum((p) => p.epf))),
-              _SummaryFigure('Tax (PCB)', Fmt.money(sum((p) => p.tax))),
+              _SummaryFigure(StatLabels.current.epf, Fmt.money(sum((p) => p.epf))),
+              _SummaryFigure(StatLabels.current.taxLong, Fmt.money(sum((p) => p.tax))),
             ],
           ),
           const SizedBox(height: 8),

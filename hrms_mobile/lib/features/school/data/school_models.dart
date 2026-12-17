@@ -695,9 +695,13 @@ class Invoice {
       required this.monthName, required this.dueDate, required this.total, required this.discount,
       required this.amountPaid, required this.balance, required this.status, required this.overdue,
       required this.sent, this.notes, this.parents = const [], this.lines = const [], this.payments = const [],
-      this.claims = const [], this.pendingClaim = false});
+      this.claims = const [], this.pendingClaim = false, this.title, this.category});
   final int id;
   final String invoiceNo;
+  /// India term-wise fees: "Term 1 – Tuition fee", "Registration fee" (null = a monthly invoice).
+  final String? title;
+  /// Tuition, Transport, Admission, Deposit (India) or null.
+  final String? category;
   final String studentName;
   final String? className;
   final String monthName;
@@ -743,6 +747,8 @@ class Invoice {
         payments: _list(j['payments'], FeePayment.fromJson),
         claims: _list(j['claims'], PaymentClaim.fromJson),
         pendingClaim: j['pendingClaim'] as bool? ?? false,
+        title: _s(j['title']),
+        category: _s(j['category']),
       );
 }
 
@@ -784,10 +790,10 @@ class InvoiceMonth {
   }
 }
 
-// ── School calendar (Malaysia time, like the API) ──
+// ── School calendar (the company's country time, like the API's SchoolClock) ──
 
-/// "2026-11-21": today in the school's time zone (UTC+8).
-String schoolToday() => _ymd(DateTime.now().toUtc().add(const Duration(hours: 8)));
+/// "2026-11-21": today in the school's time zone (Malaysia UTC+8, India UTC+5:30).
+String schoolToday() => _ymd(DateTime.now().toUtc().add(Duration(minutes: Fmt.utcOffsetMinutes)));
 
 String _ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

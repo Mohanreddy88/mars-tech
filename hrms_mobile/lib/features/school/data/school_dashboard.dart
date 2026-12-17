@@ -22,6 +22,13 @@ class SchoolDashboard {
   int get staffPresent => _n(_m('staff'), 'present').toInt();
   int get staffOnLeave => _n(_m('staff'), 'onLeave').toInt();
 
+  /// India: the current academic year ("2026-27"), null elsewhere.
+  String? get academicYear => _j['academicYear'] as String?;
+  int get classes => (_j['classes'] as num?)?.toInt() ?? 0;
+  num get collectedToday => (_j['collectedToday'] as num?) ?? 0;
+  int get receiptsToday => (_j['receiptsToday'] as num?)?.toInt() ?? 0;
+  int get noticesThisMonth => (_j['noticesThisMonth'] as num?)?.toInt() ?? 0;
+
   // Fees
   num get billedThisMonth => _n(_m('fees'), 'billedThisMonth');
   num get collectedThisMonth => _n(_m('fees'), 'collectedThisMonth');

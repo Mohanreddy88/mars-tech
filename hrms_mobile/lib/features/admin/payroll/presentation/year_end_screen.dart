@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/utils/company_country.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../data/payroll_admin_models.dart';
@@ -131,9 +132,9 @@ class _EmployeeCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Row(children: [fig('Gross', e.ytdGross), fig('Net', e.ytdNet), fig('Tax (PCB)', e.ytdTax)]),
+            Row(children: [fig('Gross', e.ytdGross), fig('Net', e.ytdNet), fig(StatLabels.current.taxLong, e.ytdTax)]),
             const SizedBox(height: 6),
-            Row(children: [fig('EPF', e.ytdEpf), fig('SOCSO', e.ytdSocso), fig('EIS', e.ytdEis)]),
+            Row(children: [fig(StatLabels.current.epf, e.ytdEpf), fig(StatLabels.current.socso, e.ytdSocso), fig(StatLabels.current.eis, e.ytdEis)]),
             const SizedBox(height: 6),
             if (e.isEaReady)
               Align(

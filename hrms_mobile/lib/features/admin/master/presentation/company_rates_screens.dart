@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/utils/company_country.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../data/master_models.dart';
@@ -155,6 +156,18 @@ class StatutoryRatesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(companyCountryProvider).valueOrNull?.isIndia == true) {
+      // India rate sets (PF, ESI, Professional Tax by state, TDS slabs) are long tables: website only.
+      return Scaffold(
+        appBar: AppBar(title: const Text('Statutory rates')),
+        body: const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('PF, ESI, Professional Tax and TDS rates are set on the website '
+              '(Master → Statutory Rates). Payroll uses the newest set whose effective date '
+              'is on or before the payroll month.'),
+        ),
+      );
+    }
     final sets = ref.watch(rateSetsProvider);
     final theme = Theme.of(context);
     String pct(double v) => '${v == v.roundToDouble() ? v.toStringAsFixed(0) : v}%';

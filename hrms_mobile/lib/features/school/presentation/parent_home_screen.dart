@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/router/app_router.dart';
@@ -73,6 +74,7 @@ class ParentHomeScreen extends ConsumerWidget {
               ref.invalidate(_todayProvider(child.id));
               ref.invalidate(_feesDueProvider);
               ref.invalidate(currentBannersProvider);
+              ref.invalidate(announcementsProvider);
               ref.invalidate(schoolMeProvider);
               await ref.read(schoolMeProvider.future);
             },
@@ -80,6 +82,7 @@ class ParentHomeScreen extends ConsumerWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 24),
               children: [
+                _Hello(name: me.name),
                 _ChildHeader(child: child, all: me.children, school: me.school),
                 const BannerCarousel(),
                 const _Counters(),
@@ -88,6 +91,7 @@ class ParentHomeScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
                   child: _Tiles(child: child),
                 ),
+                const _LatestNews(),
               ],
             ),
           );
@@ -182,6 +186,69 @@ class _ChildHeader extends ConsumerWidget {
             icon: const Icon(Icons.swap_horiz, size: 18),
             label: const Text('Children'),
           ),
+      ]),
+    );
+  }
+}
+
+/// "Good morning, Priya" and today's date (as the website's parent home greets).
+class _Hello extends StatelessWidget {
+  const _Hello({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final first = name.trim().split(RegExp(r'\s+')).first;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Icon(Icons.wb_sunny_outlined, color: scheme.onPrimaryContainer),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(first.isEmpty ? greetingNow() : '${greetingNow()}, $first',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: scheme.onPrimaryContainer)),
+            Text(DateFormat('EEEE, d MMMM yyyy').format(DateTime.now()),
+                style: text.bodySmall?.copyWith(color: scheme.onPrimaryContainer)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The three newest announcements (unread ones in bold); tap opens News.
+class _LatestNews extends ConsumerWidget {
+  const _LatestNews();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(announcementsProvider).valueOrNull;
+    if (list == null || list.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const HomeSectionTitle('Latest from school'),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Column(children: [
+            for (final a in list.take(3))
+              ListTile(
+                leading: Icon(Icons.campaign, color: a.isRead ? theme.colorScheme.outline : const Color(0xFFDB2777)),
+                title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: a.isRead ? FontWeight.w500 : FontWeight.w800)),
+                subtitle: Text('${a.className != null ? 'Class ${a.className}' : 'All parents'} · ${a.body}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: a.createdAt == null ? null : Text(DateFormat('d MMM').format(a.createdAt!.toLocal()), style: theme.textTheme.labelSmall),
+                onTap: () => context.go(Routes.parentAnnouncements),
+              ),
+          ]),
+        ),
       ]),
     );
   }

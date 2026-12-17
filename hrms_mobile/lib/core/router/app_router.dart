@@ -44,6 +44,7 @@ import '../../features/profile/data/profile_models.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/school/presentation/admin_setup_screens.dart';
+import '../../features/school/presentation/exams_screen.dart';
 import '../../features/school/presentation/families_screen.dart';
 import '../../features/school/presentation/pickup_people_screen.dart';
 import '../../features/school/presentation/stories_screens.dart';
@@ -127,6 +128,7 @@ class Routes {
   static const schoolAnnouncements = '/school/announcements';
   static const schoolAttendance = '/school/attendance'; // ?date=
   static const schoolMyClass = '/school/my-class';
+  static const schoolExams = '/school/exams'; // India: marks & results (admins + class teachers)
   // Admins
   static const schoolFees = '/school/fees';
   static const schoolInvoice = '/school/invoice'; // /{invoiceId}
@@ -300,6 +302,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => SchoolAttendanceScreen(date: state.uri.queryParameters['date']),
       ),
       GoRoute(path: Routes.schoolMyClass, builder: (context, state) => const MyClassScreen()),
+      GoRoute(path: Routes.schoolExams, builder: (context, state) => const ExamsScreen()),
       GoRoute(path: Routes.schoolFees, builder: (context, state) => const AdminFeesScreen()),
       GoRoute(path: Routes.schoolClasses, builder: (context, state) => const ClassesScreen()),
       GoRoute(path: Routes.schoolChildren, builder: (context, state) => const ChildrenScreen()),

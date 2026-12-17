@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/file_opener.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/payslip_models.dart';
@@ -126,8 +127,8 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = payslip;
     final epfLabel = p.epfEmployeeRate == null
-        ? 'EPF'
-        : 'EPF (${_rate(p.epfEmployeeRate!)}%)';
+        ? StatLabels.current.epf
+        : '${StatLabels.current.epf} (${_rate(p.epfEmployeeRate!)}%)';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -148,9 +149,9 @@ class _Body extends StatelessWidget {
           title: 'Deductions',
           rows: [
             _Line(epfLabel, p.epf),
-            _Line('SOCSO', p.socso),
-            _Line('EIS', p.eis),
-            _Line('Tax (PCB)', p.tax),
+            _Line(StatLabels.current.socso, p.socso),
+            _Line(StatLabels.current.eis, p.eis),
+            _Line(StatLabels.current.taxLong, p.tax),
             if (p.otherDeductions > 0)
               _Line('Other (unpaid leave / adjustments)', p.otherDeductions),
           ],
@@ -163,9 +164,9 @@ class _Body extends StatelessWidget {
           title: 'Employer contributions',
           subtitle: 'Paid by the company on top of your salary',
           rows: [
-            _Line('EPF', p.epfEmployer),
-            _Line('SOCSO', p.socsoEmployer),
-            _Line('EIS', p.eisEmployer),
+            _Line(StatLabels.current.epf, p.epfEmployer),
+            _Line(StatLabels.current.socso, p.socsoEmployer),
+            if (StatLabels.current.hasEmployerEis) _Line(StatLabels.current.eis, p.eisEmployer),
           ],
           totalLabel: 'Total',
           total: p.totalEmployerContributions,

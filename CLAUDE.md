@@ -11,7 +11,10 @@ screens — calling the same API; it is not part of the server deploy (excluded 
 `http://10.0.2.2:64559/api` (local API from the emulator), `--dart-define=API_BASE_URL=...` fixes one, release builds ask
 for the company code → `https://<code>.marshrms.com/api`. Release/Play Store and Firebase steps: `hrms_mobile/README.md`.
 Flutter SDK on this PC is not on PATH: `C:\Users\HP\Downloads\flutter_windows_3.50.0-stable\flutter\bin\flutter.bat`.
-When an API response changes, update the matching model in `hrms_mobile/lib/features/*/data/`. Never commit keystores,
+When an API response changes, update the matching model in `hrms_mobile/lib/features/*/data/`.
+Mobile India (from `companyCountryProvider`): payroll names via `StatLabels.current`, school dates via `Fmt.utcOffsetMinutes`,
+Marks & Results (`school/presentation/exams_screen.dart`) and Fees → Fee collection (`fee_collection_screen.dart`); set-up
+pages (fee structure, exams/date sheet, admission, TC) stay web-only. Never commit keystores,
 `key.properties` (upload key is in `%USERPROFILE%\.android-keys\`) or `google-services.json`.
 Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, hash on `Users`, revoked by
 a new login, password reset/admin password set, `/api/auth/logout`). Push: `DeviceTokens` + `PushService` (FCM), off

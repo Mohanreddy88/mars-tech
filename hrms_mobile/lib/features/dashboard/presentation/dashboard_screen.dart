@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/home_tiles.dart';
@@ -58,6 +59,7 @@ class _DashboardBody extends ConsumerWidget {
     final me = ref.watch(schoolMeProvider).valueOrNull;
     // Class teachers (school features on) get their class at the top
     final teacher = me != null && me.isStaff && me.isTeacher;
+    final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
     final today = teacher ? ref.watch(staffTodayProvider).valueOrNull : null;
     final unread = teacher ? ref.watch(schoolUnreadProvider).valueOrNull?.messages ?? 0 : 0;
     final className = teacher && me.classes.isNotEmpty ? me.classes.map((c) => c.name).join(', ') : null;
@@ -68,16 +70,23 @@ class _DashboardBody extends ConsumerWidget {
       children: [
         _GreetingCard(employee: data.employee, classTeacherOf: className),
         const SizedBox(height: 4),
-        HomeCounters(counters: [
-          if (teacher) ...[
+        if (teacher) ...[
+          HomeCounters(counters: [
             HomeCounter('Checked in today', today == null ? '–' : '${today.checkedIn}/${today.children}',
                 onTap: () => open(Routes.schoolAttendance)),
             HomeCounter('Parent messages', '$unread', highlight: unread > 0, onTap: () => open(Routes.schoolMessages)),
-          ],
-          HomeCounter('Leave balance', Fmt.days(data.stats.totalLeaveBalance), onTap: () => open(Routes.leave)),
-          if (!teacher)
-            HomeCounter('Pending approvals', '${data.stats.pendingApprovals}',
-                highlight: data.stats.pendingApprovals > 0, onTap: () => open(Routes.leave)),
+          ]),
+          const Divider(height: 1),
+        ],
+        // The same four figures as the website's home: leave available / used, waiting, last net pay
+        HomeCounters(counters: [
+          HomeCounter('Leave available', Fmt.days(data.stats.totalLeaveBalance), onTap: () => open(Routes.leave)),
+          HomeCounter('Leave used this year', Fmt.days(data.stats.totalLeaveUsed), onTap: () => open(Routes.leave)),
+          HomeCounter('Waiting for approval', '${data.stats.pendingApprovals}',
+              highlight: data.stats.pendingApprovals > 0, onTap: () => open(Routes.leave)),
+          HomeCounter(data.recentPayslips.isEmpty ? 'Last net pay' : 'Net pay · ${data.recentPayslips.first.monthYear}',
+              data.recentPayslips.isEmpty ? '–' : Fmt.money(data.recentPayslips.first.netSalary),
+              onTap: () => open(Routes.payslips)),
         ]),
         const Divider(height: 1),
         if (teacher) ...[
@@ -88,6 +97,7 @@ class _DashboardBody extends ConsumerWidget {
             HomeTile('Messages', Icons.forum_outlined, TileColors.messages, () => open(Routes.schoolMessages), badge: unread),
             HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
             HomeTile('My class', Icons.groups_outlined, TileColors.school, () => open(Routes.schoolMyClass)),
+            if (india) HomeTile('Marks', Icons.grading_outlined, TileColors.report, () => open(Routes.schoolExams)),
             HomeTile('Stories', Icons.collections_outlined, TileColors.report, () => open(Routes.schoolStories)),
             HomeTile('Class timetable', Icons.calendar_view_week_outlined, TileColors.teacher, () => open(Routes.schoolClassTimetable)),
           ]),
@@ -333,9 +343,11 @@ class _GreetingCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Hello, ${employee.firstName}',
+                Text('${greetingNow()}, ${employee.firstName}',
                     style: text.titleLarge?.copyWith(
                         color: scheme.onPrimary, fontWeight: FontWeight.w600)),
+                Text(DateFormat('EEEE, d MMMM').format(DateTime.now()),
+                    style: text.bodySmall?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.85))),
                 if (subtitle.isNotEmpty)
                   Text(subtitle,
                       style: text.bodyMedium?.copyWith(

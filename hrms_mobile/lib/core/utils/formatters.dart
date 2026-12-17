@@ -19,6 +19,9 @@ class Fmt {
     _amount = numberLocale == 'en-IN' ? NumberFormat('#,##,##0.00', 'en_IN') : NumberFormat('#,##0.00', 'en_US');
   }
 
+  /// The company's local time, minutes ahead of UTC (Malaysia 480 until the settings load; India 330).
+  static int utcOffsetMinutes = 480;
+
   /// "RM" / "₹", for labels such as "Amount (₹)".
   static String get currencySymbol => _symbol;
 

@@ -118,9 +118,16 @@ class HomeCounters extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Column(children: [
-              Text(c.value,
-                  style: TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w700, color: c.highlight ? scheme.primary : scheme.onSurfaceVariant)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(c.value,
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w700, color: c.highlight ? scheme.primary : scheme.onSurfaceVariant)),
+                ),
+              ),
               const SizedBox(height: 2),
               Text(c.label, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center, maxLines: 2),
             ]),
@@ -146,4 +153,10 @@ class HomeSectionTitle extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
+}
+
+/// "Good morning" / "Good afternoon" / "Good evening" by the phone's clock (as the web home pages greet).
+String greetingNow([DateTime? now]) {
+  final h = (now ?? DateTime.now()).hour;
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }

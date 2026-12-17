@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/branches.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/widgets/home_tiles.dart';
 import '../../school/data/school_dashboard.dart';
 
@@ -29,6 +30,21 @@ class SchoolDashboardSection extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const HomeSectionTitle('Today at a glance'),
+        if (d.academicYear != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Session ${d.academicYear}', style: Theme.of(context).textTheme.labelLarge),
+          ),
+        // The three things done most (as the website's greeting): collect a fee, take attendance, announce
+        Row(children: [
+          Expanded(child: _Quick(Icons.currency_rupee, const Color(0xFFEA580C), 'Collect fee', () => open(Routes.schoolFees),
+              rupee: ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false)),
+          const SizedBox(width: 8),
+          Expanded(child: _Quick(Icons.fact_check_outlined, const Color(0xFF16A34A), 'Attendance', () => open(Routes.schoolAttendance))),
+          const SizedBox(width: 8),
+          Expanded(child: _Quick(Icons.campaign_outlined, const Color(0xFFDB2777), 'Announce', () => open(Routes.schoolAnnouncements))),
+        ]),
+        const SizedBox(height: 10),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -37,16 +53,22 @@ class SchoolDashboardSection extends ConsumerWidget {
           crossAxisSpacing: 10,
           childAspectRatio: 1.75,
           children: [
-            _Tile(Icons.how_to_reg, const Color(0xFF2563EB), 'Students present',
-                '${d.studentsPresent}/${d.studentsTotal}', '$attPct% · ${d.studentsAbsent} absent',
-                () => open(Routes.schoolAttendance)),
-            _Tile(Icons.payments_outlined, const Color(0xFF0D9488), 'Fees this month',
-                Fmt.money(d.collectedThisMonth), '$feePct% of ${Fmt.money(d.billedThisMonth)}',
+            _Tile(Icons.school_outlined, const Color(0xFF2563EB), 'Students',
+                '${d.studentsTotal}', '${d.classes} classes · ${d.studentsNewThisMonth} new this month', () => open(Routes.schoolChildren)),
+            _Tile(Icons.badge_outlined, const Color(0xFF7C3AED), 'Teachers & staff',
+                '${d.staffTotal}', '${d.staffOnLeave} on leave today', () => open(Routes.adminEmployees)),
+            _Tile(Icons.payments_outlined, const Color(0xFFEA580C), "Today's collection",
+                Fmt.money(d.collectedToday), '${d.receiptsToday} ${d.receiptsToday == 1 ? 'receipt' : 'receipts'} · month $feePct%',
                 () => open(Routes.schoolFees)),
-            _Tile(Icons.badge_outlined, const Color(0xFF7C3AED), 'Staff present',
-                '${d.staffPresent}/${d.staffTotal}', '${d.staffOnLeave} on leave', () => open(Routes.adminApprovals)),
-            _Tile(Icons.school_outlined, const Color(0xFFB45309), 'Students',
-                '${d.studentsTotal}', '${d.studentsNewThisMonth} new this month', () => open(Routes.schoolChildren)),
+            _Tile(Icons.how_to_reg, const Color(0xFF16A34A), 'Student attendance',
+                d.studentsPresent + d.studentsAbsent == 0 ? '—' : '$attPct%',
+                d.studentsPresent + d.studentsAbsent == 0 ? 'Not taken yet today' : '${d.studentsPresent}/${d.studentsTotal} present',
+                () => open(Routes.schoolAttendance)),
+            _Tile(Icons.person_pin_outlined, const Color(0xFF0891B2), 'Staff attendance',
+                d.staffTotal == 0 ? '—' : '${(d.staffPresent * 100 / d.staffTotal).round()}%',
+                '${d.staffPresent}/${d.staffTotal} present', () => open(Routes.adminApprovals)),
+            _Tile(Icons.campaign_outlined, const Color(0xFFDB2777), 'Notices this month',
+                '${d.noticesThisMonth}', 'announcements sent', () => open(Routes.schoolAnnouncements)),
           ],
         ),
 
@@ -293,5 +315,34 @@ class _Stat extends StatelessWidget {
           Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           Text(label, style: Theme.of(context).textTheme.bodySmall),
         ]),
+      );
+}
+
+/// A quick-action button (coloured icon over a label).
+class _Quick extends StatelessWidget {
+  const _Quick(this.icon, this.color, this.label, this.onTap, {this.rupee = false});
+  final IconData icon;
+  final Color color;
+  final String label;
+  final VoidCallback onTap;
+  /// India: a rupee icon; otherwise a plain money icon.
+  final bool rupee;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(children: [
+              Icon(icon == Icons.currency_rupee && !rupee ? Icons.payments_outlined : icon, color: color),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12.5)),
+            ]),
+          ),
+        ),
       );
 }
