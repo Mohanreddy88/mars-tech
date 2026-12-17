@@ -10,7 +10,7 @@ import { SchoolService, SchoolMe, SchoolMenuItem } from '../../../core/services/
 import { country } from '../../../core/country';
 import { BranchService } from '../../../core/services/branch.service';
 
-type MenuGroup = 'master' | 'payroll' | 'attendance' | 'leave' | 'reports' | 'school';
+type MenuGroup = 'master' | 'hr' | 'reports' | 'school' | 'comms';
 
 @Component({
   selector: 'app-sidebar-component',
@@ -23,11 +23,20 @@ export class SidebarComponent implements OnInit {
   /** India companies see Payroll → India Returns (PF / ESI / PT). */
   get isIndia(): boolean { return country().code === 'IN'; }
 
+  /** Up to three initials of the school's name, when it has no logo ("Mars Demo School" → "MDS"). */
+  get initials(): string {
+    return (this.branding?.displayName ?? '').split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 3).map(w => w[0].toUpperCase()).join('');
+  }
+
+  /** Current academic year ("2026-27"), from school/me; empty when the school hasn't set one. */
+  get session(): string { return this.school?.school?.academicYear ?? ''; }
+
   isAdmin = false;
   masterMenuOpen = false;
-  payrollMenuOpen = false;
-  attendanceMenuOpen = false;
-  leaveMenuOpen = false;
+  /** HR Management: attendance, leave, timesheets and payroll. */
+  hrMenuOpen = false;
+  /** Communication: messages, announcements, stories. */
+  commsMenuOpen = false;
   reportsMenuOpen = false;
   selfServiceMenuOpen = false;
   schoolMenuOpen = false;
@@ -64,7 +73,12 @@ export class SidebarComponent implements OnInit {
     this.isParent = user?.role === 'Parent';
 
     // School menu items (classes, children, parents, messages) when the company uses them
-    this.schoolService.me$.subscribe(me => { this.school = me?.enabled ? me : null; this.cdr.markForCheck(); });
+    this.schoolService.me$.subscribe(me => {
+      this.school = me?.enabled ? me : null;
+      // India: whether Fees is its own menu is only known now — re-check the page opened before this arrived
+      if (this.isOnPage('/school/fees')) this.updateMenuStateFromRoute(this.router.url);
+      this.cdr.markForCheck();
+    });
     this.schoolService.unreadMessages$.subscribe(n => { this.unreadMessages = n; this.cdr.markForCheck(); });
     this.schoolService.unreadAnnouncements$.subscribe(n => { this.unreadAnnouncements = n; this.cdr.markForCheck(); });
     this.schoolService.loadMe().subscribe();
@@ -72,10 +86,10 @@ export class SidebarComponent implements OnInit {
     // Company name/logo for the sidebar header
     this.companySettings.branding$.subscribe(b => {
       this.branding = b;
-      // A school's admin works in the School menu most: open it from the start
-      // (only on a top-level page, so it never opens next to the current page's group)
+      // A school's admin works in the School menu most: open it from the start (only on a top-level
+      // page such as the Dashboard, never next to the current page's group or on India's Fees / Exams)
       if (b?.companyType === 'School' && this.isAdmin && !this.schoolMenuTouched
-          && !SidebarComponent.groupFor(this.router.url)) this.schoolMenuOpen = true;
+          && !this.groupFor(this.router.url) && !this.isOnPage('/school')) this.schoolMenuOpen = true;
       this.cdr.markForCheck();
     });
     this.companySettings.loadBranding();
@@ -84,7 +98,7 @@ export class SidebarComponent implements OnInit {
     if (this.isAdmin) {
       this.branchService.info$.subscribe(i => {
         this.branchAdmin = !!i?.isBranchAdmin;
-        if (this.branchAdmin && !this.schoolMenuTouched && !SidebarComponent.groupFor(this.router.url)) this.schoolMenuOpen = true;
+        if (this.branchAdmin && !this.schoolMenuTouched && !this.groupFor(this.router.url) && !this.isOnPage('/school')) this.schoolMenuOpen = true;
         this.cdr.markForCheck();
       });
       this.branchService.load().subscribe();
@@ -132,10 +146,18 @@ export class SidebarComponent implements OnInit {
       if (!page || i.key === 'banners') return [];   // Banners live under Master now
       if (i.key === 'fees' && role === 'admin' && this.isIndia && !withFees) return [];   // India: its own menu (feesMenu)
       if ((i.key === 'exams' || i.key === 'marks') && role === 'admin' && this.isIndia && !withFees) return [];   // India: the Exams menu
+      if (SidebarComponent.commsKeys.includes(i.key) && !withFees) return [];   // the Communication menu
       const icon = role === 'teacher' && i.key === 'timetable' ? 'bi-calendar3-week' : page.icon;
       return [{ key: i.key, label: i.label, route: page.route, icon }];
     });
   }
+
+  /** Messages, announcements and stories: the Communication menu (the API's order and names). */
+  commsMenu(role: 'admin' | 'teacher'): { key: string; label: string; route: string; icon: string }[] {
+    return this.schoolMenu(role, true).filter(i => SidebarComponent.commsKeys.includes(i.key));
+  }
+
+  private static readonly commsKeys = ['messages', 'announcements', 'stories'];
 
   private static readonly schoolPages: Record<string, { route: string; icon: string }> = {
     'classes':       { route: '/school/classes',       icon: 'bi-easel2' },
@@ -200,16 +222,22 @@ export class SidebarComponent implements OnInit {
     header.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Is the current page this address or one below it? */
+  private isOnPage(prefix: string): boolean {
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === prefix || path.startsWith(prefix + '/');
+  }
+
   /** The menu group a page belongs to (null: a top-level item such as Dashboard or Employees). */
-  private static groupFor(url: string): MenuGroup | null {
+  private groupFor(url: string): MenuGroup | null {
     const path = url.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(p + '/');
     if (under('/school/banners') || under('/master')) return 'master';   // Master → Banners
     if (under('/school/exams')) return null;   // India: Exams is a top-level menu
+    if (under('/school/fees') && this.feesMenu) return null;   // India: Fees is a top-level menu (elsewhere it's under School)
+    if (under('/school/messages') || under('/school/announcements') || under('/school/stories')) return 'comms';
     if (under('/school')) return 'school';
-    if (under('/payroll')) return 'payroll';
-    if (under('/attendance')) return 'attendance';
-    if (under('/leave')) return 'leave';
+    if (under('/payroll') || under('/attendance') || under('/leave') || under('/timesheets')) return 'hr';
     if (under('/reports') || under('/analytics') || under('/audit')) return 'reports';   // Insights
     return null;
   }
@@ -217,9 +245,8 @@ export class SidebarComponent implements OnInit {
   /** Only one group open at a time. */
   private openOnly(group: MenuGroup | null): void {
     this.masterMenuOpen = group === 'master';
-    this.payrollMenuOpen = group === 'payroll';
-    this.attendanceMenuOpen = group === 'attendance';
-    this.leaveMenuOpen = group === 'leave';
+    this.hrMenuOpen = group === 'hr';
+    this.commsMenuOpen = group === 'comms';
     this.reportsMenuOpen = group === 'reports';
     this.schoolMenuOpen = group === 'school';
   }
@@ -238,7 +265,7 @@ export class SidebarComponent implements OnInit {
    * jumping there from a dashboard link. Top-level pages close every group.
    */
   private updateMenuStateFromRoute(url: string): void {
-    let group = SidebarComponent.groupFor(url);
+    let group = this.groupFor(url);
     if (group === 'master' && this.branchAdmin) group = 'school';   // a branch admin's Banners is under School
     this.openOnly(group);
     if (group === 'school') this.schoolMenuTouched = true;
@@ -251,9 +278,8 @@ export class SidebarComponent implements OnInit {
   }
 
   toggleMasterMenu(event?: Event): void { this.toggle('master', this.masterMenuOpen, event); }
-  togglePayrollMenu(event?: Event): void { this.toggle('payroll', this.payrollMenuOpen, event); }
-  toggleAttendanceMenu(event?: Event): void { this.toggle('attendance', this.attendanceMenuOpen, event); }
-  toggleLeaveMenu(event?: Event): void { this.toggle('leave', this.leaveMenuOpen, event); }
+  toggleHrMenu(event?: Event): void { this.toggle('hr', this.hrMenuOpen, event); }
+  toggleCommsMenu(event?: Event): void { this.toggle('comms', this.commsMenuOpen, event); }
   toggleReportsMenu(event?: Event): void { this.toggle('reports', this.reportsMenuOpen, event); }
 
   toggleSchoolMenu(event?: Event): void {

@@ -171,9 +171,22 @@ public class SchoolDashboardController : ControllerBase
         var announcements = await _db.Announcements.AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(3)
             .Select(a => new { a.Id, a.Title, a.CreatedAt, a.CreatedByName }).ToListAsync();
 
+        // ── Dashboard tiles: today's receipts, admissions this year, notices this month ──
+        var todayPayments = await _db.FeePayments.AsNoTracking()
+            .Where(p => p.PaidOn >= today && p.PaidOn < today.AddDays(1)).Select(p => p.Amount).ToListAsync();
+        var admissionsFrom = year != null && year.StartDate <= today ? year.StartDate : new DateTime(today.Year, 1, 1);
+        var noticesThisMonth = await _db.Announcements.CountAsync(a => a.CreatedAt >= monthStart);
+
         return Ok(new
         {
             today = $"{today:yyyy-MM-dd}",
+            academicYear = year?.Name,
+            classes = classes.Count,
+            collectedToday = todayPayments.Sum(),
+            receiptsToday = todayPayments.Count,
+            admissionsThisYear = students.Count(s => (s.JoinedOn ?? s.CreatedAt) >= admissionsFrom),
+            admissionsFrom = $"{admissionsFrom:yyyy-MM-dd}",
+            noticesThisMonth,
             students = new
             {
                 total = students.Count,

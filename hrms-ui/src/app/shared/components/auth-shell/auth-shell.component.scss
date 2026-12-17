@@ -1,0 +1,74 @@
+:host { display: block; }
+
+.shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(360px, 44%) 1fr;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f1f4f9;
+}
+
+/* ── Navy panel ── */
+.side {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; gap: 28px;
+  padding: 32px 44px;
+  color: #cbd5e1;
+  background: linear-gradient(160deg, #0b1736 0%, #0f2150 55%, #1e3a8a 100%);
+}
+.glow { position: absolute; border-radius: 50%; filter: blur(10px); pointer-events: none; }
+.g1 { width: 420px; height: 420px; right: -160px; top: -140px; background: radial-gradient(circle, rgba(139, 92, 246, .35), transparent 65%); }
+.g2 { width: 380px; height: 380px; left: -140px; bottom: -160px; background: radial-gradient(circle, rgba(37, 99, 235, .4), transparent 65%); }
+
+.app {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  color: #fff; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 800; font-size: 16px;
+}
+.mark {
+  width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6); font-size: 16px;
+}
+
+.org { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: auto; }
+.crest {
+  width: 84px; height: 84px; border-radius: 50%; background: #fff; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, .55), 0 14px 30px -10px rgba(0, 0, 0, .5);
+  img { max-width: 80%; max-height: 80%; object-fit: contain; }
+  &.initials { color: #0f2150; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-weight: 800; font-size: 24px; }
+  &.small { width: 44px; height: 44px; margin: 0; box-shadow: 0 0 0 2px #fbbf24; &.initials { font-size: 14px; background: #0f2150; color: #fff; } }
+}
+.org h1 { margin: 0; color: #fff; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 28px; font-weight: 800; line-height: 1.2; }
+.tag { margin: 0; display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #fde68a; background: rgba(251, 191, 36, .14); }
+
+.pitch { position: relative; margin-bottom: auto;
+  h2 { margin: 0 0 16px; color: #e2e8f0; font-size: 17px; font-weight: 600; line-height: 1.45; max-width: 420px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #cbd5e1;
+       i { width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center;
+           font-size: 16px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); } }
+}
+.foot { position: relative; font-size: 12px; color: #64748b; }
+
+/* ── Form side ── */
+.content { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 20px; min-width: 0; }
+.panel { width: 100%; max-width: 420px; }
+.mini-brand { display: none; }
+
+@media (max-height: 720px) {
+  .side { gap: 18px; padding: 24px 36px; }
+  .crest { width: 64px; height: 64px; }
+  .org h1 { font-size: 23px; }
+  .pitch li { font-size: 13px; i { width: 30px; height: 30px; } }
+}
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; }
+  .side { display: none; }
+  .content { justify-content: flex-start; padding: 0 16px 24px; }
+  .mini-brand {
+    display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); margin: 0 -16px 24px; padding: 14px 18px;
+    background: linear-gradient(120deg, #0b1736, #1e3a8a); color: #fff;
+    b { display: block; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 15px; }
+    small { color: #fde68a; font-size: 12px; }
+  }
+}

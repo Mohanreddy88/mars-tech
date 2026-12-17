@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/utils/company_country.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../payroll/data/payroll_admin_models.dart';
@@ -80,9 +81,9 @@ class _PayrollReportScreenState extends ConsumerState<PayrollReportScreen> {
                         ('Payslips', '${r.totals.count}'),
                         ('Net pay', Fmt.money(r.totals.net)),
                         ('Gross pay', Fmt.money(r.totals.gross)),
-                        ('Tax (PCB)', Fmt.money(r.totals.tax)),
-                        ('EPF (employee)', Fmt.money(r.totals.epf)),
-                        ('SOCSO + EIS', Fmt.money(r.totals.socso + r.totals.eis)),
+                        (StatLabels.current.taxLong, Fmt.money(r.totals.tax)),
+                        ('${StatLabels.current.epf} (employee)', Fmt.money(r.totals.epf)),
+                        ('${StatLabels.current.socso} + ${StatLabels.current.eis}', Fmt.money(r.totals.socso + r.totals.eis)),
                       ]),
                       const SizedBox(height: 12),
                       ReportCard(
@@ -99,10 +100,10 @@ class _PayrollReportScreenState extends ConsumerState<PayrollReportScreen> {
                           subtitle: '${t.count} payslip${t.count == 1 ? '' : 's'} · average net ${Fmt.money(t.average)}',
                           child: _Lines([
                             ('Gross', Fmt.money(t.gross)),
-                            ('EPF', Fmt.money(t.epf)),
-                            ('SOCSO', Fmt.money(t.socso)),
-                            ('EIS', Fmt.money(t.eis)),
-                            ('Tax (PCB)', Fmt.money(t.tax)),
+                            (StatLabels.current.epf, Fmt.money(t.epf)),
+                            (StatLabels.current.socso, Fmt.money(t.socso)),
+                            (StatLabels.current.eis, Fmt.money(t.eis)),
+                            (StatLabels.current.taxLong, Fmt.money(t.tax)),
                             if (t.otherDeductions > 0) ('Other deductions', Fmt.money(t.otherDeductions)),
                             ('Net', Fmt.money(t.net)),
                           ]),
@@ -333,8 +334,8 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                           ('Net pay', Fmt.money(m.payroll.net)),
                           ('Gross pay', Fmt.money(m.payroll.gross)),
                           ('Average net', Fmt.money(m.payroll.average)),
-                          ('EPF', Fmt.money(m.payroll.epf)),
-                          ('Tax (PCB)', Fmt.money(m.payroll.tax)),
+                          (StatLabels.current.epf, Fmt.money(m.payroll.epf)),
+                          (StatLabels.current.taxLong, Fmt.money(m.payroll.tax)),
                         ]),
                 ),
                 const SizedBox(height: 12),

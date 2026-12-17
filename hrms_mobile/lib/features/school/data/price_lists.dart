@@ -99,7 +99,9 @@ class PriceListRec {
 
 class DepositRec {
   const DepositRec({required this.id, required this.childName, this.className, required this.description,
-      required this.amount, required this.status, this.note, this.invoiceNo, this.settledByName, required this.openInvoices});
+      required this.amount, required this.status, String? state, this.note, this.invoiceNo, this.settledByName,
+      required this.openInvoices})
+      : state = state ?? status;
   final int id;
   final String childName;
   final String? className;
@@ -107,12 +109,18 @@ class DepositRec {
   final double amount;
   /// Held, Refunded or Deducted.
   final String status;
+  /// What the office sees: NotPaid (the deposit's invoice isn't paid yet), Held, Refunded or Deducted.
+  final String state;
   final String? note;
   final String? invoiceNo;
   final String? settledByName;
-  final List<({int id, String invoiceNo, int year, int month, double balance})> openInvoices;
+  final List<({int id, String invoiceNo, int year, int month, String? title, double balance})> openInvoices;
 
-  bool get held => status == 'Held';
+  /// Paid and still with the school (can be returned).
+  bool get held => state == 'Held';
+  bool get notPaid => state == 'NotPaid';
+
+  String get stateLabel => switch (state) { 'NotPaid' => 'Not paid yet', 'Held' => 'Held (paid)', _ => state };
 
   factory DepositRec.fromJson(Map<String, dynamic> j) => DepositRec(
         id: (j['id'] as num).toInt(),
@@ -121,6 +129,7 @@ class DepositRec {
         description: j['description'] as String? ?? 'Deposit',
         amount: _d(j['amount']),
         status: j['status'] as String? ?? 'Held',
+        state: _s(j['state']),
         note: _s(j['note']),
         invoiceNo: _s(j['invoiceNo']),
         settledByName: _s(j['settledByName']),
@@ -131,6 +140,7 @@ class DepositRec {
               invoiceNo: i['invoiceNo'] as String? ?? '',
               year: (i['year'] as num?)?.toInt() ?? 0,
               month: (i['month'] as num?)?.toInt() ?? 0,
+              title: _s(i['title']),
               balance: _d(i['balance'])
             ),
         ],

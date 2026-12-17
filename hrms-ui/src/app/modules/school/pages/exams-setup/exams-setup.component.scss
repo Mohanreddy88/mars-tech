@@ -11,3 +11,22 @@
 .grades-card { max-width: 760px; }
 .w-grade { width: 70px; }
 .w-num { width: 90px; }
+
+.nowrap { white-space: nowrap; }
+.modal-wide { max-width: 760px; width: 96vw; }
+.ds-classes {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  button {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 16px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #374151; cursor: pointer;
+    &.active { background: #2563eb; border-color: #2563eb; color: #fff; .ds-count { color: #dbeafe; } }
+  }
+  .ds-count { font-weight: 400; font-size: 11px; color: #6b7280; margin-left: 2px; }
+}
+.ds-table input[type=date], .ds-table input[type=time] { max-width: 150px; }
+.sig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; max-width: 760px; }
+.sig-preview {
+  height: 110px; border: 1px dashed #d1d5db; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  background: repeating-conic-gradient(#f3f4f6 0% 25%, #fff 0% 50%) 50% / 16px 16px; padding: 8px; text-align: center;
+  img { max-height: 100%; max-width: 100%; object-fit: contain; }
+}
+.ds-day { font-size: 12px; color: #6b7280; margin-left: 6px; &.sunday { color: #b91c1c; font-weight: 700; } }

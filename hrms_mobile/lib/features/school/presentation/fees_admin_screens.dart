@@ -5,46 +5,52 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_admin.dart';
 import '../data/school_models.dart';
 import '../data/school_repository.dart';
+import 'fee_collection_screen.dart';
 import 'fees_screens.dart' show ClaimsScreen;
 import 'price_lists_screens.dart';
 import 'school_widgets.dart';
 
 /// Admin → Fees, like the web page: Invoices (create, select and send, send again, remind),
 /// To confirm (parents' "I've paid"), Fee items, Add-ons per child, Settings.
-class AdminFeesScreen extends StatelessWidget {
+/// India schools (term-wise fees from the fee structure, set up on the website): Fee Collection,
+/// Invoices, To confirm and Deposits.
+class AdminFeesScreen extends ConsumerWidget {
   const AdminFeesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
+    final tabs = india
+        ? const [
+            (Tab(text: 'Fee collection'), FeeCollectionTab()),
+            (Tab(text: 'Invoices'), _InvoicesTab(india: true)),
+            (Tab(text: 'To confirm'), ClaimsScreen(embedded: true)),
+            (Tab(text: 'Deposits'), DepositsTab()),
+          ]
+        : const [
+            (Tab(text: 'Invoices'), _InvoicesTab()),
+            (Tab(text: 'To confirm'), ClaimsScreen(embedded: true)),
+            (Tab(text: 'Price lists'), PriceListsTab()),
+            (Tab(text: 'Deposits'), DepositsTab()),
+            (Tab(text: 'Fee items'), _FeeItemsTab()),
+            (Tab(text: 'Add-ons'), _AddOnsTab()),
+            (Tab(text: 'Settings'), _SettingsTab()),
+          ];
     return DefaultTabController(
-      length: 7,
+      key: ValueKey(india),
+      length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Fees'),
-          bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-            Tab(text: 'Invoices'),
-            Tab(text: 'To confirm'),
-            Tab(text: 'Price lists'),
-            Tab(text: 'Deposits'),
-            Tab(text: 'Fee items'),
-            Tab(text: 'Add-ons'),
-            Tab(text: 'Settings'),
-          ]),
+          bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in tabs) t.$1]),
         ),
-        body: const TabBarView(children: [
-          _InvoicesTab(),
-          ClaimsScreen(embedded: true),
-          PriceListsTab(),
-          DepositsTab(),
-          _FeeItemsTab(),
-          _AddOnsTab(),
-          _SettingsTab(),
-        ]),
+        body: TabBarView(children: [for (final t in tabs) t.$2]),
       ),
     );
   }
@@ -53,7 +59,9 @@ class AdminFeesScreen extends StatelessWidget {
 // ═══════════════════ Invoices ═══════════════════
 
 class _InvoicesTab extends ConsumerStatefulWidget {
-  const _InvoicesTab();
+  const _InvoicesTab({this.india = false});
+  /// India: invoices come from each child's fee plan (no monthly "Create invoices").
+  final bool india;
 
   @override
   ConsumerState<_InvoicesTab> createState() => _InvoicesTabState();
@@ -210,7 +218,8 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> with AutomaticKeepAl
                   ),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 4, children: [
-                  FilledButton.tonalIcon(onPressed: _working ? null : _generate, icon: const Icon(Icons.add), label: const Text('Create invoices')),
+                  if (!widget.india)
+                    FilledButton.tonalIcon(onPressed: _working ? null : _generate, icon: const Icon(Icons.add), label: const Text('Create invoices')),
                   if (notSent > 0)
                     FilledButton.icon(onPressed: _working ? null : _sendUnsent, icon: const Icon(Icons.send_outlined),
                         label: Text('Send $notSent unsent')),
@@ -230,7 +239,7 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> with AutomaticKeepAl
                     _Stat('Outstanding', Fmt.money(m.outstanding), '${m.overdue} overdue'),
                   ]),
                   if (m.invoices.isEmpty)
-                    const Padding(padding: EdgeInsets.all(32), child: Text('No invoices here. Use "Create invoices" for this month.', textAlign: TextAlign.center))
+                    Padding(padding: const EdgeInsets.all(32), child: Text(widget.india ? 'No fees due this month.' : 'No invoices here. Use "Create invoices" for this month.', textAlign: TextAlign.center))
                   else if (shown.isEmpty)
                     const Padding(padding: EdgeInsets.all(32), child: Text('No invoices match this filter.', textAlign: TextAlign.center)),
                   for (final i in shown)
@@ -249,7 +258,7 @@ class _InvoicesTabState extends ConsumerState<_InvoicesTab> with AutomaticKeepAl
                           _reload();
                         },
                         title: Text(i.studentName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text('${i.invoiceNo} · ${i.className ?? 'No class'}'
+                        subtitle: Text('${i.title != null ? '${i.title} · ' : ''}${i.invoiceNo} · ${i.className ?? 'No class'}'
                             '${i.pendingClaim ? ' · paid? confirm' : ''}'),
                         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                           Text(Fmt.money(i.balance > 0 ? i.balance : i.total), style: const TextStyle(fontWeight: FontWeight.w700)),

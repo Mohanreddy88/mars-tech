@@ -32,6 +32,8 @@ export interface SchoolMe {
   children: ChildSummary[] | null;
   /** School menu for this company's country and this login (admin / class teacher); empty otherwise. */
   menu?: SchoolMenuItem[];
+  /** The school's contact details and current academic year (sidebar and top bar). */
+  school?: { name: string; logoUrl: string | null; phone: string | null; address: string | null; website: string | null; academicYear?: string | null };
 }
 
 /** A School menu entry: page key (mapped to a page by the client) and its name in this country. */
@@ -609,6 +611,15 @@ export function ageText(dob: string | null): string {
 /** GET /api/school/dashboard — see SchoolDashboardController. */
 export interface SchoolDashboard {
   today: string;
+  /** Current academic year's name (India, e.g. "2026-27"); null when none is set. */
+  academicYear: string | null;
+  classes: number;
+  collectedToday: number;
+  receiptsToday: number;
+  /** Children who joined since the academic year began (else since 1 January). */
+  admissionsThisYear: number;
+  admissionsFrom: string;
+  noticesThisMonth: number;
   students: { total: number; newThisMonth: number; present: number; absent: number; late: number; marked: number };
   staff: { total: number; present: number; onLeave: number };
   fees: {

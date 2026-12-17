@@ -10,9 +10,10 @@
   }
 
   <div class="reg-tabs" role="tablist">
-    <button role="tab" [class.active]="tab === 'subjects'" (click)="tab = 'subjects'"><i class="bi bi-book"></i> Subjects</button>
-    <button role="tab" [class.active]="tab === 'exams'" (click)="tab = 'exams'"><i class="bi bi-journal-check"></i> Exams</button>
-    <button role="tab" [class.active]="tab === 'grades'" (click)="tab = 'grades'"><i class="bi bi-award"></i> Grade scale</button>
+    <button role="tab" [class.active]="tab === 'subjects'" (click)="setTab('subjects')"><i class="bi bi-book"></i> Subjects</button>
+    <button role="tab" [class.active]="tab === 'exams'" (click)="setTab('exams')"><i class="bi bi-journal-check"></i> Exams &amp; date sheets</button>
+    <button role="tab" [class.active]="tab === 'grades'" (click)="setTab('grades')"><i class="bi bi-award"></i> Grade scale</button>
+    <button role="tab" [class.active]="tab === 'signatures'" (click)="setTab('signatures')"><i class="bi bi-pen"></i> Signature &amp; seal</button>
   </div>
 
   @if (loading) {
@@ -75,7 +76,7 @@
           } @else {
             <div class="table-card">
               <table class="table align-middle mb-0">
-                <thead><tr><th>Exam</th><th>Type</th><th>Max marks</th><th>Dates</th><th>Classes</th><th>Marks entered</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Exam</th><th>Type</th><th>Max marks</th><th>Dates</th><th>Classes</th><th>Date sheet</th><th>Marks entered</th><th>Actions</th></tr></thead>
                 <tbody>
                   @for (e of data.exams; track e.id) {
                     <tr>
@@ -84,6 +85,16 @@
                       <td>{{ e.maxMarks }}</td>
                       <td class="cell-sub">@if (e.startDate) { {{ e.startDate | date:'d MMM' }}@if (e.endDate && e.endDate !== e.startDate) { – {{ e.endDate | date:'d MMM' }} } } @else { — }</td>
                       <td class="cell-sub">{{ classesText(e.classIds) }}</td>
+                      <td class="nowrap">
+                        <button class="btn btn-sm btn-outline-primary me-1" (click)="openDateSheet(e)" title="Set the date and time of each subject">
+                          <i class="bi bi-calendar3"></i> {{ e.papers ? 'Edit' : 'Set dates' }}
+                        </button>
+                        @if (e.papers) {
+                          <button class="btn btn-sm btn-outline-secondary" (click)="downloadDateSheet(e)" [disabled]="busy !== ''" title="Date sheet PDF (all classes)">
+                            @if (busy === 'ds' + e.id) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
+                          </button>
+                        }
+                      </td>
                       <td>{{ e.marks }}</td>
                       <td class="actions-cell">
                         <button class="btn btn-sm btn-outline-secondary me-1" (click)="toggleLock(e)" [title]="e.isLocked ? 'Unlock' : 'Lock (results final)'">
@@ -126,6 +137,36 @@
             <button class="btn btn-primary btn-sm ms-auto" (click)="saveGrades()" [disabled]="saving">Save grade scale</button>
           </div>
         </div>
+      }
+
+      @case ('signatures') {
+        <p class="text-muted small mt-3 mb-2">Printed above "Principal" on hall tickets, date sheets and progress cards.
+          A PNG with a clear (transparent) background looks best; up to 300 KB each.</p>
+        @if (!sig) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        } @else {
+          <div class="sig-grid">
+            @for (k of sigKinds; track k.kind) {
+              <div class="table-card p-3 sig-card">
+                <h6 class="mb-2">{{ k.label }}</h6>
+                <div class="sig-preview">
+                  @if (sigUrl[k.kind]) { <img [src]="sigUrl[k.kind]" [alt]="k.label" /> }
+                  @else { <span class="text-muted small">Not uploaded — a blank line is printed instead.</span> }
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                  <label class="btn btn-sm btn-outline-primary mb-0">
+                    @if (busy === k.kind) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-upload"></i> }
+                    {{ sig[k.kind] ? 'Replace' : 'Upload' }}
+                    <input type="file" accept="image/png,image/jpeg" hidden (change)="uploadSig(k.kind, $event)" />
+                  </label>
+                  @if (sig[k.kind]) {
+                    <button class="btn btn-sm btn-outline-danger" (click)="removeSig(k.kind)"><i class="bi bi-trash"></i> Remove</button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
       }
     }
   }
@@ -224,6 +265,15 @@
               }
             </div>
           </div>
+          <div class="form-group"><label for="ex-centre">Exam centre (optional)</label><input id="ex-centre" type="text" [(ngModel)]="f.centre" maxlength="120" placeholder="e.g. Main block" /></div>
+          <div class="form-group"><label for="ex-report">Reporting time (optional)</label><input id="ex-report" type="time" [(ngModel)]="f.reportingTime" /></div>
+          <div class="form-group span-2">
+            <label for="ex-rules">Instructions for the children (optional, one per line)
+              <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="useUsualRules()">Add the usual rules</button>
+            </label>
+            <textarea id="ex-rules" rows="4" [(ngModel)]="f.instructions" maxlength="1500"
+                      placeholder="Printed on the hall tickets and the date sheet"></textarea>
+          </div>
           @if (f.id) {
             <div class="form-group span-2">
               <label class="check"><input type="checkbox" [(ngModel)]="f.isLocked" /> Locked — results are final, marks can't be changed</label>
@@ -234,6 +284,81 @@
       <div class="modal-footer-row">
         <button class="btn btn-secondary" (click)="examForm = null">Cancel</button>
         <button class="btn btn-primary" (click)="saveExam()" [disabled]="saving || !f.name.trim() || f.classIds.size === 0">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (ds; as d) {
+  <div class="modal-overlay" (click)="closeDateSheet()">
+    <div class="modal-box modal-wide" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Date sheet — {{ d.exam.name }}
+          @if (d.data.exam.startDate) { <small class="text-muted fw-normal">({{ d.data.exam.startDate | date:'d MMM' }}@if (d.data.exam.endDate) { – {{ d.data.exam.endDate | date:'d MMM yyyy' }} })</small> }
+        </h5>
+        <button class="btn-close-modal" (click)="closeDateSheet()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <div class="ds-classes" role="tablist" aria-label="Class">
+          @for (c of d.data.classes; track c.id) {
+            <button type="button" role="tab" [class.active]="c.id === d.classId" (click)="pickDsClass(c.id)">
+              {{ c.name }} <span class="ds-count">{{ dsFilled(c) }}</span>
+            </button>
+          }
+        </div>
+        @if (d.error) { <div class="alert alert-danger py-2 my-2">{{ d.error }}</div> }
+        @if (d.rows.length === 0) {
+          <p class="text-muted my-3">{{ className(d.classId) }} has no subjects. Add them under Subjects first.</p>
+        } @else {
+          <table class="table table-sm align-middle mt-2 mb-2 ds-table">
+            <thead><tr><th>Subject</th><th>Date</th><th>Starts</th><th>Ends</th><th></th></tr></thead>
+            <tbody>
+              @for (r of d.rows; track r.subjectId; let i = $index) {
+                <tr>
+                  <td><strong>{{ r.name }}</strong></td>
+                  <td><input type="date" [(ngModel)]="r.date" (ngModelChange)="d.dirty = true"
+                             [min]="d.data.exam.startDate?.substring(0, 10) ?? ''" [max]="d.data.exam.endDate?.substring(0, 10) ?? ''"
+                             [attr.aria-label]="r.name + ' date'" />
+                      @if (r.date) { <span class="ds-day" [class.sunday]="isSunday(r.date)">{{ r.date | date:'EEE' }}</span> }</td>
+                  <td><input type="time" [(ngModel)]="r.startTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [attr.aria-label]="r.name + ' starts'" /></td>
+                  <td><input type="time" [(ngModel)]="r.endTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [attr.aria-label]="r.name + ' ends'" /></td>
+                  <td class="nowrap">
+                    @if (i > 0 && r.date && !r.startTime) {
+                      <button type="button" class="btn btn-sm btn-link p-0 me-2" (click)="sameTimes(i)" title="Same times as the paper above">Same times</button>
+                    }
+                    @if (r.date) { <button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="clearRow(i)" [attr.aria-label]="'Clear ' + r.name"><i class="bi bi-x-lg"></i></button> }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="cell-sub mb-2">Leave the date empty for a subject that has no paper in this exam. Times are optional.</p>
+          @if (d.data.classes.length > 1) {
+            <div class="form-group">
+              <label>Also use these days and times for
+                <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(d.also, true); d.also.delete(d.classId)">All</button>
+                <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="d.also.clear()">None</button>
+              </label>
+              <div class="pick-list class-pick">
+                @for (c of d.data.classes; track c.id) {
+                  @if (c.id !== d.classId) {
+                    <label><input type="checkbox" [checked]="d.also.has(c.id)" (change)="toggleIn(d.also, c.id)" /> {{ c.name }}</label>
+                  }
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
+      <div class="modal-footer-row">
+        @if (d.exam.papers || !d.dirty) {
+          <button class="btn btn-outline-secondary me-auto" (click)="downloadDateSheet(d.exam)" [disabled]="busy !== '' || d.dirty"
+                  [title]="d.dirty ? 'Save first' : 'Date sheet PDF (all classes)'"><i class="bi bi-file-earmark-pdf"></i> Date sheet PDF</button>
+        }
+        <button class="btn btn-secondary" (click)="closeDateSheet()">Close</button>
+        <button class="btn btn-primary" (click)="saveDateSheet()" [disabled]="saving || d.rows.length === 0 || (!d.dirty && d.also.size === 0)">
+          Save{{ d.also.size ? ' for ' + (d.also.size + 1) + ' classes' : '' }}
+        </button>
       </div>
     </div>
   </div>

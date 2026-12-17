@@ -50,6 +50,11 @@ export class SchoolRegistrationsComponent implements OnInit {
       this.tab = t && this.tabs.some(x => x.key === t) ? t : 'children';
       this.cdr.markForCheck();
     });
+    // Dashboard "New admission": open the form at once, then drop ?new= so a refresh doesn't reopen it
+    if (this.route.snapshot.queryParamMap.get('new') === '1') {
+      this.wizard = true;
+      this.router.navigate([], { relativeTo: this.route, queryParams: { new: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   setTab(t: RegistrationTab): void {

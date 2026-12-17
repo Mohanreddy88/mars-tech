@@ -1,12 +1,14 @@
 <div class="school-page" [class.embedded]="embedded">
 
   <div class="page-header">
-    <div [class.d-none]="embedded">
+    @if (!embedded) {
+    <div>
       <h3>Fee Collection</h3>
       <p>Pick a student, choose what they are paying for and enter the amount the parent hands over — any amount, it clears the
         earliest term first. Fees come from <a routerLink="/school/fees" [queryParams]="{ tab: 'master' }">Fees Master</a>; every payment also shows under
         <a routerLink="/school/fees" [queryParams]="{ tab: 'invoices' }">Fee Invoices</a>.</p>
     </div>
+    }
     <div class="header-actions">
       @if (day) {
         <button class="btn btn-outline-primary" (click)="showDay = true">
@@ -45,11 +47,16 @@
     </div>
 
     @if (balances; as b) {
-      <div class="tiles">
-        <div class="tile"><span>Total fees</span><strong>{{ b.summary.total | money:0 }}</strong></div>
-        <div class="tile ok"><span>Collected</span><strong>{{ b.summary.paid | money:0 }}</strong></div>
-        <div class="tile warn"><span>Balance</span><strong>{{ b.summary.balance | money:0 }}</strong></div>
-        <div class="tile bad"><span>Due by today</span><strong>{{ b.summary.dueNow | money:0 }}</strong><small>{{ b.summary.withBalance }} with a balance</small></div>
+      <div class="stat-tiles">
+        <div class="stat-tile tone-blue"><i class="bi bi-wallet2" aria-hidden="true"></i>
+          <div><div class="label">Total fees</div><div class="value">{{ b.summary.total | money:0 }}</div></div></div>
+        <div class="stat-tile tone-green"><i class="bi bi-check2-circle" aria-hidden="true"></i>
+          <div><div class="label">Collected</div><div class="value">{{ b.summary.paid | money:0 }}</div></div></div>
+        <div class="stat-tile tone-amber"><i class="bi bi-hourglass-split" aria-hidden="true"></i>
+          <div><div class="label">Balance</div><div class="value">{{ b.summary.balance | money:0 }}</div></div></div>
+        <div class="stat-tile tone-red"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <div><div class="label">Due by today</div><div class="value">{{ b.summary.dueNow | money:0 }}</div>
+          <div class="sub">{{ b.summary.withBalance }} with a balance</div></div></div>
       </div>
 
       <div class="table-card">

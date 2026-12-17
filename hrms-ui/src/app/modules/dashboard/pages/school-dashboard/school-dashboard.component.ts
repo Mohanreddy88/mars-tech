@@ -5,7 +5,7 @@ import { Subscription } from 'rxjs';
 import type { Chart } from 'chart.js';
 import { SchoolService, SchoolDashboard } from '../../../../core/services/school.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
-import { money } from '../../../../core/country';
+import { money, country } from '../../../../core/country';
 import { BranchService } from '../../../../core/services/branch.service';
 
 // chart.js is loaded only when the charts are drawn (keeps it out of the start-up bundle)
@@ -42,7 +42,11 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
 
   constructor(private school: SchoolService, private cdr: ChangeDetectorRef, private branchService: BranchService) {}
 
+  /** Branch admins have no HR pages: their quick actions leave those out. */
+  branchAdmin = false;
+
   ngOnInit(): void {
+    this.subs.add(this.branchService.info$.subscribe(i => { this.branchAdmin = !!i?.isBranchAdmin; this.cdr.markForCheck(); }));
     this.subs.add(this.school.unreadMessages$.subscribe(n => { this.unreadMessages = n; this.cdr.markForCheck(); }));
     this.school.getDashboard().subscribe({
       next: d => {
@@ -84,6 +88,97 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
       { label: 'New absence notes today', count: n.absenceNotesUnseen, icon: 'bi-envelope-paper', link: '/school/attendance' }
     ];
     return rows.filter(r => r.count > 0).sort((a, b) => b.count - a.count);
+  }
+
+  get isIndia(): boolean { return country().code === 'IN'; }
+
+  /** "Good morning" by the school's own clock hour isn't known here: use the browser's. */
+  get greeting(): string {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  }
+  get greetingIcon(): string {
+    const h = new Date().getHours();
+    return h < 17 ? 'bi-brightness-high-fill' : 'bi-moon-stars-fill';
+  }
+
+  get needsTotal(): number { return this.needs.reduce((s, n) => s + n.count, 0); }
+
+  get staffPercent(): number { return this.pct(this.data?.staff.present ?? 0, this.data?.staff.total ?? 0); }
+  get notMarked(): number { const s = this.data?.students; return s ? Math.max(0, s.total - s.marked) : 0; }
+  get staffNotIn(): number { const s = this.data?.staff; return s ? Math.max(0, s.total - s.present - s.onLeave) : 0; }
+
+  /** Ring (conic gradient) for today's children: present, late, absent, not marked. */
+  get studentRing(): string {
+    const s = this.data?.students;
+    if (!s || s.total === 0) return 'conic-gradient(#e2e8f0 0 100%)';
+    return this.ring([[s.present - s.late, '#16a34a'], [s.late, '#f59e0b'], [s.absent, '#dc2626']], s.total);
+  }
+  get staffRing(): string {
+    const s = this.data?.staff;
+    if (!s || s.total === 0) return 'conic-gradient(#e2e8f0 0 100%)';
+    return this.ring([[s.present, '#0891b2'], [s.onLeave, '#f59e0b']], s.total);
+  }
+  private ring(parts: [number, string][], total: number): string {
+    let at = 0;
+    const stops = parts.filter(p => p[0] > 0).map(([n, c]) => {
+      const from = at; at += n * 100 / total;
+      return `${c} ${from}% ${at}%`;
+    });
+    stops.push(`#e2e8f0 ${at}% 100%`);
+    return `conic-gradient(${stops.join(', ')})`;
+  }
+
+  /** Last 7 school days, bars scaled so small differences still show. */
+  get week(): { date: string; label: string; percent: number; present: number; height: number }[] {
+    const days = (this.data?.attendance.trend ?? []).slice(-7);
+    if (!days.length) return [];
+    const low = Math.max(0, Math.floor(Math.min(...days.map(d => d.percent)) / 10) * 10 - 10);
+    const todayIso = this.data!.today;
+    return days.map(d => ({
+      date: d.date, percent: d.percent, present: d.present,
+      label: d.date === todayIso ? 'Today' : new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+      height: Math.max(6, Math.round((d.percent - low) * 100 / Math.max(1, 100 - low)))
+    }));
+  }
+
+  /** Mini bars: last 5 school days' attendance and the last 6 months' fee collection. */
+  get attSpark(): number[] { return this.spark((this.data?.attendance.trend ?? []).slice(-5).map(d => d.percent)); }
+  get feeSpark(): number[] { return this.spark((this.data?.fees.months ?? []).slice(-6).map(m => m.collected)); }
+  private spark(values: number[]): number[] {
+    if (values.length < 2) return [];
+    const max = Math.max(...values, 1);
+    return values.map(v => Math.max(12, Math.round(v * 100 / max)));
+  }
+
+  /** This month's collection against last month's (null when there is no last month to compare). */
+  get feeChange(): number | null {
+    const m = this.data?.fees.months ?? [];
+    if (m.length < 2 || m[m.length - 2].collected <= 0) return null;
+    return Math.round((m[m.length - 1].collected - m[m.length - 2].collected) * 100 / m[m.length - 2].collected);
+  }
+
+  /** Quick actions: the pages used every day. HR ones only for the head office (branch admins have none). */
+  get quickActions(): { label: string; icon: string; colour: string; link: string; query?: Record<string, string> }[] {
+    const india = this.isIndia;
+    const list: { label: string; icon: string; colour: string; link: string; query?: Record<string, string>; hr?: boolean; india?: boolean }[] = [
+      { label: india ? 'New admission' : 'New registration', icon: 'bi-person-plus-fill', colour: '#2563eb', link: '/school/registrations/children', query: { new: '1' } },
+      { label: 'Classes', icon: 'bi-easel2-fill', colour: '#0d9488', link: '/school/classes' },
+      { label: 'Attendance', icon: 'bi-calendar2-check-fill', colour: '#16a34a', link: '/school/attendance' },
+      { label: india ? 'Fee collection' : 'Fees', icon: 'bi-cash-coin', colour: '#ea580c', link: '/school/fees', query: india ? { tab: 'collection' } : undefined },
+      { label: 'Exams', icon: 'bi-journal-bookmark-fill', colour: '#7c3aed', link: '/school/exams', india: true },
+      { label: 'Marks & results', icon: 'bi-clipboard-data-fill', colour: '#4f46e5', link: '/school/exams', query: { tab: 'marks' }, india: true },
+      { label: 'Timetable', icon: 'bi-clock-history', colour: '#0284c7', link: '/school/timetable' },
+      { label: 'Messages', icon: 'bi-chat-dots-fill', colour: '#e11d48', link: '/school/messages' },
+      { label: 'Announcements', icon: 'bi-megaphone-fill', colour: '#db2777', link: '/school/announcements' },
+      { label: 'Stories', icon: 'bi-images', colour: '#c026d3', link: '/school/stories' },
+      { label: 'Teachers & staff', icon: 'bi-people-fill', colour: '#0891b2', link: '/employees' },
+      { label: 'Leave', icon: 'bi-calendar-event-fill', colour: '#d97706', link: '/leave/requests', hr: true },
+      { label: 'Payroll', icon: 'bi-wallet2', colour: '#4338ca', link: '/payroll/list', hr: true },
+      { label: 'Reports', icon: 'bi-bar-chart-fill', colour: '#1d4ed8', link: '/reports', hr: true },
+      { label: 'Settings', icon: 'bi-gear-fill', colour: '#475569', link: '/master/company-settings', hr: true },
+    ];
+    return list.filter(q => (!q.india || india) && (!q.hr || !this.branchAdmin));
   }
 
   /** Bar width for a percentage (0–100). */

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Security.Claims;
 using ClosedXML.Excel;
 using HrmsApi.Data;
@@ -93,6 +94,7 @@ public class ExamsController : ControllerBase
         var s = await _db.Subjects.FindAsync(id) ?? throw new KeyNotFoundException("Subject not found.");
         if (await _db.ExamMarks.AnyAsync(m => m.SubjectId == id))
             return BadRequest(new { message = $"{s.Name} has marks entered. Mark it inactive instead, so the results are kept." });
+        _db.ExamSchedules.RemoveRange(await _db.ExamSchedules.IgnoreQueryFilters().Where(x => x.SubjectId == id).ToListAsync());
         _db.Subjects.Remove(s);
         await _db.SaveChangesAsync();
         await Audit("Deleted", "Subject", id.ToString(), $"Deleted subject {s.Name}");
@@ -148,6 +150,7 @@ public class ExamsController : ControllerBase
         var wanted = classIds.ToHashSet();
         var links = await _db.ClassSubjects.Where(x => x.SubjectId == subjectId).ToListAsync();
         _db.ClassSubjects.RemoveRange(links.Where(l => !wanted.Contains(l.ClassId)));
+        _db.ExamSchedules.RemoveRange(await _db.ExamSchedules.Where(x => x.SubjectId == subjectId && !wanted.Contains(x.ClassId)).ToListAsync());
         foreach (var c in wanted.Where(w => links.All(l => l.ClassId != w)))
             _db.ClassSubjects.Add(new ClassSubject { ClassId = c, SubjectId = subjectId });
         await _db.SaveChangesAsync();
@@ -246,6 +249,17 @@ public class ExamsController : ControllerBase
         if (req.ClassIds == null || req.ClassIds.Count == 0) return new { message = "Choose the classes that sit this exam.", field = "classIds" };
         if (await _db.SchoolClasses.CountAsync(c => req.ClassIds.Contains(c.Id)) != req.ClassIds.Distinct().Count())
             return new { message = "One of the classes no longer exists. Reload the page.", field = "classIds" };
+        if (!TryTime(req.ReportingTime, out _)) return new { message = "Enter the reporting time as hh:mm, e.g. 08:30.", field = "reportingTime" };
+        if (req.Centre?.Trim().Length > 120) return new { message = "The exam centre can have up to 120 characters.", field = "centre" };
+        if (req.Instructions?.Trim().Length > 1500) return new { message = "The instructions can have up to 1500 characters.", field = "instructions" };
+        // Papers already on the date sheet must stay inside the exam's days
+        if (id != null && (req.StartDate != null || req.EndDate != null))
+        {
+            var from = req.StartDate?.Date ?? DateTime.MinValue;
+            var to = req.EndDate?.Date ?? DateTime.MaxValue;
+            if (await _db.ExamSchedules.AnyAsync(x => x.ExamId == id && (x.Date < from || x.Date > to)))
+                return new { message = "Some papers on the date sheet fall outside these days. Change the date sheet first.", field = "startDate" };
+        }
         return null;
     }
 
@@ -256,7 +270,23 @@ public class ExamsController : ControllerBase
         e.MaxMarks = req.MaxMarks;
         e.StartDate = req.StartDate?.Date;
         e.EndDate = req.EndDate?.Date;
+        e.Centre = string.IsNullOrWhiteSpace(req.Centre) ? null : req.Centre.Trim();
+        TryTime(req.ReportingTime, out var reporting);
+        e.ReportingTime = reporting;
+        e.Instructions = string.IsNullOrWhiteSpace(req.Instructions) ? null : req.Instructions.Trim().Replace("\r\n", "\n");
     }
+
+    /// <summary>"HH:mm" → time of day; empty is fine (null). False only for text that isn't a time.</summary>
+    private static bool TryTime(string? text, out TimeSpan? time)
+    {
+        time = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!TimeOnly.TryParseExact(text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) return false;
+        time = t.ToTimeSpan();
+        return true;
+    }
+
+    private static string? Hm(TimeSpan? t) => t == null ? null : TimeOnly.FromTimeSpan(t.Value).ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private async Task SetExamClassesAsync(int examId, List<int>? classIds)
     {
@@ -264,6 +294,7 @@ public class ExamsController : ControllerBase
         var wanted = classIds.ToHashSet();
         var links = await _db.ExamClasses.Where(x => x.ExamId == examId).ToListAsync();
         _db.ExamClasses.RemoveRange(links.Where(l => !wanted.Contains(l.ClassId)));
+        _db.ExamSchedules.RemoveRange(await _db.ExamSchedules.Where(x => x.ExamId == examId && !wanted.Contains(x.ClassId)).ToListAsync());
         foreach (var c in wanted.Where(w => links.All(l => l.ClassId != w)))
             _db.ExamClasses.Add(new ExamClass { ExamId = examId, ClassId = c });
         await _db.SaveChangesAsync();
@@ -453,27 +484,246 @@ public class ExamsController : ControllerBase
             .OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();
         if (exams.Count == 0) return BadRequest(new { message = "This class has no exams this year." });
         var (subjects, results) = await ResultsAsync(exams, classId, withRemarks: null);
+        // The class teacher's words from the latest exam that has a remark (the grade's word only when none was written)
+        var latest = await ExamResults.LatestRemarksAsync(_db, exams);
+        results = results.Select(r => latest.TryGetValue(r.StudentId, out var text) ? r with { Remark = text } : r).ToList();
         return await CardsPdfAsync(exams, classId, studentId, subjects, results, $"Annual {year.Name}");
     }
 
-    /// <summary>GET /api/school/exams/{examId}/hall-tickets?classId= — hall tickets of the class (2 per A4 page).</summary>
+    /// <summary>
+    /// GET /api/school/exams/{examId}/hall-tickets?classId=&amp;studentId= — hall tickets of the class, or of one
+    /// child (2 per A4 page), with each subject's date and time from the date sheet.
+    /// </summary>
     [HttpGet("{examId:int}/hall-tickets")]
-    public async Task<IActionResult> HallTickets(int examId, [FromQuery] int classId)
+    public async Task<IActionResult> HallTickets(int examId, [FromQuery] int classId, [FromQuery] int? studentId)
     {
         var (exam, problem) = await CheckAccessAsync(examId, classId);
         if (problem != null) return problem;
         var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
-        var subjects = await SubjectsOfClassAsync(classId);
+        var papers = await PapersAsync(examId, classId);
         var students = await StudentsOfClassAsync(classId);
-        if (students.Count == 0) return BadRequest(new { message = "No children in this class." });
+        if (studentId != null) students = students.Where(s => s.id == studentId).ToList();
+        if (students.Count == 0) return BadRequest(new { message = studentId == null ? "No children in this class." : "The child is not in this class." });
         var ids = students.Select(s => s.id).ToList();
-        var fathers = await FathersAsync(ids);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
         var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
             .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
-        var tickets = students.Select(s => new HallTicket(s.name, fathers.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
+        var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
             photos.GetValueOrDefault(s.id))).ToList();
-        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, subjects.Select(x => x.Name).ToList());
-        return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(cls.Name)}.pdf");
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
+        var who = studentId == null ? cls.Name : students[0].name;
+        return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
+    }
+
+    // ── Date sheet ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/schedule — the date sheet for editing: every class that sits the exam,
+    /// with each subject it takes and that paper's date and times (null = not set).
+    /// </summary>
+    [HttpGet("{examId:int}/schedule")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> GetSchedule(int examId)
+    {
+        var exam = await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId) ?? throw new KeyNotFoundException("Exam not found.");
+        var classIds = await _db.ExamClasses.Where(x => x.ExamId == examId).Select(x => x.ClassId).ToListAsync();
+        var classes = (await ClassListAsync()).Where(c => classIds.Contains(c.Id)).ToList();
+        var subjects = await _db.ClassSubjects.AsNoTracking().Where(cs => classIds.Contains(cs.ClassId) && cs.Subject.IsActive)
+            .OrderBy(cs => cs.Subject.SortOrder).ThenBy(cs => cs.Subject.Name)
+            .Select(cs => new { cs.ClassId, cs.SubjectId, cs.Subject.Name, cs.Subject.Code }).ToListAsync();
+        var rows = await _db.ExamSchedules.AsNoTracking().Where(x => x.ExamId == examId).ToListAsync();
+        return Ok(new
+        {
+            exam = new { exam.Id, exam.Name, exam.StartDate, exam.EndDate },
+            classes = classes.Select(c => new
+            {
+                c.Id, c.Name,
+                subjects = subjects.Where(s => s.ClassId == c.Id).Select(s =>
+                {
+                    var r = rows.FirstOrDefault(x => x.ClassId == c.Id && x.SubjectId == s.SubjectId);
+                    return new { s.SubjectId, s.Name, s.Code, date = r?.Date, startTime = Hm(r?.StartTime), endTime = Hm(r?.EndTime) };
+                })
+            })
+        });
+    }
+
+    /// <summary>
+    /// PUT /api/school/exams/{examId}/schedule — sets the date sheet of one or more classes to the same papers
+    /// (a subject without a date is taken off). Subjects a class doesn't take are skipped for that class.
+    /// Two papers of a class on one day need times that don't overlap.
+    /// </summary>
+    [HttpPut("{examId:int}/schedule")]
+    [HeadOfficeOnly]   // exams are shared by every branch
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> SaveSchedule(int examId, [FromBody] ScheduleRequest req)
+    {
+        var exam = await _db.Exams.FirstOrDefaultAsync(e => e.Id == examId) ?? throw new KeyNotFoundException("Exam not found.");
+        var classIds = (req.ClassIds ?? new()).Distinct().ToList();
+        if (classIds.Count == 0) return BadRequest(new { message = "Choose the class(es) this date sheet is for." });
+        var sitting = await _db.ExamClasses.Where(x => x.ExamId == examId && classIds.Contains(x.ClassId)).Select(x => x.ClassId).ToListAsync();
+        if (sitting.Count != classIds.Count) return BadRequest(new { message = $"One of the classes doesn't sit {exam.Name}. Reload the page." });
+
+        // Read and check the papers
+        var papers = new List<(int subjectId, DateTime date, TimeSpan? start, TimeSpan? end)>();
+        foreach (var r in (req.Rows ?? new()).Where(r => r.Date != null).DistinctBy(r => r.SubjectId))
+        {
+            if (!TryTime(r.StartTime, out var start) || !TryTime(r.EndTime, out var end))
+                return BadRequest(new { message = "Enter times as hh:mm, e.g. 09:30.", subjectId = r.SubjectId });
+            if (start == null && end != null) return BadRequest(new { message = "Enter the start time too.", subjectId = r.SubjectId });
+            if (start != null && end != null && end <= start) return BadRequest(new { message = "The end time must be after the start time.", subjectId = r.SubjectId });
+            var date = r.Date!.Value.Date;
+            if ((exam.StartDate != null && date < exam.StartDate) || (exam.EndDate != null && date > exam.EndDate))
+                return BadRequest(new { message = $"{exam.Name} runs {exam.StartDate:dd-MM-yyyy} to {exam.EndDate:dd-MM-yyyy}: choose a date in between, or change the exam's days.", subjectId = r.SubjectId });
+            papers.Add((r.SubjectId, date, start, end));
+        }
+        var names = await _db.Subjects.Where(x => papers.Select(p => p.subjectId).Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name);
+        if (names.Count != papers.Count) return BadRequest(new { message = "One of the subjects no longer exists. Reload the page." });
+        foreach (var day in papers.GroupBy(p => p.date).Where(g => g.Count() > 1))
+        {
+            var list = day.OrderBy(p => p.start).ToList();
+            if (list.Any(p => p.start == null))
+                return BadRequest(new { message = $"{string.Join(" and ", list.Select(p => names[p.subjectId]))} are both on {day.Key:dd-MM-yyyy}: give their times." });
+            for (var i = 1; i < list.Count; i++)
+                if (list[i].start < (list[i - 1].end ?? list[i - 1].start))
+                    return BadRequest(new { message = $"{names[list[i - 1].subjectId]} and {names[list[i].subjectId]} overlap on {day.Key:dd-MM-yyyy}." });
+        }
+
+        var takes = await _db.ClassSubjects.Where(cs => classIds.Contains(cs.ClassId)).Select(cs => new { cs.ClassId, cs.SubjectId }).ToListAsync();
+        var existing = await _db.ExamSchedules.Where(x => x.ExamId == examId && classIds.Contains(x.ClassId)).ToListAsync();
+        var skipped = 0;
+        foreach (var classId in classIds)
+        {
+            var own = takes.Where(t => t.ClassId == classId).Select(t => t.SubjectId).ToHashSet();
+            skipped += papers.Count(p => !own.Contains(p.subjectId));
+            var mine = papers.Where(p => own.Contains(p.subjectId)).ToList();
+            foreach (var row in existing.Where(x => x.ClassId == classId && mine.All(p => p.subjectId != x.SubjectId)))
+                _db.ExamSchedules.Remove(row);
+            foreach (var p in mine)
+            {
+                var row = existing.FirstOrDefault(x => x.ClassId == classId && x.SubjectId == p.subjectId);
+                if (row == null) _db.ExamSchedules.Add(row = new ExamSchedule { ExamId = examId, ClassId = classId, SubjectId = p.subjectId });
+                row.Date = p.date; row.StartTime = p.start; row.EndTime = p.end;
+            }
+        }
+        await _db.SaveChangesAsync();
+        var classNames = await _db.SchoolClasses.Where(c => classIds.Contains(c.Id)).OrderBy(c => c.SortOrder).Select(c => c.Name).ToListAsync();
+        await Audit("Updated", "ExamSchedule", examId.ToString(), $"{exam.Name} date sheet of {string.Join(", ", classNames)}: {papers.Count} paper(s)");
+        return Ok(new { saved = papers.Count, skipped });
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/date-sheet?classId= — the date sheet (PDF) of every class that sits the exam,
+    /// or of one class (class teachers: their own). Classes with the same days and times share a table.
+    /// </summary>
+    [HttpGet("{examId:int}/date-sheet")]
+    public async Task<IActionResult> DateSheet(int examId, [FromQuery] int? classId)
+    {
+        Exam exam;
+        List<int> classIds;
+        if (classId != null)
+        {
+            var (e, problem) = await CheckAccessAsync(examId, classId.Value);
+            if (problem != null) return problem;
+            exam = e!;
+            classIds = new() { classId.Value };
+        }
+        else
+        {
+            var me = await SchoolViewer.LoadAsync(_db, User);
+            if (me == null || !me.IsAdmin) return Forbid();
+            exam = await _db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId) ?? throw new KeyNotFoundException("Exam not found.");
+            classIds = await _db.ExamClasses.Where(x => x.ExamId == examId).Select(x => x.ClassId).ToListAsync();
+        }
+        var classes = (await ClassListAsync()).Where(c => classIds.Contains(c.Id)).ToList();
+        var groups = new List<(List<string> classes, List<ExamPaper> papers, string key)>();
+        foreach (var c in classes)
+        {
+            var papers = (await PapersAsync(examId, c.Id)).Where(p => p.Date != null).ToList();
+            if (papers.Count == 0) continue;
+            var key = string.Join("|", papers.Select(p => $"{p.Subject}@{p.Date:yyyyMMdd}{p.Start}{p.End}"));
+            var same = groups.FirstOrDefault(g => g.key == key);
+            if (same.classes != null) same.classes.Add(c.Name);
+            else groups.Add((new List<string> { c.Name }, papers, key));
+        }
+        if (groups.Count == 0)
+            return BadRequest(new { message = $"No dates are set for {exam.Name} yet. Fill in the date sheet under Exams & Subjects → Exams." });
+
+        var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exam.AcademicYearId);
+        var pdf = ExamsPdf.DateSheet(await _settings.GetAsync(), exam, year.Name, groups.Select(g => new DateSheetGroup(g.classes, g.papers)).ToList());
+        var who = classId == null ? "All" : classes.First().Name;
+        return File(pdf, "application/pdf", $"Date-Sheet-{Safe(exam.Name)}-{Safe(who)}.pdf");
+    }
+
+    /// <summary>The class's subjects in this exam with their date sheet rows, dated papers first.</summary>
+    private async Task<List<ExamPaper>> PapersAsync(int examId, int classId)
+    {
+        var subjects = await SubjectsOfClassAsync(classId);
+        var rows = await _db.ExamSchedules.AsNoTracking().Where(x => x.ExamId == examId && x.ClassId == classId).ToListAsync();
+        return ExamPaper.InOrder(subjects.Select(s =>
+        {
+            var r = rows.FirstOrDefault(x => x.SubjectId == s.Id);
+            return new ExamPaper(s.Name, r?.Date, r?.StartTime, r?.EndTime);
+        }));
+    }
+
+    // ── Principal's signature and school seal (printed on hall tickets, date sheets, progress cards) ──
+
+    /// <summary>GET /api/school/exams/signatures — whether each image is uploaded.</summary>
+    [HttpGet("signatures")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> Signatures()
+    {
+        var s = await _settings.GetAsync();
+        return Ok(new { signature = s.PrincipalSignatureData != null, seal = s.SchoolSealData != null, version = s.UpdatedAt.Ticks });
+    }
+
+    /// <summary>GET /api/school/exams/signatures/{kind} — the image itself (kind = signature | seal), for the preview.</summary>
+    [HttpGet("signatures/{kind}")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> SignatureImage(string kind)
+    {
+        var s = await _settings.GetAsync();
+        var bytes = kind == "signature" ? s.PrincipalSignatureData : kind == "seal" ? s.SchoolSealData : null;
+        if (bytes == null) return NotFound();
+        return File(bytes, CompanySettings.DetectLogoType(bytes) ?? "application/octet-stream");
+    }
+
+    /// <summary>POST /api/school/exams/signatures/{kind} — PNG or JPEG, up to 300 KB (a PNG with a clear background looks best).</summary>
+    [HttpPost("signatures/{kind}")]
+    [HeadOfficeOnly]
+    [Authorize(Roles = UserAccess.Admin)]
+    [RequestSizeLimit(CompanySettings.MaxSignatureBytes + 64 * 1024)]
+    public async Task<IActionResult> UploadSignature(string kind, IFormFile? file)
+    {
+        if (kind is not ("signature" or "seal")) return NotFound();
+        if (file == null || file.Length == 0) return BadRequest(new { message = "Choose a PNG or JPEG image." });
+        if (file.Length > CompanySettings.MaxSignatureBytes) return BadRequest(new { message = "The image must be 300 KB or smaller." });
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        var bytes = ms.ToArray();
+        if (CompanySettings.DetectLogoType(bytes) == null) return BadRequest(new { message = "The image must be a PNG or JPEG." });
+        if (CertificatesPdf.SafeImage(bytes) == null) return BadRequest(new { message = "This image can't be read. Save it again as PNG or JPEG." });
+
+        var s = await _settings.GetAsync();
+        if (kind == "signature") s.PrincipalSignatureData = bytes; else s.SchoolSealData = bytes;
+        s.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "CompanySettings", "0", kind == "signature" ? "Uploaded the principal's signature" : "Uploaded the school seal");
+        return Ok();
+    }
+
+    [HttpDelete("signatures/{kind}")]
+    [HeadOfficeOnly]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> DeleteSignature(string kind)
+    {
+        if (kind is not ("signature" or "seal")) return NotFound();
+        var s = await _settings.GetAsync();
+        if (kind == "signature") s.PrincipalSignatureData = null; else s.SchoolSealData = null;
+        s.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "CompanySettings", "0", kind == "signature" ? "Removed the principal's signature" : "Removed the school seal");
+        return NoContent();
     }
 
     /// <summary>GET /api/school/exams/{examId}/results/excel?classId= — the class result sheet as Excel.</summary>
@@ -585,25 +835,19 @@ public class ExamsController : ControllerBase
         var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
         var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
         var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
-        var fathers = await FathersAsync(ids);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
         // Per exam results for the annual card's columns
         var perExam = new Dictionary<int, List<StudentResult>>();
         if (exams.Count > 1)
             foreach (var e in exams) perExam[e.Id] = (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
 
-        var cards = chosen.Select(r => new ProgressCard(r, cls.Name, fathers.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
+        var cards = chosen.Select(r => new ProgressCard(r, cls.Name, parents.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
             exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null)).ToList();
         var pdf = ExamsPdf.ProgressCards(await _settings.GetAsync(), title, year.Name, cards, await ExamResults.ScaleAsync(_db));
         var name = studentId == null ? cls.Name : chosen[0].FullName;
         await Audit("Printed", "Exam", exams[0].Id.ToString(), $"Printed {title} progress card(s): {name}");
         return File(pdf, "application/pdf", $"Progress-{Safe(title)}-{Safe(name)}.pdf");
     }
-
-    private async Task<Dictionary<int, string>> FathersAsync(List<int> ids) =>
-        (await _db.StudentParents.AsNoTracking().Where(sp => ids.Contains(sp.StudentId))
-            .Select(sp => new { sp.StudentId, sp.Parent.FullName, sp.Parent.Relationship }).ToListAsync())
-        .GroupBy(x => x.StudentId)
-        .ToDictionary(g => g.Key, g => (g.FirstOrDefault(x => x.Relationship == "Father") ?? g.First()).FullName);
 
     private Task<List<ClassItem>> ClassListAsync() =>
         _db.SchoolClasses.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
@@ -612,9 +856,12 @@ public class ExamsController : ControllerBase
     private async Task<List<ExamDto>> ExamsOfYearAsync(int yearId) =>
         (await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == yearId).OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
             .Select(e => new { e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder,
-                classIds = e.Classes.Select(c => c.ClassId).ToList(), marks = _db.ExamMarks.Count(m => m.ExamId == e.Id) })
+                e.Centre, e.ReportingTime, e.Instructions,
+                classIds = e.Classes.Select(c => c.ClassId).ToList(), marks = _db.ExamMarks.Count(m => m.ExamId == e.Id),
+                papers = _db.ExamSchedules.Count(x => x.ExamId == e.Id) })
             .ToListAsync())
-        .Select(e => new ExamDto(e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder, e.classIds, e.marks)).ToList();
+        .Select(e => new ExamDto(e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder, e.classIds, e.marks,
+            e.Centre, Hm(e.ReportingTime), e.Instructions, e.papers)).ToList();
 
     private static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
 
@@ -627,7 +874,10 @@ public class ExamsController : ControllerBase
 public sealed record ClassItem(int Id, string Name, int Children);
 
 public sealed record ExamDto(int Id, string Name, string Kind, decimal MaxMarks, DateTime? StartDate, DateTime? EndDate,
-    bool IsLocked, int SortOrder, List<int> ClassIds, int Marks);
+    bool IsLocked, int SortOrder, List<int> ClassIds, int Marks,
+    string? Centre, string? ReportingTime, string? Instructions,
+    /// <summary>Papers on the date sheet (all classes).</summary>
+    int Papers);
 
 public class SubjectRequest
 {
@@ -654,6 +904,28 @@ public class ExamRequest
     public List<int>? ClassIds { get; set; }
     /// <summary>Results are final: no more changes to marks.</summary>
     public bool IsLocked { get; set; }
+    [StringLength(120)] public string? Centre { get; set; }
+    /// <summary>"HH:mm"; empty = not printed.</summary>
+    public string? ReportingTime { get; set; }
+    /// <summary>One rule per line.</summary>
+    [StringLength(1500)] public string? Instructions { get; set; }
+}
+
+public class ScheduleRequest
+{
+    /// <summary>The classes that get these papers (the same days and times).</summary>
+    public List<int>? ClassIds { get; set; }
+    public List<ScheduleRow>? Rows { get; set; }
+}
+
+public class ScheduleRow
+{
+    public int SubjectId { get; set; }
+    /// <summary>Null = no paper (taken off the date sheet).</summary>
+    public DateTime? Date { get; set; }
+    /// <summary>"HH:mm".</summary>
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
 }
 
 public class GradeBandRequest

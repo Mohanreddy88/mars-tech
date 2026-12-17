@@ -701,6 +701,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<byte[]>("PrincipalSignatureData")
+                        .HasColumnType("bytea");
+
                     b.Property<string>("RegistrationNo")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -752,6 +755,9 @@ namespace HrmsApi.Migrations
 
                     b.Property<DateTime?>("SchoolRemindedOn")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<byte[]>("SchoolSealData")
+                        .HasColumnType("bytea");
 
                     b.Property<string>("SchoolStart")
                         .IsRequired()
@@ -1212,11 +1218,19 @@ namespace HrmsApi.Migrations
                     b.Property<int>("AcademicYearId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Centre")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
 
                     b.Property<bool>("IsLocked")
                         .HasColumnType("boolean");
@@ -1234,6 +1248,9 @@ namespace HrmsApi.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<TimeSpan?>("ReportingTime")
+                        .HasColumnType("interval");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
@@ -1329,6 +1346,44 @@ namespace HrmsApi.Migrations
                     b.HasIndex("StudentId");
 
                     b.ToTable("ExamRemarks", (string)null);
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.ExamSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClassId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<TimeSpan?>("EndTime")
+                        .HasColumnType("interval");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeSpan?>("StartTime")
+                        .HasColumnType("interval");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId");
+
+                    b.HasIndex("SubjectId");
+
+                    b.HasIndex("ExamId", "ClassId", "SubjectId")
+                        .IsUnique();
+
+                    b.ToTable("ExamSchedules", (string)null);
                 });
 
             modelBuilder.Entity("HrmsApi.Models.FeeHead", b =>
@@ -4391,6 +4446,33 @@ namespace HrmsApi.Migrations
                     b.Navigation("Exam");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.ExamSchedule", b =>
+                {
+                    b.HasOne("HrmsApi.Models.SchoolClass", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmsApi.Models.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmsApi.Models.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Class");
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("Subject");
                 });
 
             modelBuilder.Entity("HrmsApi.Models.FeeHead", b =>

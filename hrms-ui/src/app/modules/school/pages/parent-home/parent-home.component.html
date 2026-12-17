@@ -9,32 +9,38 @@
       <p>Please contact the school office.</p>
     </div>
   } @else {
-    <div class="hello">
-      <h3>{{ greeting() }}, {{ me?.name }}</h3>
-      <p>{{ branding?.isConfigured ? branding!.displayName + ' · parent portal' : 'Parent portal' }}</p>
-    </div>
+    <section class="hello">
+      <div class="hello-icon" aria-hidden="true"><i class="bi bi-house-heart-fill"></i></div>
+      <div class="hello-text">
+        <h3>{{ greeting() }}, {{ me?.name }}</h3>
+        <p>{{ today | date:'EEEE, d MMMM y' }} · {{ branding?.isConfigured ? branding!.displayName + ' · parent portal' : 'Parent portal' }}</p>
+      </div>
+      @if (unreadMessages > 0) {
+        <a class="hello-badge" routerLink="/parent/messages"><i class="bi bi-chat-dots-fill"></i> {{ unreadMessages }} unread {{ unreadMessages === 1 ? 'message' : 'messages' }}</a>
+      }
+    </section>
 
     <app-banner-carousel [banners]="banners" />
 
     <div class="quick">
-      <a class="quick-card" routerLink="/parent/messages">
+      <a class="quick-card" routerLink="/parent/messages" style="--c:#e11d48">
         <i class="bi bi-chat-dots-fill"></i>
         <div><strong>Messages</strong><span>{{ unreadMessages > 0 ? unreadMessages + ' unread' : 'Talk to the teacher or office' }}</span></div>
         @if (unreadMessages > 0) { <span class="unread-dot">{{ unreadMessages }}</span> }
       </a>
-      <a class="quick-card" routerLink="/parent/announcements">
+      <a class="quick-card" routerLink="/parent/announcements" style="--c:#db2777">
         <i class="bi bi-megaphone-fill"></i>
         <div><strong>Announcements</strong><span>Notices from the school</span></div>
       </a>
-      <a class="quick-card" routerLink="/parent/stories">
+      <a class="quick-card" routerLink="/parent/stories" style="--c:#c026d3">
         <i class="bi bi-images"></i>
         <div><strong>Stories</strong><span>Class photos and videos</span></div>
       </a>
-      <a class="quick-card" routerLink="/parent/account">
+      <a class="quick-card" routerLink="/parent/account" style="--c:#0891b2">
         <i class="bi bi-person-vcard-fill"></i>
         <div><strong>My account</strong><span>Your details, contacts and pick-up people</span></div>
       </a>
-      <a class="quick-card" routerLink="/parent/fees">
+      <a class="quick-card" routerLink="/parent/fees" style="--c:#ea580c">
         <i class="bi bi-cash-coin"></i>
         <div><strong>Fees</strong><span>Invoices, payments and receipts</span></div>
       </a>
@@ -72,11 +78,11 @@
             <!-- Right: what the parent can do (same as the app's home tiles) -->
             <div class="child-do">
               <div class="do-grid">
-                <a class="btn btn-success btn-sm" [routerLink]="['/parent/child', c.id]"><i class="bi bi-sun"></i> Today</a>
-                <a class="btn btn-outline-success btn-sm" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'report' }"><i class="bi bi-journal-heart"></i> Daily report</a>
-                <a class="btn btn-outline-success btn-sm" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'attendance' }"><i class="bi bi-calendar-check"></i> Attendance</a>
-                <a class="btn btn-outline-danger btn-sm" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'notes' }"><i class="bi bi-pencil-square"></i> Absence / pickup</a>
-                <a class="btn btn-outline-primary btn-sm" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'timetable' }"><i class="bi bi-clock-history"></i> Timetable</a>
+                <a class="do" style="--c:#16a34a" [routerLink]="['/parent/child', c.id]"><i class="bi bi-sun-fill"></i> Today</a>
+                <a class="do" style="--c:#0d9488" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'report' }"><i class="bi bi-journal-heart"></i> Daily report</a>
+                <a class="do" style="--c:#2563eb" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'attendance' }"><i class="bi bi-calendar-check"></i> Attendance</a>
+                <a class="do" style="--c:#dc2626" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'notes' }"><i class="bi bi-pencil-square"></i> Absence / pickup</a>
+                <a class="do" style="--c:#0284c7" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'timetable' }"><i class="bi bi-clock-history"></i> Timetable</a>
               </div>
               <div class="do-message">
                 <button class="btn btn-primary btn-sm" (click)="message(c, 'Teacher')" [disabled]="opening !== null">
@@ -104,11 +110,14 @@
       <div class="latest">
         @for (a of announcements; track a.id) {
           <a class="latest-item" routerLink="/parent/announcements" [class.unread]="!a.isRead">
+            <i class="bi bi-megaphone-fill latest-ic" aria-hidden="true"></i>
+            <div class="latest-body">
             <div class="row1">
               <strong>{{ a.title }}</strong>
               <span class="cell-sub">{{ utc(a.createdAt) | date: 'd MMM' }}</span>
             </div>
             <div class="cell-sub">{{ a.className ? 'Class ' + a.className : 'All parents' }} · {{ a.body.length > 120 ? (a.body | slice: 0:120) + '…' : a.body }}</div>
+            </div>
           </a>
         }
       </div>
