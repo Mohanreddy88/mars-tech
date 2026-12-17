@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/branches.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/widgets/back_to_home.dart';
 import '../../../core/widgets/home_tiles.dart';
 import '../../auth/application/auth_controller.dart';
@@ -34,6 +35,7 @@ class AdminMoreScreen extends ConsumerWidget {
     final session = ref.watch(authControllerProvider);
     final me = ref.watch(schoolMeProvider).valueOrNull;
     final school = me != null && me.isStaff;
+    final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
     final branchAdmin = ref.watch(isBranchAdminProvider);
     final unread = school ? ref.watch(schoolUnreadProvider).valueOrNull?.messages ?? 0 : 0;
     final claims = school ? ref.watch(staffTodayProvider).valueOrNull?.feeClaimsPending ?? 0 : 0;
@@ -99,6 +101,8 @@ class AdminMoreScreen extends ConsumerWidget {
                     badge: unread),
                 HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
                 HomeTile('Fees', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolFees), badge: claims),
+                if (india)
+                  HomeTile('Marks & results', Icons.grading_outlined, TileColors.report, () => open(Routes.schoolExams)),
                 HomeTile('Stories', Icons.collections_outlined, TileColors.today, () => open(Routes.schoolStories)),
                 HomeTile('Timetable', Icons.calendar_view_week_outlined, TileColors.teacher, () => open(Routes.schoolAdminTimetable)),
                 if (branchAdmin)

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/utils/file_opener.dart';
+import '../../../../core/utils/company_country.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/status_chip.dart';
@@ -279,17 +280,17 @@ class _Body extends StatelessWidget {
         ], 'Gross pay', p.grossIncome),
         const SizedBox(height: 12),
         _Lines('Deductions', [
-          ('EPF${rate(p.epfEmployeeRate)}', p.epf, true),
-          ('SOCSO', p.socso, true),
-          ('EIS', p.eis, true),
-          ('Tax (PCB)', p.tax, true),
+          ('${StatLabels.current.epf}${rate(p.epfEmployeeRate)}', p.epf, true),
+          (StatLabels.current.socso, p.socso, true),
+          (StatLabels.current.eis, p.eis, true),
+          (StatLabels.current.taxLong, p.tax, true),
           if (p.otherDeductions > 0) ('Other (unpaid leave / adjustments)', p.otherDeductions, true),
         ], 'Total deductions', -p.totalDeductions),
         const SizedBox(height: 12),
         _Lines('Employer contributions', [
-          ('EPF${rate(p.epfEmployerRate)}', p.epfEmployer, false),
-          ('SOCSO', p.socsoEmployer, false),
-          ('EIS', p.eisEmployer, false),
+          ('${StatLabels.current.epf}${rate(p.epfEmployerRate)}', p.epfEmployer, false),
+          (StatLabels.current.socso, p.socsoEmployer, false),
+          if (StatLabels.current.hasEmployerEis) (StatLabels.current.eis, p.eisEmployer, false),
         ], 'Total', p.employerContributions),
         const SizedBox(height: 12),
         Card(

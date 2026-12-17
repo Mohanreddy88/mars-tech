@@ -389,7 +389,8 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
                   decoration: boxDecoration('Invoice'),
                   items: [
                     for (final i in d.openInvoices)
-                      DropdownMenuItem(value: i.id, child: Text('${i.invoiceNo} · balance ${money(i.balance)}')),
+                      DropdownMenuItem(value: i.id, child: Text('${i.invoiceNo}${i.title != null ? ' · ${i.title}' : ''} · balance ${money(i.balance)}',
+                          overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) => set(() => invoiceId = v),
                 ),
@@ -421,6 +422,7 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
       error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(_depositsProvider)),
       data: (rows) {
         final held = rows.where((r) => r.held).fold(0.0, (a, r) => a + r.amount);
+        final notPaid = rows.where((r) => r.notPaid).fold(0.0, (a, r) => a + r.amount);
         return RefreshIndicator(
           onRefresh: () => ref.refresh(_depositsProvider(_all).future),
           child: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
@@ -430,7 +432,8 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
               value: _all,
               onChanged: (v) => setState(() => _all = v),
             ),
-            Text('Held: ${money(held)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('Held (paid): ${money(held)}${notPaid > 0 ? ' · not paid yet: ${money(notPaid)}' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             if (rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No deposits held.'))),
             for (final d in rows)
@@ -441,10 +444,11 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
                     '${d.description} ${money(d.amount)}',
                     if (d.invoiceNo != null) 'billed on ${d.invoiceNo}',
                     if (d.note != null) d.note!,
+                    if (d.notPaid) 'collect it under Fee Collection',
                   ].join(' · ')),
                   trailing: d.held
                       ? TextButton(onPressed: () => _return(d), child: const Text('Return'))
-                      : Pill(d.status, tone: PillTone.good),
+                      : Pill(d.stateLabel, tone: d.notPaid ? PillTone.bad : PillTone.good),
                 ),
               ),
           ]),

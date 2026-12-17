@@ -285,7 +285,7 @@ class _Header extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Hello, $username',
+                Text('${greetingNow()}, $username',
                     style: text.titleLarge
                         ?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w600)),
                 Text(

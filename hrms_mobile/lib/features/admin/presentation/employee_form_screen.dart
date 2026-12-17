@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../profile/data/profile_repository.dart' show banksProvider;
 import '../../../core/utils/phone.dart';
@@ -158,18 +159,18 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             _text('Income tax number (optional)', _d.taxNumber, (v) => _d.taxNumber = v,
                 caps: TextCapitalization.characters),
             _gap,
-            Text('EPF rate overrides — leave empty to use the company rates',
+            Text('${StatLabels.current.epf} rate overrides — leave empty to use the company rates',
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             _gap,
             Row(children: [
               Expanded(
-                child: _text('Employee EPF %', _d.epfEmployeeRateOverride == null ? '' : _fmtNum(_d.epfEmployeeRateOverride!),
+                child: _text('Employee ${StatLabels.current.epf} %', _d.epfEmployeeRateOverride == null ? '' : _fmtNum(_d.epfEmployeeRateOverride!),
                     (v) => _d.epfEmployeeRateOverride = v.trim().isEmpty ? null : double.tryParse(v),
                     keyboard: const TextInputType.numberWithOptions(decimal: true), decimal: true),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _text('Employer EPF %', _d.epfEmployerRateOverride == null ? '' : _fmtNum(_d.epfEmployerRateOverride!),
+                child: _text('Employer ${StatLabels.current.epf} %', _d.epfEmployerRateOverride == null ? '' : _fmtNum(_d.epfEmployerRateOverride!),
                     (v) => _d.epfEmployerRateOverride = v.trim().isEmpty ? null : double.tryParse(v),
                     keyboard: const TextInputType.numberWithOptions(decimal: true), decimal: true),
               ),
