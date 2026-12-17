@@ -46,12 +46,12 @@
 
       <div class="form-group">
         <label>From Date</label>
-        <input type="date" [(ngModel)]="filterFrom" class="form-control">
+        <app-date-input [(ngModel)]="filterFrom" inputClass="form-control" />
       </div>
 
       <div class="form-group">
         <label>To Date</label>
-        <input type="date" [(ngModel)]="filterTo" class="form-control">
+        <app-date-input [(ngModel)]="filterTo" inputClass="form-control" />
       </div>
 
       <div class="filter-actions">

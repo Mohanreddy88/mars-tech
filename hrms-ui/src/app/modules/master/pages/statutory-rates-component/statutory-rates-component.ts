@@ -9,6 +9,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { IndiaStatutoryRatesComponent } from './india-statutory-rates.component';
 import { country } from '../../../../core/country';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 type EditorMode = 'create' | 'edit' | 'copy';
 
 /**
@@ -18,7 +19,7 @@ type EditorMode = 'create' | 'edit' | 'copy';
 @Component({
   selector: 'app-statutory-rates',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmModalComponent, IndiaStatutoryRatesComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, ConfirmModalComponent, IndiaStatutoryRatesComponent],
   templateUrl: './statutory-rates-component.html',
   styleUrls: ['./statutory-rates-component.scss']
 })

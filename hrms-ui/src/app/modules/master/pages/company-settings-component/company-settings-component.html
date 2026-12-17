@@ -187,13 +187,13 @@
               </div>
             }
             <div class="times-grid">
-              <label>School starts <input type="time" [(ngModel)]="times.start" name="tStart" /></label>
-              <label>Late after <input type="time" [(ngModel)]="times.lateAfter" name="tLate" /></label>
-              <label>Absent if not in by <input type="time" [(ngModel)]="times.absentAfter" name="tAbsent" /></label>
-              <label>Half day ends <input type="time" [(ngModel)]="times.halfDayEnd" name="tHalf" /></label>
-              <label>Full day ends <input type="time" [(ngModel)]="times.fullDayEnd" name="tFull" /></label>
-              <label>Daycare ends <input type="time" [(ngModel)]="times.daycareEnd" name="tDay" /></label>
-              <label>Automatic check-out at <input type="time" [(ngModel)]="times.autoCheckOutAt" name="tAuto" /></label>
+              <label>School starts <app-time-input [(ngModel)]="times.start" name="tStart" /></label>
+              <label>Late after <app-time-input [(ngModel)]="times.lateAfter" name="tLate" /></label>
+              <label>Absent if not in by <app-time-input [(ngModel)]="times.absentAfter" name="tAbsent" /></label>
+              <label>Half day ends <app-time-input [(ngModel)]="times.halfDayEnd" name="tHalf" /></label>
+              <label>Full day ends <app-time-input [(ngModel)]="times.fullDayEnd" name="tFull" /></label>
+              <label>Daycare ends <app-time-input [(ngModel)]="times.daycareEnd" name="tDay" /></label>
+              <label>Automatic check-out at <app-time-input [(ngModel)]="times.autoCheckOutAt" name="tAuto" /></label>
             </div>
             <label class="d-flex align-items-start gap-2 mt-3">
               <input type="checkbox" [(ngModel)]="times.auto" name="tAutoOn" class="mt-1" />

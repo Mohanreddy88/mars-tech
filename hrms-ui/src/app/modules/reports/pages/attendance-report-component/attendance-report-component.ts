@@ -6,10 +6,11 @@ import { ReportsService, AttendanceReport } from '../../../../core/services/repo
 import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 @Component({
   selector: 'app-attendance-report',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [DateInputComponent, CommonModule, FormsModule],
   templateUrl: './attendance-report-component.html',
   styleUrl: './attendance-report-component.scss'
 })

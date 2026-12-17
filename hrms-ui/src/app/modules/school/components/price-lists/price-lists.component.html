@@ -31,7 +31,7 @@
 
         <div class="pl-grid">
           <label>Name <input type="text" [(ngModel)]="edit.name" maxlength="50" placeholder="2027" /></label>
-          <label>Prices apply from <input type="date" [(ngModel)]="edit.effectiveFrom" /></label>
+          <label>Prices apply from <app-date-input [(ngModel)]="edit.effectiveFrom" /></label>
         </div>
 
         <h5>Sessions</h5>
@@ -43,8 +43,8 @@
                 <tr [class.text-muted]="!s.offered">
                   <td><strong>{{ s.sessionType }}</strong></td>
                   <td><input type="checkbox" [(ngModel)]="s.offered" [attr.aria-label]="'Offer ' + s.sessionType" /></td>
-                  <td><input type="time" [(ngModel)]="s.start" [disabled]="!s.offered" /></td>
-                  <td><input type="time" [(ngModel)]="s.end" [disabled]="!s.offered" /></td>
+                  <td><app-time-input [(ngModel)]="s.start" [disabled]="!s.offered" /></td>
+                  <td><app-time-input [(ngModel)]="s.end" [disabled]="!s.offered" /></td>
                   <td><input type="text" [(ngModel)]="s.mealsIncluded" [disabled]="!s.offered" maxlength="200" placeholder="breakfast, lunch & tea-break" /></td>
                   <td><input type="number" min="0" step="0.01" [(ngModel)]="s.monthlyFee" [disabled]="!s.offered" class="num" /></td>
                   <td class="text-end">{{ s.offered ? rm(upon(s.sessionType, s.monthlyFee)) : '—' }}</td>
@@ -119,7 +119,7 @@
       <div class="modal-form">
         <div class="form-grid">
           <div class="form-group"><label for="pl-name">Name</label><input id="pl-name" type="text" [(ngModel)]="newName" maxlength="50" /></div>
-          <div class="form-group"><label for="pl-from">Prices apply from</label><input id="pl-from" type="date" [(ngModel)]="newFrom" /></div>
+          <div class="form-group"><label for="pl-from">Prices apply from</label><app-date-input inputId="pl-from" [(ngModel)]="newFrom" /></div>
           <div class="form-group span-2">
             <label for="pl-copy">Copy from</label>
             <select id="pl-copy" [(ngModel)]="newCopyFrom">

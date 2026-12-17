@@ -11,6 +11,8 @@ import {
 import { ToastService } from '../../../../core/services/toast.service';
 import { formatPhone } from '../../../../shared/phone';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /**
  * School → Attendance & Daily Reports (class teachers and admins).
  * One list per class and day: check in, check out (who picked up), absent, the parents' notes,
@@ -19,7 +21,7 @@ import { formatPhone } from '../../../../shared/phone';
 @Component({
   selector: 'app-school-attendance',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './school-attendance.component.html',
   styleUrls: ['../../school-shared.scss', './school-attendance.component.scss']
 })

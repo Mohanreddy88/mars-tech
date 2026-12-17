@@ -161,7 +161,7 @@
             @for (t of f.tuitionTerms; track $index; let i = $index) {
               <div class="term-row">
                 <input type="text" [(ngModel)]="t.name" maxlength="60" aria-label="Term name" />
-                <input type="date" [(ngModel)]="t.dueDate" aria-label="Due date" />
+                <app-date-input [(ngModel)]="t.dueDate" ariaLabel="Due date" />
                 <div class="pct-input"><input type="number" [(ngModel)]="t.percent" min="1" max="100" aria-label="Percent" /><span>%</span></div>
                 <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.tuitionTerms.splice(i, 1)" [disabled]="f.tuitionTerms.length === 1" aria-label="Remove term"><i class="bi bi-x"></i></button>
               </div>
@@ -200,7 +200,7 @@
               @for (t of f.transportTerms; track $index; let i = $index) {
                 <div class="term-row">
                   <input type="text" [(ngModel)]="t.name" maxlength="60" aria-label="Instalment name" />
-                  <input type="date" [(ngModel)]="t.dueDate" aria-label="Due date" />
+                  <app-date-input [(ngModel)]="t.dueDate" ariaLabel="Due date" />
                   <div class="pct-input"><input type="number" [(ngModel)]="t.percent" min="1" max="100" aria-label="Percent" /><span>%</span></div>
                   <button type="button" class="btn btn-sm btn-outline-danger" (click)="f.transportTerms.splice(i, 1)" [disabled]="f.transportTerms.length === 1" aria-label="Remove instalment"><i class="bi bi-x"></i></button>
                 </div>

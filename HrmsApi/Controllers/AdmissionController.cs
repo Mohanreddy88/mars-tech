@@ -59,6 +59,21 @@ public class AdmissionController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// GET /api/school/admission/next-number?classId= — the admission number the next child would get
+    /// (the class decides the branch in a school group). Only a preview: the number is given when the child is saved.
+    /// </summary>
+    [HttpGet("next-number")]
+    public async Task<IActionResult> NextNumber([FromQuery] int? classId)
+    {
+        var s = await _settings.GetAsync();
+        if (!s.AdmissionNoAuto) return Ok(new { auto = false, number = (string?)null });
+        var branchId = classId != null
+            ? await _db.SchoolClasses.Where(c => c.Id == classId).Select(c => c.BranchId).FirstOrDefaultAsync()
+            : _db.BranchFilter;
+        return Ok(new { auto = true, number = await IndiaSchool.PeekAdmissionNoAsync(_db, s, branchId) });
+    }
+
     /// <summary>PUT /api/school/admission/settings — automatic admission numbers: on/off, prefix, next number.</summary>
     [HttpPut("settings")]
     [HeadOfficeOnly]   // shared by every branch
@@ -117,6 +132,49 @@ public class AdmissionController : ControllerBase
             .OrderBy(d => d.DocType).ThenBy(d => d.UploadedAt)
             .Select(d => new { d.Id, d.DocType, d.FileName, d.ContentType, d.SizeBytes, d.UploadedBy, d.UploadedAt })
             .ToListAsync());
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/read-tc — multipart: file (photo or PDF of the previous school's TC, up to 5 MB).
+    /// The AI reads it and returns the admission-form fields it found (nothing is saved; the office checks them).
+    /// Needs AI switched on (Master → Chatbot → Connect AI, or the server's key); each read is logged with the chatbot's AI use.
+    /// </summary>
+    [HttpPost("read-tc")]
+    [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
+    public async Task<IActionResult> ReadTc(IFormFile? file, [FromServices] IAssistantAi ai)
+    {
+        var settings = await _settings.GetAsync();
+        var companyKey = SecretBox.TryDecrypt(settings.AssistantAiKeyEncrypted, _secret, AssistantController.KeyPurpose);
+        if (!settings.AssistantAiEnabled || !ai.CanAnswer(companyKey))
+            return BadRequest(new { message = "Reading a TC needs the AI to be switched on: Master → Chatbot → Connect AI. You can still type the details.", aiOff = true });
+        if (file == null || file.Length == 0) return BadRequest(new { message = "Choose the TC's photo or PDF.", field = "file" });
+        if (file.Length > MaxDocumentBytes) return BadRequest(new { message = "The file is larger than 5 MB. Take the photo at a lower resolution.", field = "file" });
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer);
+        var bytes = buffer.ToArray();
+        var kind = DetectDocument(bytes);
+        if (kind == null) return BadRequest(new { message = "Upload a PDF or a photo (JPG, PNG or WEBP).", field = "file" });
+
+        var result = await ai.ExtractAsync(companyKey, bytes, kind.Value.type, TcReader.Instruction(), TcReader.Schema(), HttpContext.RequestAborted);
+        TcReadResult? read = null;
+        var error = result?.Error;
+        if (result?.Json != null)
+        {
+            try { read = TcReader.Parse(result.Json, SchoolClock.Today); }
+            catch (System.Text.Json.JsonException) { error = "The AI's answer could not be read."; }
+        }
+        _db.BotAiUsageLog.Add(new BotAiUsage
+        {
+            UserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : 0,
+            AskedAt = DateTime.UtcNow, Model = ai.Model, InputTokens = result?.InputTokens ?? 0, OutputTokens = result?.OutputTokens ?? 0,
+            Succeeded = read != null, Error = error
+        });
+        await _db.SaveChangesAsync();
+
+        if (read == null) return BadRequest(new { message = (error ?? "The TC could not be read.") + " You can type the details instead." });
+        if (read.Found == 0) return BadRequest(new { message = "Nothing could be read from this file. Is it a clear photo of the TC? You can type the details instead." });
+        return Ok(read);
     }
 
     /// <summary>POST /api/school/admission/students/{id}/documents — multipart: docType, file (PDF, JPG, PNG or WEBP, up to 5 MB).</summary>

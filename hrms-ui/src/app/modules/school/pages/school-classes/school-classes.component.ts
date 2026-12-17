@@ -36,6 +36,43 @@ export class SchoolClassesComponent implements OnInit {
   }
 
   classes: SchoolClass[] = [];
+
+  // ── Search and filters ──
+  search = '';
+  filterStandard: string | null = null;
+  filterMedium: string | null = null;
+  filterBranchId: number | null = null;
+  filterStatus: 'all' | 'active' | 'inactive' = 'all';
+  onlyNoTeacher = false;
+
+  /** The classes matching the search box (class, section, teacher, note) and the filters. */
+  get shownClasses(): SchoolClass[] {
+    const q = this.search.trim().toLowerCase();
+    return this.classes.filter(c =>
+      (!q || c.name.toLowerCase().includes(q) || (c.description ?? '').toLowerCase().includes(q)
+        || (c.classTeacherName ?? '').toLowerCase().includes(q) || (c.teacherNames ?? []).some(n => n.toLowerCase().includes(q)))
+      && (this.filterStandard == null || c.standard === this.filterStandard)
+      && (this.filterMedium == null || c.medium === this.filterMedium)
+      && (this.filterBranchId == null || c.branchId === this.filterBranchId)
+      && (this.filterStatus === 'all' || c.isActive === (this.filterStatus === 'active'))
+      && (!this.onlyNoTeacher || !c.classTeacherName));
+  }
+
+  /** Standards and mediums the school has (in school order), for the filters. */
+  get standardsInUse(): string[] {
+    const used = new Set(this.classes.map(c => c.standard).filter((s): s is string => !!s));
+    return [...this.standardLevels.filter(s => used.has(s)), ...[...used].filter(s => !this.standardLevels.includes(s))];
+  }
+  get mediumsInUse(): string[] { return [...new Set(this.classes.map(c => c.medium).filter((m): m is string => !!m))].sort(); }
+  get noTeacherCount(): number { return this.classes.filter(c => c.isActive && !c.classTeacherName).length; }
+
+  clearFilters(): void {
+    this.search = '';
+    this.filterStandard = this.filterMedium = null;
+    this.filterBranchId = null;
+    this.filterStatus = 'all';
+    this.onlyNoTeacher = false;
+  }
   teachers: { id: number; name: string; branchId?: number | null }[] = [];
   loading = true;
 

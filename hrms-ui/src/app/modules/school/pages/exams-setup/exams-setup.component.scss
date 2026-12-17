@@ -22,7 +22,7 @@
   }
   .ds-count { font-weight: 400; font-size: 11px; color: #6b7280; margin-left: 2px; }
 }
-.ds-table input[type=date], .ds-table input[type=time] { max-width: 150px; }
+.ds-table app-date-input, .ds-table app-time-input { max-width: 150px; }
 .sig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; max-width: 760px; }
 .sig-preview {
   height: 110px; border: 1px dashed #d1d5db; border-radius: 8px; display: flex; align-items: center; justify-content: center;

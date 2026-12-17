@@ -130,11 +130,11 @@
 </div>
 
 @if (showModal) {
-  <div class="modal-overlay" (click)="showModal = false">
+  <div class="modal-overlay" (click)="closeForm()">
     <div class="modal-box wide" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
         <h5>{{ editing ? 'Edit Child' : 'Add Child' }}</h5>
-        <button class="btn-close-modal" (click)="showModal = false" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        <button class="btn-close-modal" (click)="closeForm()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
 
       <div class="modal-form">
@@ -162,7 +162,7 @@
           </div>
           <div class="form-group">
             <label for="st-class">Class</label>
-            <select id="st-class" [(ngModel)]="form.classId">
+            <select id="st-class" [(ngModel)]="form.classId" (ngModelChange)="refreshAdmissionNo()">
               <option [ngValue]="null">No class yet</option>
               @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
             </select>
@@ -177,7 +177,7 @@
           }
           <div class="form-group">
             <label for="st-dob">Date of birth</label>
-            <input id="st-dob" type="date" [(ngModel)]="form.dateOfBirth" />
+            <app-date-input inputId="st-dob" [(ngModel)]="form.dateOfBirth" />
           </div>
           <div class="form-group">
             <label for="st-gender">Gender</label>
@@ -189,12 +189,17 @@
           </div>
           <div class="form-group">
             <label for="st-adm">Admission no.{{ autoAdmissionNo ? '' : ' (optional)' }}</label>
-            <input id="st-adm" type="text" [(ngModel)]="form.admissionNo" maxlength="30"
-                   [placeholder]="autoAdmissionNo && !editing ? 'Given automatically: ' + (admissionOptions!.settings.prefix ?? '') + admissionOptions!.settings.next : ''" />
+            @if (autoAdmissionNo && !editing) {
+              <input id="st-adm" type="text" class="readonly-auto" [value]="nextAdmissionNo ?? '…'" readonly aria-describedby="st-adm-hint" />
+              <small id="st-adm-hint" class="field-hint">Given automatically when you save.</small>
+            } @else {
+              <input id="st-adm" type="text" [(ngModel)]="form.admissionNo" maxlength="30" [attr.aria-describedby]="autoAdmissionNo ? 'st-adm-hint' : null" />
+              @if (autoAdmissionNo) { <small id="st-adm-hint" class="field-hint">Change only to correct a mistake — the number must not be used by another child.</small> }
+            }
           </div>
           <div class="form-group">
             <label for="st-joined">{{ isIndia ? 'Date of admission' : 'Joined on' }}</label>
-            <input id="st-joined" type="date" [(ngModel)]="form.joinedOn" />
+            <app-date-input inputId="st-joined" [(ngModel)]="form.joinedOn" />
           </div>
 
           <div class="section-title">Health and safety</div>
@@ -301,7 +306,7 @@
       </div>
 
       <div class="modal-footer-row">
-        <button class="btn btn-secondary" (click)="showModal = false">Cancel</button>
+        <button class="btn btn-secondary" (click)="closeForm()">Cancel</button>
         <button class="btn btn-primary" (click)="save()" [disabled]="saving || !form.fullName.trim()">
           @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
           {{ editing ? 'Save' : 'Add' }}

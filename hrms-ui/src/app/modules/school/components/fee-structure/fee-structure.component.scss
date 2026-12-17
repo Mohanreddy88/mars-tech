@@ -22,7 +22,7 @@
 .modal-form {
   .term-row, .item-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .term-row input[type="text"] { flex: 1.2; }
-  .term-row input[type="date"] { flex: 1; }
+  .term-row app-date-input { flex: 1; min-width: 0; }
   .item-row input[type="text"] { flex: 2; }
   .item-row input[type="number"] { flex: 1; }
   input[type="text"], input[type="date"], input[type="number"] {

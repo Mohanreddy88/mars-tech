@@ -8,13 +8,14 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { InputModalComponent } from '../../../../shared/components/input-modal/input-modal.component';
 import { LeaveAttachmentService, LEAVE_DOC_ACCEPT } from '../../../../core/services/leave-attachment.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /** Leave type code for medical leave (MC letter expected) */
 const MEDICAL_CODE = 'ML';
 
 @Component({
   selector: 'app-my-leave',
   standalone: true,
-  imports: [CommonModule, FormsModule, InputModalComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, InputModalComponent],
   templateUrl: './my-leave-component.html',
   styleUrl: './my-leave-component.scss'
 })

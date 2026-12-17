@@ -5,6 +5,8 @@ import { SchoolFeesService, PriceList, PriceCharge, CHARGE_KINDS, rm } from '../
 import { SchoolService } from '../../../../core/services/school.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /**
  * School → Fees → Price lists: one per academic year ("Price & Terms 2027"). Each session's hours,
  * meals and monthly fee, and the other charges (one-time, twice a year, refundable deposit). A new
@@ -13,7 +15,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 @Component({
   selector: 'app-price-lists',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule],
   templateUrl: './price-lists.component.html',
   styleUrls: ['../../school-shared.scss', './price-lists.component.scss']
 })

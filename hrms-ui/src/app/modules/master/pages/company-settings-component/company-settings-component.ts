@@ -8,11 +8,12 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
 import { CompanyType } from '../../../../core/country';
 
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /** Company Settings: the employer's name, logo and statutory numbers used on payslips, EA forms and emails. */
 @Component({
   selector: 'app-company-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [TimeInputComponent, CommonModule, FormsModule],
   templateUrl: './company-settings-component.html',
   styleUrls: ['./company-settings-component.scss']
 })

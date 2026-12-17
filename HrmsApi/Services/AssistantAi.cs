@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Anthropic;
 using Anthropic.Models.Beta.Messages;
 
@@ -65,6 +66,9 @@ public static class AiErrors
     }
 }
 
+/// <summary>Fields read from a scanned document (JSON matching the schema asked for), with what it cost.</summary>
+public sealed record AiExtract(string? Json, int InputTokens, int OutputTokens, string? Error = null);
+
 /// <summary>A previous turn of the chat, sent back by the app for context.</summary>
 public sealed record ChatTurn(bool FromUser, string Text);
 
@@ -85,6 +89,12 @@ public interface IAssistantAi
         string question, CancellationToken ct);
     /// <summary>Tests an API key with a free call. Null = it works; otherwise why not, for the admin.</summary>
     Task<string?> CheckKeyAsync(string apiKey, CancellationToken ct);
+    /// <summary>
+    /// Reads a scanned document (JPEG / PNG / WEBP photo or a PDF) and returns the fields the schema asks for
+    /// as JSON. Null when there is no key; Error set when the AI failed or declined.
+    /// </summary>
+    Task<AiExtract?> ExtractAsync(string? companyKey, byte[] file, string mediaType, string instruction,
+        Dictionary<string, JsonElement> schema, CancellationToken ct);
 }
 
 public sealed class AssistantAi : IAssistantAi
@@ -269,6 +279,65 @@ public sealed class AssistantAi : IAssistantAi
         {
             _logger.LogWarning(ex, "Assistant AI request failed");
             return AiAnswer.Fail(AiErrors.Describe(ex));
+        }
+    }
+
+    public async Task<AiExtract?> ExtractAsync(string? companyKey, byte[] file, string mediaType, string instruction,
+        Dictionary<string, JsonElement> schema, CancellationToken ct)
+    {
+        var client = ClientFor(companyKey);
+        if (client == null) return null;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(90));
+
+        var data = Convert.ToBase64String(file);
+        BetaContentBlockParam source = mediaType == "application/pdf"
+            ? new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = data } }
+            : new BetaImageBlockParam
+            {
+                Source = new BetaBase64ImageSource
+                {
+                    Data = data,
+                    MediaType = mediaType switch
+                    {
+                        "image/png" => MediaType.ImagePng,
+                        "image/webp" => MediaType.ImageWebP,
+                        _ => MediaType.ImageJpeg
+                    }
+                }
+            };
+        try
+        {
+            var request = new MessageCreateParams
+            {
+                Model = Model,
+                MaxTokens = 4096,
+                Messages = [new BetaUserMessageParam { Content = new List<BetaContentBlockParam> { source, new BetaTextBlockParam { Text = instruction } } }],
+                // Reading a form: medium effort is enough, and the answer must match the schema exactly
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium, Format = new BetaJsonOutputFormat { Schema = schema } },
+            };
+            if (SupportsFallbacks)
+                request = request with { Betas = ["server-side-fallback-2026-07-01"], Fallbacks = new Default() };
+
+            BetaMessage response = await client.Beta.Messages.Create(request, cts.Token);
+            int input = (int)response.Usage.InputTokens, output = (int)response.Usage.OutputTokens;
+            if (response.StopReason == BetaStopReason.Refusal)
+                return new AiExtract(null, input, output, "The AI declined to read this document.");
+            if (response.StopReason == BetaStopReason.MaxTokens)
+                return new AiExtract(null, input, output, "The document had too much text to read.");
+            var json = new StringBuilder();
+            foreach (var block in response.Content)
+                if (block.TryPickText(out var t)) json.Append(t.Text);
+            return new AiExtract(json.ToString(), input, output);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            return new AiExtract(null, 0, 0, AiErrors.Describe(ex));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "AI document reading failed");
+            return new AiExtract(null, 0, 0, AiErrors.Describe(ex));
         }
     }
 

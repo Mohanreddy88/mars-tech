@@ -13,6 +13,7 @@ import { AdmissionFieldsComponent } from '../../components/admission-fields/admi
 import { AdmissionOptions, AdmissionService, emptyAdmission } from '../../../../core/services/admission.service';
 import { country } from '../../../../core/country';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * School → Children. Admins add and edit children; a class teacher sees their own classes
  * here ("My Class", read-only) with the parents' contact details.
@@ -20,7 +21,7 @@ import { country } from '../../../../core/country';
 @Component({
   selector: 'app-school-students',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent, AdmissionFieldsComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent, AdmissionFieldsComponent],
   templateUrl: './school-students.component.html',
   styleUrls: ['../../school-shared.scss']
 })
@@ -56,6 +57,14 @@ export class SchoolStudentsComponent implements OnInit {
 
   showModal = false;
   editing: Student | null = null;
+  /** The form was opened from the student's own page (Students → a student → Edit). */
+  private returnToProfile = false;
+
+  /** Close the child form; opened from a student's page → back to that page. */
+  closeForm(): void {
+    this.showModal = false;
+    if (this.returnToProfile) { this.returnToProfile = false; this.location.back(); }
+  }
   saving = false;
   modalError = '';
   /** "Already on the list" question from the API, answered with saveAnyway(). */
@@ -162,21 +171,42 @@ export class SchoolStudentsComponent implements OnInit {
     this.classId = qp ? +qp : null;
     // Top bar search: …/children?q=…
     this.route.queryParamMap.subscribe(q => { const term = q.get('q'); if (term != null) { this.search = term; this.cdr.markForCheck(); } });
+    // Students → a student → Edit: open that child's form; closing it returns to the student's page
+    const editId = Number(this.route.snapshot.queryParamMap.get('edit'));
+    this.returnToProfile = this.route.snapshot.queryParamMap.get('from') === 'profile';
+    if (editId) {
+      this.school.getStudent(editId).subscribe({
+        next: s => { this.openEdit(s); this.cdr.markForCheck(); },
+        error: err => this.toast.error('Edit', err?.error?.message ?? 'Could not open the child.')
+      });
+    }
+    // The list, the classes and "who am I" load together (the server already limits a teacher to their
+    // classes); the parents list and the admission choices are only for the forms, so they come after.
+    this.load();
+    this.school.getClasses().subscribe({
+      next: c => {
+        this.classes = c;
+        this.pickTeachersClass();
+        this.cdr.markForCheck();
+      },
+      error: err => { this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.'); this.cdr.markForCheck(); }
+    });
     this.school.loadMe().subscribe(me => {
       this.isAdmin = !!me?.isAdmin;
+      this.meLoaded = true;
+      this.pickTeachersClass();
       if (this.isAdmin) this.loadParents();
       if (this.isAdmin && this.isIndia)
         this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.cdr.markForCheck(); }, error: () => {} });
-      this.school.getClasses().subscribe({
-        next: c => {
-          this.classes = c;
-          // A teacher with a single class sees it straight away
-          if (!this.classId && !this.isAdmin && c.length === 1) this.classId = c[0].id;
-          this.load();
-        },
-        error: err => { this.loading = false; this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.'); this.cdr.markForCheck(); }
-      });
+      this.cdr.markForCheck();
     });
+  }
+
+  private meLoaded = false;
+
+  /** A teacher with a single class sees it named in the class box (the list is already theirs). */
+  private pickTeachersClass(): void {
+    if (this.meLoaded && !this.isAdmin && !this.classId && this.classes.length === 1) this.classId = this.classes[0].id;
   }
 
   load(): void {
@@ -217,6 +247,7 @@ export class SchoolStudentsComponent implements OnInit {
     this.modalError = '';
     this.duplicateQuestion = '';
     this.showModal = true;
+    this.refreshAdmissionNo();
   }
 
   /** A TC was issued from the open child: the child is now inactive, so close the form (saving it would undo that). */
@@ -229,6 +260,15 @@ export class SchoolStudentsComponent implements OnInit {
 
   /** India: admission numbers are given automatically (School → Admission → Settings). */
   get autoAdmissionNo(): boolean { return this.isIndia && !!this.admissionOptions?.settings.auto; }
+
+  /** The number a new child will get (preview; the server gives it on save). */
+  nextAdmissionNo: string | null = null;
+  refreshAdmissionNo(): void {
+    if (!this.autoAdmissionNo || this.editing) return;
+    this.admissionApi.nextNumber(this.form.classId).subscribe({
+      next: r => { this.nextAdmissionNo = r.number; this.cdr.markForCheck(); }, error: () => {}
+    });
+  }
 
   openEdit(s: Student): void {
     this.editing = s;
@@ -291,7 +331,7 @@ export class SchoolStudentsComponent implements OnInit {
     req.subscribe({
       next: (r: { admissionNo?: string | null }) => {
         this.saving = false;
-        this.showModal = false;
+        this.closeForm();
         const givenNo = !this.editing && !body.admissionNo && r?.admissionNo ? ` Admission no. ${r.admissionNo}.` : '';
         this.toast.success(this.editing ? 'Child Updated' : 'Child Added',
           (this.editing || body.parentIds?.length ? body.fullName

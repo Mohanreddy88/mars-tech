@@ -14,16 +14,15 @@
   <div class="filters-section compact-filters">
     <div class="filter-group">
       <label>Month</label>
-      <input type="month" [(ngModel)]="month" (ngModelChange)="onMonthChange()" class="form-control"
-             title="Pick a month to see that whole month">
+      <app-date-input mode="month" [(ngModel)]="month" (ngModelChange)="onMonthChange()" inputClass="form-control" title="Pick a month to see that whole month" />
     </div>
     <div class="filter-group">
       <label>Start Date</label>
-      <input type="date" [(ngModel)]="startDate" (ngModelChange)="onDateChange()" class="form-control">
+      <app-date-input [(ngModel)]="startDate" (ngModelChange)="onDateChange()" inputClass="form-control" />
     </div>
     <div class="filter-group">
       <label>End Date</label>
-      <input type="date" [(ngModel)]="endDate" (ngModelChange)="onDateChange()" class="form-control">
+      <app-date-input [(ngModel)]="endDate" (ngModelChange)="onDateChange()" inputClass="form-control" />
     </div>
     <div class="filter-actions">
       <button class="btn-filter" (click)="loadReport()">

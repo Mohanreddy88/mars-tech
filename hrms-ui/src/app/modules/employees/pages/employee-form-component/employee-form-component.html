@@ -168,8 +168,7 @@
               <!-- Date of birth (filled in from the NRIC) -->
               <div class="form-group">
                 <label for="emp-dob">Date of Birth <span class="req">*</span></label>
-                <input id="emp-dob" type="date" formControlName="dateOfBirth" [max]="maxDob"
-                  [class.is-invalid]="f['dateOfBirth'].invalid && f['dateOfBirth'].touched" />
+                <app-date-input inputId="emp-dob" formControlName="dateOfBirth" [max]="maxDob" [class.is-invalid]="f['dateOfBirth'].invalid && f['dateOfBirth'].touched" />
                 @if (f['dateOfBirth'].invalid && f['dateOfBirth'].touched) {
                   <span class="field-error">{{ dobError }}</span>
                 } @else {
@@ -225,8 +224,7 @@
               <!-- Join Date -->
               <div class="form-group">
                 <label>Join Date <span class="req">*</span></label>
-                <input type="date" formControlName="joinDate"
-                  [class.is-invalid]="f['joinDate'].invalid && f['joinDate'].touched" />
+                <app-date-input formControlName="joinDate" [class.is-invalid]="f['joinDate'].invalid && f['joinDate'].touched" />
                 @if (f['joinDate'].invalid && f['joinDate'].touched) {
                   <span class="field-error">Join date is required</span>
                 }

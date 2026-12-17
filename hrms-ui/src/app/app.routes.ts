@@ -15,7 +15,6 @@ import { ForgotPasswordComponent } from './modules/auth/pages/forgot-password/fo
 import { ResetPasswordComponent } from './modules/auth/pages/reset-password/reset-password.component';
 import { DashboardComponent } from './modules/dashboard/pages/dashboard-component/dashboard-component';
 import { EmployeeListComponent } from './modules/employees/pages/employee-list-component/employee-list-component';
-import { EmployeeFormComponent } from './modules/employees/pages/employee-form-component/employee-form-component';
 import { AttendanceListComponent } from './modules/attendance/pages/attendance-list-component/attendance-list-component';
 import { AttendanceApprovalComponent } from './modules/attendance/pages/attendance-approval-component/attendance-approval-component';
 import { PayrollGenerateComponent } from './modules/payroll/pages/payroll-generate-component/payroll-generate-component';
@@ -28,29 +27,22 @@ import { DepartmentListComponent } from './modules/master/pages/department-list-
 import { BankListComponent } from './modules/master/pages/bank-list-component/bank-list-component';
 import { TimesheetListComponent } from './modules/timesheets/pages/timesheet-list-component/timesheet-list-component';
 import { LeaveBalanceComponent } from './modules/leave/pages/leave-balance-component/leave-balance-component';
-import { LeaveRequestFormComponent } from './modules/leave/pages/leave-request-form-component/leave-request-form-component';
 import { LeaveRequestListComponent } from './modules/leave/pages/leave-request-list-component/leave-request-list-component';
 import { ReportsDashboardComponent } from './modules/reports/pages/reports-dashboard-component/reports-dashboard-component';
 import { MonthlySummaryComponent } from './modules/reports/pages/monthly-summary-component/monthly-summary.component';
 import { PayrollReportComponent } from './modules/reports/pages/payroll-report-component/payroll-report-component';
-import { AttendanceReportComponent } from './modules/reports/pages/attendance-report-component/attendance-report-component';
 import { EmployeeDirectoryComponent } from './modules/reports/pages/employee-directory-component/employee-directory-component';
 import { MyProfileComponent } from './modules/self-service/pages/my-profile-component/my-profile-component';
 import { MyPayslipsComponent } from './modules/self-service/pages/my-payslips-component/my-payslips-component';
 import { MyAttendanceComponent } from './modules/self-service/pages/my-attendance-component/my-attendance-component';
-import { MyLeaveComponent } from './modules/self-service/pages/my-leave-component/my-leave-component';
 import { MyTimesheetComponent } from './modules/self-service/pages/my-timesheet-component/my-timesheet-component';
 import { ChangePasswordComponent } from './modules/self-service/pages/change-password-component/change-password-component';
 import { EmployeeDashboardComponent } from './modules/dashboard/pages/employee-dashboard-component/employee-dashboard-component';
 import { AdminDashboardComponent } from './modules/dashboard/pages/admin-dashboard-component/admin-dashboard-component';
 import { AnalyticsComponent } from './modules/analytics/pages/analytics-component/analytics-component';
-import { PublicHolidaysComponent } from './modules/master/pages/public-holidays-component/public-holidays-component';
-import { CompanySettingsComponent } from './modules/master/pages/company-settings-component/company-settings-component';
-import { StatutoryRatesComponent } from './modules/master/pages/statutory-rates-component/statutory-rates-component';
 import { PrivacyPolicyComponent } from './modules/legal/privacy-policy.component';
 import { TermsOfUseComponent } from './modules/legal/terms-of-use.component';
 import { NotificationsPageComponent } from './modules/notifications/pages/notifications-page/notifications-page.component';
-import { AuditLogComponent } from './modules/audit/pages/audit-log-component/audit-log-component';
 import { ChangePasswordComponent as ForceChangePasswordComponent } from './modules/auth/pages/change-password/change-password.component';
 import { PlatformLoginComponent } from './modules/platform/platform-login/platform-login.component';
 import { PlatformPortalComponent } from './modules/platform/platform-portal/platform-portal.component';
@@ -66,6 +58,8 @@ const schoolAnnouncements = () => import('./modules/school/pages/school-announce
 const schoolMessages      = () => import('./modules/school/pages/school-messages/school-messages.component').then(m => m.SchoolMessagesComponent);
 const schoolAttendance    = () => import('./modules/school/pages/school-attendance/school-attendance.component').then(m => m.SchoolAttendanceComponent);
 const schoolFees          = () => import('./modules/school/pages/school-fees/school-fees.component').then(m => m.SchoolFeesComponent);
+const studentList         = () => import('./modules/school/pages/student-list/student-list.component').then(m => m.StudentListComponent);
+const studentProfile      = () => import('./modules/school/pages/student-profile/student-profile.component').then(m => m.StudentProfileComponent);
 const academicYear        = () => import('./modules/school/pages/academic-year/academic-year.component').then(m => m.AcademicYearComponent);
 const examsPage           = () => import('./modules/school/pages/exams/exams.component').then(m => m.ExamsComponent);
 const examMarks           = () => import('./modules/school/pages/exam-marks/exam-marks.component').then(m => m.ExamMarksComponent);
@@ -118,8 +112,8 @@ const companyRoutes: Routes = [
       { path: 'home',               pathMatch: 'full', redirectTo: landingPage },
       { path: 'analytics',          component: AnalyticsComponent, canActivate: [adminGuard] },
       { path: 'employees',          component: EmployeeListComponent },
-      { path: 'employees/add',      component: EmployeeFormComponent },
-      { path: 'employees/edit/:id', component: EmployeeFormComponent },
+      { path: 'employees/add',      loadComponent: () => import('./modules/employees/pages/employee-form-component/employee-form-component').then(m => m.EmployeeFormComponent) },
+      { path: 'employees/edit/:id', loadComponent: () => import('./modules/employees/pages/employee-form-component/employee-form-component').then(m => m.EmployeeFormComponent) },
       { path: 'attendance',         component: AttendanceListComponent },
       { path: 'attendance/approval', component: AttendanceApprovalComponent, canActivate: [adminGuard] },
       
@@ -136,14 +130,14 @@ const companyRoutes: Routes = [
       
       // Leave submenu
       { path: 'leave/balance',      component: LeaveBalanceComponent },
-      { path: 'leave/request',      component: LeaveRequestFormComponent },
+      { path: 'leave/request',      loadComponent: () => import('./modules/leave/pages/leave-request-form-component/leave-request-form-component').then(m => m.LeaveRequestFormComponent) },
       { path: 'leave/requests',     component: LeaveRequestListComponent },
       { path: 'leave',              redirectTo: 'leave/balance', pathMatch: 'full' },
       
       // Reports submenu
       { path: 'reports',            component: ReportsDashboardComponent },
       { path: 'reports/payroll',    component: PayrollReportComponent },
-      { path: 'reports/attendance', component: AttendanceReportComponent },
+      { path: 'reports/attendance', loadComponent: () => import('./modules/reports/pages/attendance-report-component/attendance-report-component').then(m => m.AttendanceReportComponent) },
       { path: 'reports/directory',  component: EmployeeDirectoryComponent },
       { path: 'reports/monthly-summary', component: MonthlySummaryComponent, canActivate: [adminGuard] },
       
@@ -152,7 +146,7 @@ const companyRoutes: Routes = [
       { path: 'self-service/my-profile',       component: MyProfileComponent },
       { path: 'self-service/my-payslips',      component: MyPayslipsComponent },
       { path: 'self-service/my-attendance',    component: MyAttendanceComponent },
-      { path: 'self-service/my-leave',         component: MyLeaveComponent },
+      { path: 'self-service/my-leave',         loadComponent: () => import('./modules/self-service/pages/my-leave-component/my-leave-component').then(m => m.MyLeaveComponent) },
       { path: 'self-service/my-timesheet',     component: MyTimesheetComponent },
       { path: 'self-service/change-password',  component: ChangePasswordComponent },
       { path: 'self-service',                  redirectTo: 'self-service/dashboard', pathMatch: 'full' },
@@ -161,9 +155,9 @@ const companyRoutes: Routes = [
       { path: 'master/departments',      component: DepartmentListComponent,   canActivate: [adminGuard] },
       { path: 'master/users',            component: UserListComponent,         canActivate: [adminGuard] },
       { path: 'master/banks',            component: BankListComponent,         canActivate: [adminGuard] },
-      { path: 'master/public-holidays',  component: PublicHolidaysComponent,   canActivate: [adminGuard] },
-      { path: 'master/company-settings', component: CompanySettingsComponent,  canActivate: [adminGuard] },
-      { path: 'master/statutory-rates',  component: StatutoryRatesComponent,   canActivate: [adminGuard] },
+      { path: 'master/public-holidays',  loadComponent: () => import('./modules/master/pages/public-holidays-component/public-holidays-component').then(m => m.PublicHolidaysComponent),   canActivate: [adminGuard] },
+      { path: 'master/company-settings', loadComponent: () => import('./modules/master/pages/company-settings-component/company-settings-component').then(m => m.CompanySettingsComponent),  canActivate: [adminGuard] },
+      { path: 'master/statutory-rates',  loadComponent: () => import('./modules/master/pages/statutory-rates-component/statutory-rates-component').then(m => m.StatutoryRatesComponent),   canActivate: [adminGuard] },
       { path: 'master/branches',         loadComponent: () => import('./modules/master/pages/branches-component/branches.component').then(m => m.BranchesComponent), canActivate: [adminGuard] },
       { path: 'master/chatbot',          loadComponent: () => import('./modules/master/pages/chatbot-component/chatbot-component').then(m => m.ChatbotComponent),
                                          canActivate: [adminGuard], title: 'Chatbot' },
@@ -173,6 +167,9 @@ const companyRoutes: Routes = [
       { path: 'school/registrations', redirectTo: 'school/registrations/children', pathMatch: 'full' },
       { path: 'school/registrations/:tab', loadComponent: schoolRegistrations, canActivate: [adminGuard], title: 'Registrations' },
       { path: 'school/students',      loadComponent: schoolStudents,      canActivate: [childrenForAdmins], title: 'Children' },
+      // Sidebar → Students: every student, and one student's page (view, then Edit)
+      { path: 'school/student-list',  loadComponent: studentList,         canActivate: [adminGuard], title: 'Students' },
+      { path: 'school/student/:id',   loadComponent: studentProfile,      canActivate: [adminGuard], title: 'Student' },
       { path: 'school/my-class',      loadComponent: schoolStudents,      title: 'My Class' },
       { path: 'school/parents',       redirectTo: 'school/registrations/parents' },
       { path: 'school/families',      redirectTo: 'school/registrations/families' },
@@ -205,7 +202,7 @@ const companyRoutes: Routes = [
       { path: 'notifications', component: NotificationsPageComponent },
 
       // Audit Log (Admin only)
-      { path: 'audit', component: AuditLogComponent, canActivate: [adminGuard] },
+      { path: 'audit', loadComponent: () => import('./modules/audit/pages/audit-log-component/audit-log-component').then(m => m.AuditLogComponent), canActivate: [adminGuard] },
 
       // Legacy route redirect
       { path: 'users',              redirectTo: 'master/users', pathMatch: 'full' },

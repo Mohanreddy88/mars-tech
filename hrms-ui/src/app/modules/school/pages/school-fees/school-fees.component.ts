@@ -16,6 +16,7 @@ import { InputModalComponent } from '../../../../shared/components/input-modal/i
 import { PriceListsComponent } from '../../components/price-lists/price-lists.component';
 import { DepositsComponent } from '../../components/deposits/deposits.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
 
 /**
@@ -25,7 +26,7 @@ type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'prices' | 'deposit
 @Component({
   selector: 'app-school-fees',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent,
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent,
     FeeStructureComponent, FeeCollectionComponent],
   templateUrl: './school-fees.component.html',
   styleUrls: ['../../school-shared.scss', './school-fees.component.scss']

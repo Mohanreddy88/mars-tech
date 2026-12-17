@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/phone.dart';
 import '../../../core/utils/branches.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_admin.dart';
 import '../data/school_models.dart' show ymdToDate, schoolToday;
 import 'school_widgets.dart';
 import 'families_screen.dart' show FamilyFormScreen;
+import 'student_screen.dart';
 import 'setup_widgets.dart';
 
 final _classesProvider = FutureProvider.autoDispose<List<ClassItem>>((ref) => ref.watch(schoolAdminProvider).classes());
@@ -252,8 +254,20 @@ class _ChildrenScreenState extends ConsumerState<ChildrenScreen> {
   }
 
   Future<void> _open(ChildRecord? c) async {
-    final saved = await Navigator.of(context).push<Object>(MaterialPageRoute(builder: (_) => ChildFormScreen(child: c)));
+    final saved = await Navigator.of(context).push<Object>(MaterialPageRoute(
+        builder: (_) => c == null ? const ChildFormScreen() : StudentScreen(id: c.id, initial: c)));
     if (saved != null) ref.invalidate(_childrenProvider);
+  }
+
+  /// Name, admission no., a parent's name, or 4+ digits of a parent's / emergency phone.
+  static bool _matches(ChildRecord c, String q) {
+    if (q.isEmpty) return true;
+    if (c.fullName.toLowerCase().contains(q) || (c.admissionNo?.toLowerCase().contains(q) ?? false)) return true;
+    if (c.parents.any((p) => p.fullName.toLowerCase().contains(q))) return true;
+    final digits = q.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 4) return false;
+    bool has(String? phone) => phone != null && phone.replaceAll(RegExp(r'\D'), '').contains(digits);
+    return c.parents.any((p) => has(p.phone)) || has(c.emergencyContactPhone);
   }
 
   @override
@@ -261,7 +275,7 @@ class _ChildrenScreenState extends ConsumerState<ChildrenScreen> {
     final list = ref.watch(_childrenProvider);
     final classes = ref.watch(_classesProvider).valueOrNull ?? const <ClassItem>[];
     return Scaffold(
-      appBar: AppBar(title: const Text('Children')),
+      appBar: AppBar(title: Text(ref.watch(companyCountryProvider).valueOrNull?.isIndia == true ? 'Students' : 'Children')),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _open(null), icon: const Icon(Icons.add), label: const Text('Add child')),
       body: list.when(
         skipLoadingOnRefresh: true,
@@ -272,11 +286,11 @@ class _ChildrenScreenState extends ConsumerState<ChildrenScreen> {
           final items = all.where((c) =>
               (_showInactive || c.isActive) &&
               (_classId == null || c.classId == _classId) &&
-              (q.isEmpty || c.fullName.toLowerCase().contains(q) || c.parents.any((p) => p.fullName.toLowerCase().contains(q)))).toList();
+              _matches(c, q)).toList();
           return RefreshIndicator(
             onRefresh: () => ref.refresh(_childrenProvider.future),
             child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-              _search(_q, 'Find a child or parent', () => setState(() {})),
+              _search(_q, 'Name, admission no., parent or phone', () => setState(() {})),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -299,10 +313,14 @@ class _ChildrenScreenState extends ConsumerState<ChildrenScreen> {
                   title: Text(c.fullName, style: TextStyle(fontWeight: FontWeight.w600, color: c.isActive ? null : Colors.grey)),
                   subtitle: Text([
                     c.className ?? 'No class',
+                    if (c.admissionNo != null) '#${c.admissionNo}',
                     c.sessionType,
                     c.parents.isEmpty ? 'no parent linked' : c.parents.map((p) => p.fullName).join(', '),
                   ].join(' · ')),
-                  trailing: c.medicalNotes != null ? const Icon(Icons.medical_information_outlined, color: Colors.red) : null,
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (c.medicalNotes != null) const Icon(Icons.medical_information_outlined, color: Colors.red),
+                    const Icon(Icons.chevron_right),
+                  ]),
                 ),
             ]),
           );
@@ -346,13 +364,32 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
   List<ParentRecord> _parents = [];
   bool _saving = false;
   String? _error;
+  bool _india = false;
+  /// India, new child: the number the server will give (automatic numbering), shown read-only.
+  ({bool auto, String? number})? _next;
+
+  /// A new child in a school with automatic admission numbers: the box is a preview, not typed.
+  bool get _autoNumber => c == null && _next?.auto == true;
 
   @override
   void initState() {
     super.initState();
     final admin = ref.read(schoolAdminProvider);
+    ref.read(companyCountryProvider.future).then((country) {
+      if (!mounted || !country.isIndia) return;
+      setState(() => _india = true);
+      _loadNextNumber();
+    }).catchError((_) {});
     admin.classes().then((v) { if (mounted) setState(() => _classes = v.where((x) => x.isActive || x.id == _classId).toList()); }).catchError((_) {});
     _loadParents();
+  }
+
+  /// The class decides the branch in a school group, so the preview follows the class.
+  void _loadNextNumber() {
+    if (!_india || c != null) return;
+    ref.read(schoolAdminProvider).nextAdmissionNo(_classId).then((v) {
+      if (mounted) setState(() => _next = v);
+    }).catchError((_) {});
   }
 
   void _loadParents() =>
@@ -396,9 +433,9 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
       _error = null;
     });
     try {
-      final id = await ref.read(schoolAdminProvider).saveChild(c?.id, {
+      final saved = await ref.read(schoolAdminProvider).saveChild(c?.id, {
         'fullName': _name.text.trim(),
-        'admissionNo': _t(_adm),
+        'admissionNo': _autoNumber ? null : _t(_adm),
         'dateOfBirth': _dob,
         'gender': _gender,
         'classId': _classId,
@@ -415,8 +452,10 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
         'allowDuplicate': allowDuplicate,
       });
       if (mounted) {
-        toast(context, c == null ? 'Child added' : 'Saved');
-        Navigator.pop(context, id); // the child's id (truthy for "saved")
+        toast(context, c == null
+            ? (saved.admissionNo != null ? 'Child added · admission no. ${saved.admissionNo}' : 'Child added')
+            : 'Saved');
+        Navigator.pop(context, saved.id); // the child's id (truthy for "saved")
       }
     } on PossibleDuplicate catch (d) {
       if (!mounted) return;
@@ -482,7 +521,10 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
               const DropdownMenuItem<int?>(value: null, child: Text('No class yet')),
               for (final x in _classes) DropdownMenuItem<int?>(value: x.id, child: Text(x.name)),
             ],
-            onChanged: (v) => setState(() => _classId = v),
+            onChanged: (v) {
+              setState(() => _classId = v);
+              _loadNextNumber();
+            },
           ),
           DropdownButtonFormField<String>(
             value: _session,
@@ -499,7 +541,20 @@ class _ChildFormScreenState extends ConsumerState<ChildFormScreen> {
             lastDate: today.add(const Duration(days: 365)),
             initialDate: today,
           ),
-          TextField(controller: _adm, maxLength: 30, decoration: boxDecoration('Admission no. (optional)', icon: Icons.tag)),
+          if (_autoNumber)
+            InputDecorator(
+              decoration: boxDecoration('Admission no.', icon: Icons.tag).copyWith(
+                  helperText: 'Given automatically when you save. You can correct it later with Edit.',
+                  helperMaxLines: 2,
+                  suffixIcon: const Icon(Icons.lock_outline, size: 18)),
+              child: Text(_next?.number ?? '…', style: const TextStyle(fontWeight: FontWeight.w600)),
+            )
+          else
+            TextField(
+                controller: _adm,
+                maxLength: 30,
+                decoration: boxDecoration(_india && c != null ? 'Admission no.' : 'Admission no. (optional)', icon: Icons.tag)
+                    .copyWith(helperText: _india && c != null ? 'Change only to correct a wrong number.' : null)),
         ]),
         const SectionTitle('Parents',
             subtitle: 'Mother and father are required. For a single parent, tick "No … on record". '

@@ -6,6 +6,7 @@ import { AdmissionOptions, AdmissionService, StudentDocument, saveBlob } from '.
 import { ToastService } from '../../../../core/services/toast.service';
 import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * The India admission form's extra sections inside the child form (School → Admission): personal
  * details and category, identity numbers (Aadhaar kept masked; "Show" is logged), previous school,
@@ -15,7 +16,7 @@ import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 @Component({
   selector: 'app-admission-fields',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, TcDialogComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, DatePipe, TcDialogComponent],
   templateUrl: './admission-fields.component.html',
   styleUrls: ['../../school-shared.scss', './admission-fields.component.scss']
 })
