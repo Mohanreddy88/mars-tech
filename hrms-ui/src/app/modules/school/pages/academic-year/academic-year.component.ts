@@ -7,6 +7,7 @@ import { SchoolService, SchoolClass } from '../../../../core/services/school.ser
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 interface PromotionRowForm {
   id: number; fullName: string; admissionNo: string | null; rollNo: number | null;
   status: string; nextClassId: number | null;
@@ -22,7 +23,7 @@ interface PromotionRowForm {
 @Component({
   selector: 'app-academic-year',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, DatePipe, ConfirmModalComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, DatePipe, ConfirmModalComponent],
   templateUrl: './academic-year.component.html',
   styleUrls: ['../../school-shared.scss', './academic-year.component.scss']
 })
@@ -48,6 +49,34 @@ export class AcademicYearComponent implements OnInit {
   classId: number | null = null;
   view: PromotionView | null = null;
   rows: PromotionRowForm[] = [];
+
+  // ── Search and filters ──
+  yearSearch = '';
+  yearFilter: 'all' | 'current' | 'upcoming' | 'past' = 'all';
+  childSearch = '';
+  decisionFilter: 'all' | 'none' | PromotionAction = 'all';
+
+  /** Years matching the search and Current / Upcoming / Past (compared with the current year). */
+  get shownYears(): AcademicYear[] {
+    const q = this.yearSearch.trim().toLowerCase();
+    const cur = this.current;
+    return (this.data?.years ?? []).filter(y =>
+      (!q || y.name.toLowerCase().includes(q))
+      && (this.yearFilter === 'all'
+        || (this.yearFilter === 'current' && y.isCurrent)
+        || (this.yearFilter === 'upcoming' && !y.isCurrent && (!cur || y.startDate > cur.startDate))
+        || (this.yearFilter === 'past' && !y.isCurrent && !!cur && y.startDate < cur.startDate)));
+  }
+
+  /** Children of the promotion list matching the search (name, admission no., roll no.) and the decision filter. */
+  get shownRows(): PromotionRowForm[] {
+    const q = this.childSearch.trim().toLowerCase();
+    return this.rows.filter(r =>
+      (!q || r.fullName.toLowerCase().includes(q) || (r.admissionNo ?? '').toLowerCase().includes(q) || String(r.rollNo ?? '') === q)
+      && (this.decisionFilter === 'all' || (this.decisionFilter === 'none' ? !r.action : r.action === this.decisionFilter)));
+  }
+
+  countOf(action: PromotionAction | null): number { return this.rows.filter(r => (r.action ?? null) === action).length; }
   toClassId: number | null = null;
   loadingView = false;
   promoting = false;
@@ -150,6 +179,7 @@ export class AcademicYearComponent implements OnInit {
   loadPromotion(): void {
     this.view = null;
     this.rows = [];
+    this.childSearch = '';   // a new class: start with all its children
     this.promotionError = '';
     if (!this.classId) return;
     this.loadingView = true;

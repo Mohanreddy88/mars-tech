@@ -249,6 +249,19 @@ public static class IndiaSchool
     /// </summary>
     public static async Task<string> TakeAdmissionNoAsync(HrmsDbContext db, CompanySettings settings, int? branchId = null)
     {
+        var (number, n, branch) = await NextAdmissionNoAsync(db, settings, branchId);
+        if (branch != null) branch.AdmissionNoNext = n + 1;
+        else settings.AdmissionNoNext = n + 1;
+        return number;
+    }
+
+    /// <summary>The admission number the next child would get (nothing is changed): shown read-only on the New admission form.</summary>
+    public static async Task<string> PeekAdmissionNoAsync(HrmsDbContext db, CompanySettings settings, int? branchId = null)
+        => (await NextAdmissionNoAsync(db, settings, branchId)).number;
+
+    /// <summary>The next free number; branch is set when a branch with a short code counts its own numbers.</summary>
+    private static async Task<(string number, int n, Branch? branch)> NextAdmissionNoAsync(HrmsDbContext db, CompanySettings settings, int? branchId)
+    {
         // School groups: a branch with a short code counts its own numbers ("HYD-" + prefix + number)
         var branch = branchId == null ? null : await db.Branches.FirstOrDefaultAsync(b => b.Id == branchId);
         var code = BranchNumbers.Code(branch);
@@ -258,8 +271,6 @@ public static class IndiaSchool
         var used = (await db.Students.IgnoreQueryFilters().Where(s => s.AdmissionNo != null && s.AdmissionNo.StartsWith(prefix))
             .Select(s => s.AdmissionNo!).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         while (used.Contains(prefix + n)) n++;
-        if (code.Length > 0) branch!.AdmissionNoNext = n + 1;
-        else settings.AdmissionNoNext = n + 1;
-        return prefix + n;
+        return (prefix + n, n, code.Length > 0 ? branch : null);
     }
 }

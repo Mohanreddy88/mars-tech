@@ -1,7 +1,7 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, Subject, of, catchError, map, tap } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of, catchError, map, tap, finalize, shareReplay } from 'rxjs';
 import type { HubConnection } from '@microsoft/signalr';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
@@ -376,7 +376,10 @@ export class SchoolService {
     const token = this.auth.getToken();
     if (!token) return of(null);
     if (!force && this.meFor === token && this.meSubject.value) return of(this.meSubject.value);
-    return this.http.get<SchoolMe>(`${this.api}/me`).pipe(
+    // The sidebar, the top bar and the page all ask at once when a page opens: share one request
+    if (!force && this.meRequest && this.meRequestFor === token) return this.meRequest;
+    this.meRequestFor = token;
+    this.meRequest = this.http.get<SchoolMe>(`${this.api}/me`).pipe(
       tap(me => {
         this.meFor = token;
         this.meSubject.next(me);
@@ -387,9 +390,14 @@ export class SchoolService {
           this.disconnect();
         }
       }),
-      catchError(() => of(null))
+      catchError(() => of(null)),
+      finalize(() => { this.meRequest = null; }),
+      shareReplay(1)
     );
+    return this.meRequest;
   }
+  private meRequest: Observable<SchoolMe | null> | null = null;
+  private meRequestFor: string | null = null;
 
   get me(): SchoolMe | null { return this.meSubject.value; }
 
@@ -490,6 +498,8 @@ export class SchoolService {
     if (includeInactive) params['includeInactive'] = 'true';
     return this.http.get<Student[]>(`${this.api}/students`, { params });
   }
+  /** One child (admin, their class teacher or their parent). */
+  getStudent(id: number): Observable<Student> { return this.http.get<Student>(`${this.api}/students/${id}`); }
   createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.post<{ id: number; admissionNo?: string | null }>(`${this.api}/students`, s); }
   updateStudent(id: number, s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.put<{ id: number; admissionNo?: string | null }>(`${this.api}/students/${id}`, s); }
   deleteStudent(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/students/${id}`); }

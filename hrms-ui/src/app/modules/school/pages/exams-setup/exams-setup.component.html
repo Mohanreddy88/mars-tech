@@ -252,8 +252,8 @@
           </div>
           <div class="form-group"><label for="ex-max">Maximum marks per subject</label><input id="ex-max" type="number" [(ngModel)]="f.maxMarks" min="1" max="1000" /></div>
           <div class="form-group"></div>
-          <div class="form-group"><label for="ex-start">First day (optional)</label><input id="ex-start" type="date" [(ngModel)]="f.startDate" /></div>
-          <div class="form-group"><label for="ex-end">Last day (optional)</label><input id="ex-end" type="date" [(ngModel)]="f.endDate" /></div>
+          <div class="form-group"><label for="ex-start">First day (optional)</label><app-date-input inputId="ex-start" [(ngModel)]="f.startDate" /></div>
+          <div class="form-group"><label for="ex-end">Last day (optional)</label><app-date-input inputId="ex-end" [(ngModel)]="f.endDate" /></div>
           <div class="form-group span-2">
             <label>Classes that sit it
               <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="setAll(f.classIds, true)">All</button>
@@ -266,7 +266,7 @@
             </div>
           </div>
           <div class="form-group"><label for="ex-centre">Exam centre (optional)</label><input id="ex-centre" type="text" [(ngModel)]="f.centre" maxlength="120" placeholder="e.g. Main block" /></div>
-          <div class="form-group"><label for="ex-report">Reporting time (optional)</label><input id="ex-report" type="time" [(ngModel)]="f.reportingTime" /></div>
+          <div class="form-group"><label for="ex-report">Reporting time (optional)</label><app-time-input inputId="ex-report" [(ngModel)]="f.reportingTime" /></div>
           <div class="form-group span-2">
             <label for="ex-rules">Instructions for the children (optional, one per line)
               <button type="button" class="btn btn-link btn-sm p-0 ms-2" (click)="useUsualRules()">Add the usual rules</button>
@@ -316,12 +316,10 @@
               @for (r of d.rows; track r.subjectId; let i = $index) {
                 <tr>
                   <td><strong>{{ r.name }}</strong></td>
-                  <td><input type="date" [(ngModel)]="r.date" (ngModelChange)="d.dirty = true"
-                             [min]="d.data.exam.startDate?.substring(0, 10) ?? ''" [max]="d.data.exam.endDate?.substring(0, 10) ?? ''"
-                             [attr.aria-label]="r.name + ' date'" />
+                  <td><app-date-input [(ngModel)]="r.date" (ngModelChange)="d.dirty = true" [min]="d.data.exam.startDate?.substring(0, 10) ?? ''" [max]="d.data.exam.endDate?.substring(0, 10) ?? ''" [ariaLabel]="r.name + ' date'" />
                       @if (r.date) { <span class="ds-day" [class.sunday]="isSunday(r.date)">{{ r.date | date:'EEE' }}</span> }</td>
-                  <td><input type="time" [(ngModel)]="r.startTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [attr.aria-label]="r.name + ' starts'" /></td>
-                  <td><input type="time" [(ngModel)]="r.endTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [attr.aria-label]="r.name + ' ends'" /></td>
+                  <td><app-time-input [(ngModel)]="r.startTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [ariaLabel]="r.name + ' starts'" /></td>
+                  <td><app-time-input [(ngModel)]="r.endTime" (ngModelChange)="d.dirty = true" [disabled]="!r.date" [ariaLabel]="r.name + ' ends'" /></td>
                   <td class="nowrap">
                     @if (i > 0 && r.date && !r.startTime) {
                       <button type="button" class="btn btn-sm btn-link p-0 me-2" (click)="sameTimes(i)" title="Same times as the paper above">Same times</button>

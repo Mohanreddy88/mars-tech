@@ -5,10 +5,11 @@ import { PublicHolidayService, PublicHoliday } from '../../../../core/services/p
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 @Component({
   selector: 'app-public-holidays',
   standalone: true,
-  imports: [CommonModule, FormsModule, ConfirmModalComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, ConfirmModalComponent],
   templateUrl: './public-holidays-component.html',
   styleUrls: ['./public-holidays-component.scss']
 })

@@ -15,6 +15,7 @@ import { saveBlob } from '../../../../core/services/admission.service';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { SchoolClass } from '../../../../core/services/school.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * What a counter payment is for (term-wise fees): 'All', 'Tuition', 'Transport', 'Other' (monthly
  * fees), or one admission fee on its own — 'item:Registration fee', 'item:Caution deposit'.
@@ -36,7 +37,7 @@ interface PayRow { method: string; amount: number | null; reference: string; }
 @Component({
   selector: 'app-fee-collection',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe],
   templateUrl: './fee-collection.component.html',
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })

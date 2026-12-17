@@ -6,11 +6,12 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
 import { splitPhone, phoneProblem } from '../../../../shared/phone';
 import { country } from '../../../../core/country';
-import { AdmissionService, AdmissionOptions, emptyAdmission } from '../../../../core/services/admission.service';
+import { AdmissionService, AdmissionOptions, TcReadResult, emptyAdmission, shrinkPhoto } from '../../../../core/services/admission.service';
 import { FeeQuote, FeeStructureService, StructureItem, StructureTerm, splitByPercent } from '../../../../core/services/fee-structure.service';
 import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /** India: the fees chosen at admission (Fee Structure of the year). */
 interface FeesStep {
   /** Set the fees now (off = later, under Fee Collection). */
@@ -59,7 +60,7 @@ interface ParentStep {
 @Component({
   selector: 'app-registration-wizard',
   standalone: true,
-  imports: [CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, MoneyPipe],
   templateUrl: './registration-wizard.component.html',
   styleUrls: ['../../school-shared.scss', './registration-wizard.component.scss']
 })
@@ -113,10 +114,19 @@ export class RegistrationWizardComponent implements OnInit {
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     this.school.getParents().subscribe({ next: p => { this.parents = p.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     if (this.isIndia)
-      this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.cdr.markForCheck(); }, error: () => {} });
+      this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.refreshAdmissionNo(); this.cdr.markForCheck(); }, error: () => {} });
   }
 
   get autoAdmissionNo(): boolean { return this.isIndia && !!this.admissionOptions?.settings.auto; }
+
+  /** India, automatic numbers: the number the child will get (the class decides the branch in a school group). */
+  nextAdmissionNo: string | null = null;
+  refreshAdmissionNo(): void {
+    if (!this.autoAdmissionNo) return;
+    this.admissionApi.nextNumber(this.child.classId).subscribe({
+      next: r => { this.nextAdmissionNo = r.number; this.cdr.markForCheck(); }, error: () => {}
+    });
+  }
 
   /** The fee structure for the chosen year and class; tuition prefilled from the class. */
   loadQuote(keepTuition = false): void {
@@ -251,6 +261,7 @@ export class RegistrationWizardComponent implements OnInit {
     const ids = this.sides.map(s => this.parentId(s)).filter((x): x is number => x != null);
     this.school.createStudent({
       ...this.child,
+      admissionNo: this.autoAdmissionNo ? null : this.child.admissionNo,
       fullName: this.child.fullName.trim(),
       dateOfBirth: this.child.dateOfBirth || null,
       joinedOn: this.child.joinedOn || null,
@@ -263,7 +274,8 @@ export class RegistrationWizardComponent implements OnInit {
     }).subscribe({
       next: r => {
         this.childId = r.id;
-        this.givenAdmissionNo = !this.child.admissionNo && r.admissionNo ? r.admissionNo : null;
+        this.saveTcDocument();
+        this.givenAdmissionNo = (this.autoAdmissionNo || !this.child.admissionNo) && r.admissionNo ? r.admissionNo : null;
         if (this.isIndia && this.fees.enabled && this.quote?.structure && !this.fees.done) { this.saveFees(); return; }
         this.finish('');
       },
@@ -275,6 +287,100 @@ export class RegistrationWizardComponent implements OnInit {
   }
 
   private givenAdmissionNo: string | null = null;
+
+  // ── India: fill the form from the previous school's TC ──
+  tcReading = false;
+  tcRead = false;
+  tcFileName = '';
+  /** Names of the fields filled from the TC (shown so the office checks them). */
+  tcFilled: string[] = [];
+  /** Old admission no. / leaving date: shown, not saved. */
+  tcNote = '';
+  private tcKeys = new Set<string>();
+  /** Kept to save in the child's documents once the child is saved. */
+  private tcFile: File | null = null;
+
+  fromTc(key: string): boolean { return this.tcKeys.has(key); }
+
+  async readTc(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error = '';
+    this.tcReading = true;
+    this.cdr.markForCheck();
+    const blob = await shrinkPhoto(file);
+    if (blob.size > 5 * 1024 * 1024) {
+      this.tcReading = false;
+      this.error = 'The TC file is larger than 5 MB. Take the photo again at a lower resolution, or scan it as a PDF.';
+      this.cdr.markForCheck();
+      return;
+    }
+    const name = blob === file ? file.name : file.name.replace(/\.[^.]+$/, '') + '.jpg';
+    this.admissionApi.readTc(blob, name).subscribe({
+      next: r => {
+        this.tcReading = false;
+        this.tcRead = true;
+        this.tcFileName = file.name;
+        this.tcFile = blob === file ? file : new File([blob], name, { type: 'image/jpeg' });
+        this.applyTc(r);
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.tcReading = false;
+        this.error = err?.error?.message ?? 'The TC could not be read. You can type the details instead.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  /**
+   * What the TC says goes into the form — only into empty boxes, so nothing the office already typed is
+   * overwritten. The parents' names go to the Parents step (new parent).
+   */
+  private applyTc(r: TcReadResult): void {
+    this.tcKeys.clear();
+    const filled: string[] = [];
+    const put = (key: string, label: string, value: string | null, empty: boolean, set: () => void) => {
+      if (value && empty) { set(); this.tcKeys.add(key); filled.push(label); }
+    };
+    put('studentName', "child's name", r.studentName, !this.child.fullName.trim(), () => this.child.fullName = r.studentName!);
+    put('dateOfBirth', 'date of birth', r.dateOfBirth, !this.child.dateOfBirth, () => this.child.dateOfBirth = r.dateOfBirth);
+    put('gender', 'gender', r.gender, !this.child.gender, () => this.child.gender = r.gender);
+    put('motherName', "mother's name", r.motherName, this.side.Mother.mode === 'new' && this.side.Mother.createdId == null && !this.side.Mother.fullName.trim(),
+      () => this.side.Mother.fullName = r.motherName!);
+    put('fatherName', "father's name", r.fatherName, this.side.Father.mode === 'new' && this.side.Father.createdId == null && !this.side.Father.fullName.trim(),
+      () => this.side.Father.fullName = r.fatherName!);
+    const a = this.admission;
+    if (a) {
+      const fields: [keyof TcReadResult & keyof typeof a, string][] = [
+        ['religion', 'religion'], ['category', 'category'], ['subCaste', 'caste'], ['nationality', 'nationality'],
+        ['motherTongue', 'mother tongue'], ['identificationMark1', 'identification mark'], ['identificationMark2', 'second identification mark'],
+        ['pen', 'PEN'], ['apaarId', 'APAAR ID'], ['previousSchool', 'previous school'], ['previousClass', 'class studied there'],
+        ['previousTcNo', 'TC number'], ['previousTcDate', 'TC date']
+      ];
+      for (const [key, label] of fields)
+        put(key, label, r[key] as string | null, !(a as unknown as Record<string, unknown>)[key],
+          () => (a as unknown as Record<string, unknown>)[key] = r[key]);
+      // The admission form opens, so the filled previous-school details are seen
+      if (fields.some(([k]) => this.tcKeys.has(k))) this.showAdmissionForm = true;
+    }
+    this.tcFilled = filled;
+    const notes = [r.oldAdmissionNo ? `Admission no. there: ${r.oldAdmissionNo}.` : '',
+                   r.leavingDate ? `Left on ${r.leavingDate.split('-').reverse().join('-')}.` : ''].filter(Boolean);
+    this.tcNote = notes.length ? ' ' + notes.join(' ') : '';
+    if (!filled.length) this.tcNote = ' Everything it read was already filled in.' + this.tcNote;
+  }
+
+  /** The TC that filled the form goes into the child's documents (a failure is only a warning). */
+  private saveTcDocument(): void {
+    if (!this.tcFile || this.childId == null) return;
+    const file = this.tcFile;
+    this.tcFile = null;
+    this.admissionApi.uploadDocument(this.childId, 'Transfer certificate', file).subscribe({
+      error: () => this.toast.error('TC not saved', 'The child is admitted, but the TC file could not be saved. Upload it under Edit → Documents.')
+    });
+  }
 
   /** India: the child's fee plan (term invoices), then optionally tell the parents. */
   private saveFees(): void {

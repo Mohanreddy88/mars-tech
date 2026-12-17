@@ -241,12 +241,12 @@
         <div class="form-grid">
           <div class="form-group" [class.span-2]="noteKind === 'Pickup'">
             <label for="nt-from">{{ noteKind === 'Absence' ? 'First day' : 'Day' }}</label>
-            <input id="nt-from" type="date" [(ngModel)]="note.fromDate" [min]="today" />
+            <app-date-input inputId="nt-from" [(ngModel)]="note.fromDate" [min]="today" />
           </div>
           @if (noteKind === 'Absence') {
             <div class="form-group">
               <label for="nt-to">Last day</label>
-              <input id="nt-to" type="date" [(ngModel)]="note.toDate" [min]="note.fromDate" />
+              <app-date-input inputId="nt-to" [(ngModel)]="note.toDate" [min]="note.fromDate" />
             </div>
           } @else {
             <div class="form-group">
@@ -255,7 +255,7 @@
             </div>
             <div class="form-group">
               <label for="nt-time">Around what time (optional)</label>
-              <input id="nt-time" type="time" [(ngModel)]="note.pickupTime" />
+              <app-time-input inputId="nt-time" [(ngModel)]="note.pickupTime" />
             </div>
             <div class="form-group span-2">
               <label for="nt-phone">Their phone (optional)</label>

@@ -289,13 +289,28 @@ class SchoolAdminRepository {
         return (r.data ?? const []).map((e) => ChildRecord.fromJson(e as Map<String, dynamic>)).toList();
       });
 
-  /// Saves a child and returns its id. Throws [PossibleDuplicate] when the API asks "is this a different child?".
-  Future<int> saveChild(int? id, Map<String, dynamic> body) async {
+  /// One child (GET school/students/{id}), e.g. a brother or sister opened from a student's page.
+  Future<ChildRecord> child(int id) => _call(() async {
+        final r = await _dio.get<Map<String, dynamic>>('school/students/$id');
+        return ChildRecord.fromJson(r.data ?? const {});
+      });
+
+  /// India: the admission number the next new child would get (a preview — the server gives it on save).
+  /// [auto] false = the school types its own numbers.
+  Future<({bool auto, String? number})> nextAdmissionNo(int? classId) => _call(() async {
+        final r = await _dio.get<Map<String, dynamic>>('school/admission/next-number',
+            queryParameters: {if (classId != null) 'classId': classId});
+        return (auto: r.data?['auto'] == true, number: _s(r.data?['number']));
+      });
+
+  /// Saves a child and returns its id and admission number. Throws [PossibleDuplicate] when the API asks
+  /// "is this a different child?".
+  Future<({int id, String? admissionNo})> saveChild(int? id, Map<String, dynamic> body) async {
     try {
       final r = id == null
           ? await _dio.post<Map<String, dynamic>>('school/students', data: body)
           : await _dio.put<Map<String, dynamic>>('school/students/$id', data: body);
-      return (r.data?['id'] as num?)?.toInt() ?? id ?? 0;
+      return (id: (r.data?['id'] as num?)?.toInt() ?? id ?? 0, admissionNo: _s(r.data?['admissionNo']));
     } on DioException catch (e) {
       final data = e.response?.data;
       if (data is Map && data['duplicate'] == true) throw PossibleDuplicate(data['message'] as String? ?? '');

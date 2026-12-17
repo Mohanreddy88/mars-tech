@@ -306,7 +306,7 @@
           </div>
 
           <div class="form-grid-2 mt-3">
-            <label>Date <input type="date" [(ngModel)]="paidOn" [max]="s.today"></label>
+            <label>Date <app-date-input [(ngModel)]="paidOn" [max]="s.today" /></label>
             <label>Note (optional) <input type="text" maxlength="300" [(ngModel)]="note" placeholder="e.g. Paid by grandfather"></label>
           </div>
 
@@ -387,7 +387,7 @@
             <label class="check mb-0"><input type="radio" name="cl-period" value="today" [(ngModel)]="callPeriod" /> Due by today</label>
             <label class="check mb-0">
               <input type="radio" name="cl-period" value="date" [(ngModel)]="callPeriod" /> Due by
-              <input type="date" [(ngModel)]="callDueBy" (focus)="callPeriod = 'date'" aria-label="Due by date" />
+              <app-date-input [(ngModel)]="callDueBy" (focusin)="callPeriod = 'date'" ariaLabel="Due by date" />
             </label>
             <label class="check mb-0"><input type="radio" name="cl-period" value="year" [(ngModel)]="callPeriod" /> Whole year (everything still to pay)</label>
           </div>

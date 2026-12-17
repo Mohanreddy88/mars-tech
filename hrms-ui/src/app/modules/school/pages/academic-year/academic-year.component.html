@@ -22,13 +22,27 @@
       <button class="btn btn-primary" (click)="openAdd()"><i class="bi bi-plus-lg"></i> Add {{ data.suggested.name }}</button>
     </div>
   } @else if (data) {
+    @if (data.years.length > 3) {
+      <div class="filters-row">
+        <div class="list-search">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="search" [(ngModel)]="yearSearch" placeholder="Find a year (e.g. 2025)" aria-label="Search years" />
+        </div>
+        <select [(ngModel)]="yearFilter" aria-label="Which years">
+          <option value="all">All years</option>
+          <option value="current">Current</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="past">Past</option>
+        </select>
+      </div>
+    }
     <div class="table-card mb-4">
       <table class="table align-middle mb-0">
         <thead>
           <tr><th>Year</th><th>From</th><th>To</th><th>Children</th><th>Year-end decisions</th><th>Actions</th></tr>
         </thead>
         <tbody>
-          @for (y of data.years; track y.id) {
+          @for (y of shownYears; track y.id) {
             <tr>
               <td><strong>{{ y.name }}</strong> @if (y.isCurrent) { <span class="status-pill active-pill ms-1">Current</span> }</td>
               <td>{{ y.startDate | date:'d MMM yyyy' }}</td>
@@ -45,6 +59,8 @@
                 }
               </td>
             </tr>
+          } @empty {
+            <tr><td colspan="6" class="text-center text-muted py-4">No year matches.</td></tr>
           }
         </tbody>
       </table>
@@ -84,10 +100,24 @@
               <span class="ms-auto"></span>
               <button class="btn btn-sm btn-outline-success" (click)="setAll('Promote')">All promoted</button>
             </div>
+            <div class="filters-row">
+              <div class="list-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" [(ngModel)]="childSearch" placeholder="Find a child (name, admission or roll no.)" aria-label="Search children" />
+              </div>
+              <select [(ngModel)]="decisionFilter" aria-label="Decision">
+                <option value="all">All decisions</option>
+                <option value="none">No decision yet ({{ countOf(null) }})</option>
+                <option value="Promote">Promote ({{ countOf('Promote') }})</option>
+                <option value="Detain">Keep back ({{ countOf('Detain') }})</option>
+                <option value="Leave">Left the school ({{ countOf('Leave') }})</option>
+              </select>
+              <span class="cell-sub ms-auto">{{ shownRows.length }} of {{ rows.length }} children</span>
+            </div>
             <table class="table align-middle mb-3">
               <thead><tr><th>Roll</th><th>Child</th><th>Decision</th><th>Next year</th></tr></thead>
               <tbody>
-                @for (r of rows; track r.id) {
+                @for (r of shownRows; track r.id) {
                   <tr>
                     <td class="text-muted">{{ r.rollNo ?? '—' }}</td>
                     <td><strong>{{ r.fullName }}</strong> @if (r.admissionNo) { <div class="cell-sub">#{{ r.admissionNo }}</div> }</td>
@@ -110,6 +140,8 @@
                       }
                     </td>
                   </tr>
+                } @empty {
+                  <tr><td colspan="4" class="text-center text-muted py-3">No child matches.</td></tr>
                 }
               </tbody>
             </table>
@@ -142,11 +174,11 @@
           </div>
           <div class="form-group">
             <label for="ay-start">First day</label>
-            <input id="ay-start" type="date" [(ngModel)]="f.startDate" />
+            <app-date-input inputId="ay-start" [(ngModel)]="f.startDate" />
           </div>
           <div class="form-group">
             <label for="ay-end">Last day</label>
-            <input id="ay-end" type="date" [(ngModel)]="f.endDate" />
+            <app-date-input inputId="ay-end" [(ngModel)]="f.endDate" />
           </div>
         </div>
         <div class="hint">The same April–March session as the fees. Change the dates if your school counts the year differently.</div>

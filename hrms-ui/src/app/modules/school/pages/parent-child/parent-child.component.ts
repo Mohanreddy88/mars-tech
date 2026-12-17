@@ -13,6 +13,8 @@ import { TimetableViewComponent } from '../../components/timetable-view/timetabl
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
 import { formatPhone } from '../../../../shared/phone';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /**
  * Parent portal → one child's day: arrival and home time (who picked up), the teacher's daily
  * report with photos, and the parent's absence / pickup notes.
@@ -20,7 +22,7 @@ import { formatPhone } from '../../../../shared/phone';
 @Component({
   selector: 'app-parent-child',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent],
+  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent],
   templateUrl: './parent-child.component.html',
   styleUrls: ['../../school-shared.scss', './parent-child.component.scss']
 })

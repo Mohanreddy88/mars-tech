@@ -18,6 +18,7 @@ import { country } from '../../../../core/country';
 import { SchoolService } from '../../../../core/services/school.service';
 import { BranchService, Branch } from '../../../../core/services/branch.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /** NRIC: exactly 12 digits. Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
 const NRIC_PATTERN     = /^\d{12}$/;
 const PASSPORT_PATTERN = /^[A-Za-z0-9]{8,10}$/;
@@ -65,7 +66,7 @@ function dobFromNric(nric: string): string | null {
 @Component({
   selector: 'app-employee-form-component',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MoneyInputDirective, PhoneInputComponent],
+  imports: [DateInputComponent, CommonModule, ReactiveFormsModule, MoneyInputDirective, PhoneInputComponent],
   templateUrl: './employee-form-component.html',
   styleUrls: ['./employee-form-component.scss']
 })

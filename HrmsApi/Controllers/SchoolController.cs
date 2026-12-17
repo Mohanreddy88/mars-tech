@@ -510,8 +510,10 @@ public class SchoolController : ControllerBase
         if (req.ClassId == null && _db.BranchFilter == null && await _db.Branches.AnyAsync())
             return BadRequest(new { message = "Choose the child's class, or pick the branch at the top first.", field = "classId" });
 
-        // India: the next admission number when the office left it empty (School → Admission → Settings)
-        if (india && company.AdmissionNoAuto && string.IsNullOrWhiteSpace(req.AdmissionNo))
+        // India, automatic numbers (School → Admission → Settings): the server always gives the next number at save
+        // time (a number typed by the browser is ignored, so two offices saving at once never clash). An admin
+        // can correct it afterwards on the child's Edit page.
+        if (india && company.AdmissionNoAuto)
         {
             // School groups: the child's branch (from the class, or the branch picked) numbers it
             var branchId = req.ClassId != null

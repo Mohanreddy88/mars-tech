@@ -1,7 +1,8 @@
 <div class="sidebar" [class.mobile-open]="isMobileMenuOpen">
 
   <div class="sidebar-brand">
-    <div class="brand-app"><span class="brand-mark">M</span>MarsHRMS</div>
+    <!-- The company's own name and crest are the heading; our name only until the company details are set -->
+    @if (!branding?.isConfigured) { <div class="brand-app"><span class="brand-mark">M</span>MarsHRMS</div> }
     <div class="brand-card">
       @if (branding?.logoUrl) {
         <div class="brand-crest"><img [src]="branding!.logoUrl" alt="{{ branding!.displayName }} logo" /></div>
@@ -48,6 +49,13 @@
 
       <!-- School (only for companies with school features on) -->
       @if (school) {
+        <!-- Students: every student; click one for their page (details, parents, documents) and Edit -->
+        <li routerLink="/school/student-list" routerLinkActive="active-menu"
+            [class.active-menu]="isOnStudentPage">
+          <i class="bi bi-backpack2-fill"></i>
+          <span>{{ isIndia ? 'Students' : 'Children' }}</span>
+        </li>
+
         <li class="menu-parent" [class.open]="schoolMenuOpen" (click)="toggleSchoolMenu($event)">
           <div class="menu-parent-header">
             <i class="bi bi-mortarboard-fill"></i>

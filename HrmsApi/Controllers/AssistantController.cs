@@ -49,7 +49,7 @@ public class AssistantController : ControllerBase
     }
 
     /// <summary>SecretBox purpose for the company's AI key.</summary>
-    private const string KeyPurpose = "assistant-ai-key";
+    internal const string KeyPurpose = "assistant-ai-key";
     private readonly string _secret;
 
     /// <summary>The company's own API key (decrypted), or null.</summary>

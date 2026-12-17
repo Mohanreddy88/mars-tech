@@ -228,6 +228,9 @@ export class SidebarComponent implements OnInit {
     return path === prefix || path.startsWith(prefix + '/');
   }
 
+  /** A student's own page (Students → a student): keeps the Students item lit. */
+  get isOnStudentPage(): boolean { return this.isOnPage('/school/student'); }
+
   /** The menu group a page belongs to (null: a top-level item such as Dashboard or Employees). */
   private groupFor(url: string): MenuGroup | null {
     const path = url.split(/[?#]/)[0];
@@ -236,6 +239,7 @@ export class SidebarComponent implements OnInit {
     if (under('/school/exams')) return null;   // India: Exams is a top-level menu
     if (under('/school/fees') && this.feesMenu) return null;   // India: Fees is a top-level menu (elsewhere it's under School)
     if (under('/school/messages') || under('/school/announcements') || under('/school/stories')) return 'comms';
+    if (under('/school/student-list') || under('/school/student')) return null;   // Students: a top-level item
     if (under('/school')) return 'school';
     if (under('/payroll') || under('/attendance') || under('/leave') || under('/timesheets')) return 'hr';
     if (under('/reports') || under('/analytics') || under('/audit')) return 'reports';   // Insights

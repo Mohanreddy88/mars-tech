@@ -12,6 +12,20 @@ html {
       density: 0,
     )
   );
+  // Calendar of the shared date box (app-date-input): navy like the sidebar, rounder panel
+  @include mat.datepicker-overrides(
+    (
+      calendar-container-background-color: #fff,
+      calendar-container-shape: 14px,
+      calendar-date-selected-state-background-color: #1e3a8a,
+      calendar-date-selected-state-text-color: #fff,
+      calendar-date-today-outline-color: #1e3a8a,
+      calendar-date-focus-state-background-color: #e0e7ff,
+      calendar-date-hover-state-background-color: #eef2ff,
+      calendar-body-label-text-color: #64748b,
+      calendar-header-text-color: #64748b,
+    )
+  );
 }
 
 body {

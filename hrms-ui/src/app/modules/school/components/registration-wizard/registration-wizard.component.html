@@ -17,17 +17,40 @@
 
       <!-- ── Step 1: child ── -->
       @if (step === 1) {
+        <!-- India: read the previous school's TC and fill the form -->
+        @if (isIndia) {
+          <div class="tc-reader" [class.done]="tcRead">
+            <i class="bi bi-file-earmark-text"></i>
+            <div class="tc-text">
+              @if (tcReading) {
+                <strong><span class="spinner-border spinner-border-sm me-1"></span> Reading the TC…</strong>
+                <span>This takes 10–30 seconds.</span>
+              } @else if (tcRead) {
+                <strong>Filled {{ tcFilled.length }} field{{ tcFilled.length === 1 ? '' : 's' }} from {{ tcFileName }} — please check them:</strong>
+                <span>{{ tcFilled.join(', ') }}.@if (tcNote) { {{ tcNote }} } The TC is saved in the child's documents.</span>
+              } @else {
+                <strong>Coming from another school?</strong>
+                <span>Upload a photo or PDF of the previous school's TC and the form fills itself with what it can read.</span>
+              }
+            </div>
+            <label class="btn btn-sm btn-outline-primary mb-0" [class.disabled]="tcReading">
+              <i class="bi bi-upload"></i> {{ tcRead ? 'Another TC' : 'Upload previous TC' }}
+              <input type="file" accept="image/*,application/pdf" hidden (change)="readTc($any($event.target))" [disabled]="tcReading" />
+            </label>
+          </div>
+        }
+
         <div class="form-grid">
           <div class="form-group span-2">
-            <label for="rg-name">Child's full name</label>
+            <label for="rg-name">Child's full name @if (fromTc('studentName')) { <span class="from-tc">from TC</span> }</label>
             <input id="rg-name" type="text" [(ngModel)]="child.fullName" maxlength="150" autofocus />
           </div>
           <div class="form-group">
-            <label for="rg-dob">Date of birth</label>
-            <input id="rg-dob" type="date" [(ngModel)]="child.dateOfBirth" />
+            <label for="rg-dob">Date of birth @if (fromTc('dateOfBirth')) { <span class="from-tc">from TC</span> }</label>
+            <app-date-input inputId="rg-dob" [(ngModel)]="child.dateOfBirth" />
           </div>
           <div class="form-group">
-            <label for="rg-gender">Gender</label>
+            <label for="rg-gender">Gender @if (fromTc('gender')) { <span class="from-tc">from TC</span> }</label>
             <select id="rg-gender" [(ngModel)]="child.gender">
               <option [ngValue]="null">—</option>
               <option value="Boy">Boy</option>
@@ -36,7 +59,7 @@
           </div>
           <div class="form-group">
             <label for="rg-class">Class</label>
-            <select id="rg-class" [(ngModel)]="child.classId">
+            <select id="rg-class" [(ngModel)]="child.classId" (ngModelChange)="refreshAdmissionNo()">
               <option [ngValue]="null">No class yet</option>
               @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
             </select>
@@ -51,12 +74,17 @@
           }
           <div class="form-group">
             <label for="rg-adm">Admission no.{{ autoAdmissionNo ? '' : ' (optional)' }}</label>
-            <input id="rg-adm" type="text" [(ngModel)]="child.admissionNo" maxlength="30"
-                   [placeholder]="autoAdmissionNo ? 'Given automatically: ' + (admissionOptions!.settings.prefix ?? '') + admissionOptions!.settings.next : ''" />
+            @if (autoAdmissionNo) {
+              <input id="rg-adm" type="text" class="readonly-auto" [value]="nextAdmissionNo ?? '…'" readonly
+                     aria-describedby="rg-adm-hint" />
+              <small id="rg-adm-hint" class="field-hint">Given automatically when you save (an admin can correct it later under Edit).</small>
+            } @else {
+              <input id="rg-adm" type="text" [(ngModel)]="child.admissionNo" maxlength="30" />
+            }
           </div>
           <div class="form-group">
             <label for="rg-joined">{{ isIndia ? 'Date of admission' : 'Joined on' }}</label>
-            <input id="rg-joined" type="date" [(ngModel)]="child.joinedOn" />
+            <app-date-input inputId="rg-joined" [(ngModel)]="child.joinedOn" />
           </div>
           <div class="form-group span-2">
             <label for="rg-med">Medical notes / allergies (optional)</label>
@@ -111,7 +139,7 @@
             } @else if (side[s].mode === 'new') {
               <div class="form-grid">
                 <div class="form-group">
-                  <label [for]="'rg-' + s + '-name'">Full name</label>
+                  <label [for]="'rg-' + s + '-name'">Full name @if (fromTc(s === 'Mother' ? 'motherName' : 'fatherName')) { <span class="from-tc">from TC</span> }</label>
                   <input [id]="'rg-' + s + '-name'" type="text" [(ngModel)]="side[s].fullName" maxlength="150" />
                 </div>
                 <div class="form-group">

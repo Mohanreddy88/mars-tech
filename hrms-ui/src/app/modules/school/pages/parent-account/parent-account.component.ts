@@ -10,6 +10,8 @@ import { formatPhone, splitPhone, phoneProblem } from '../../../../shared/phone'
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 import { PhotoPickerComponent } from '../../../../shared/components/school-avatar/photo-picker.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 type AccountChild = ParentAccount['children'][number];
 
 /**
@@ -21,7 +23,7 @@ type AccountChild = ParentAccount['children'][number];
 @Component({
   selector: 'app-parent-account',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent],
+  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent],
   templateUrl: './parent-account.component.html',
   styleUrls: ['../../school-shared.scss', './parent-account.component.scss']
 })

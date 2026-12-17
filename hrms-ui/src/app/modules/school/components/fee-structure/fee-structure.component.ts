@@ -8,6 +8,7 @@ import {
   FeeStructure, FeeStructureService, FeeStructuresData, StructureItem, StructureItemKind, StructureTerm, YearOption, splitByPercent
 } from '../../../../core/services/fee-structure.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 interface TermRow { name: string; dueDate: string; percent: number | null; }
 interface ItemRow { id: number | null; name: string; amount: number | null; }
 interface ClassRow { classId: number; name: string; branchId: number | null; amount: number | null; }
@@ -35,7 +36,7 @@ interface StructureForm {
 @Component({
   selector: 'app-fee-structure',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, MoneyPipe],
   templateUrl: './fee-structure.component.html',
   styleUrls: ['../../school-shared.scss', './fee-structure.component.scss']
 })

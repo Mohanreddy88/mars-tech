@@ -55,3 +55,17 @@
   .review-row.total { background: #f0f9ff; strong { font-size: 16px; } }
 }
 .form-group .check { margin-bottom: 6px; font-weight: 400; }
+
+/* India: "Upload previous TC" box above the child's details */
+.tc-reader {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 16px;
+  border: 1.5px dashed #c7d2fe; border-radius: 12px; background: #f5f7ff;
+  > i { font-size: 26px; color: var(--area, #1e3a8a); }
+  .tc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; color: #475569; strong { color: #0f172a; } }
+  &.done { border-style: solid; border-color: #86efac; background: #f0fdf4; > i { color: #15803d; } }
+  label.disabled { pointer-events: none; opacity: .6; }
+}
+.from-tc {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: #dcfce7; color: #15803d; vertical-align: middle;
+}

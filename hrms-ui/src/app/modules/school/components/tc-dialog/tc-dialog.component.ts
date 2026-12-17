@@ -6,6 +6,7 @@ import { AdmissionService, TcInfo, TcSave, saveBlob } from '../../../../core/ser
 import { ToastService } from '../../../../core/services/toast.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * Transfer Certificate of one child (India, Telangana format): the TCs issued before (print,
  * duplicate, cancel) and the form for a new one, which by default marks the child as left.
@@ -14,7 +15,7 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 @Component({
   selector: 'app-tc-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, DatePipe, MoneyPipe],
   templateUrl: './tc-dialog.component.html',
   styleUrls: ['../../school-shared.scss']
 })

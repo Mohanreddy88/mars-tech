@@ -193,8 +193,8 @@
               </select>
             </div>
           }
-          <div class="form-group"><label for="pp-day">Day</label><input id="pp-day" type="date" [(ngModel)]="pass.fromDate" /></div>
-          <div class="form-group"><label for="pp-time">Around what time (optional)</label><input id="pp-time" type="time" [(ngModel)]="pass.pickupTime" /></div>
+          <div class="form-group"><label for="pp-day">Day</label><app-date-input inputId="pp-day" [(ngModel)]="pass.fromDate" /></div>
+          <div class="form-group"><label for="pp-time">Around what time (optional)</label><app-time-input inputId="pp-time" [(ngModel)]="pass.pickupTime" /></div>
           <div class="form-group span-2"><label for="pp-name">Who will pick up *</label><input id="pp-name" type="text" maxlength="150" [(ngModel)]="pass.pickupName" placeholder="e.g. Grandma Lim" /></div>
           <div class="form-group span-2"><label for="pp-phone">Their phone (optional)</label><app-phone-input inputId="pp-phone" [(ngModel)]="pass.pickupPhone" /></div>
         </div>
