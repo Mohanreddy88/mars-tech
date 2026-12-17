@@ -13,7 +13,8 @@ for the company code → `https://<code>.marshrms.com/api`. Release/Play Store a
 Flutter SDK on this PC is not on PATH: `C:\Users\HP\Downloads\flutter_windows_3.50.0-stable\flutter\bin\flutter.bat`.
 When an API response changes, update the matching model in `hrms_mobile/lib/features/*/data/`.
 Mobile India (from `companyCountryProvider`): payroll names via `StatLabels.current`, school dates via `Fmt.utcOffsetMinutes`,
-Marks & Results (`school/presentation/exams_screen.dart`) and Fees → Fee collection (`fee_collection_screen.dart`); set-up
+Marks & Results (`school/presentation/exams_screen.dart`), Fees → Fee collection (`fee_collection_screen.dart`), Students list →
+student page (`student_screen.dart`; new child's admission no. is a read-only preview from `admission/next-number`); set-up
 pages (fee structure, exams/date sheet, admission, TC) stay web-only. Never commit keystores,
 `key.properties` (upload key is in `%USERPROFILE%\.android-keys\`) or `google-services.json`.
 Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, hash on `Users`, revoked by
@@ -89,6 +90,8 @@ Shared theme in `src/theme.scss` (after styles.scss in angular.json): each secti
 the address (`core/theme-area.ts` → `data-area` on the layout → `--area`, `--area-tint`, `--area-icon`); the compact
 page header, tabs, main buttons, forms, pop-ups, tables and cards are styled there for every page (`main.page-content …`),
 so prefer the shared classes (`page-header`, `table-card`, `stat-tiles`, `grade-chip`, `modal-box`…) over page-only styles.
+Dates and times: always `<app-date-input>` / `<app-time-input>` (`shared/components/date-input`, `time-input`; same "yyyy-MM-dd" /
+"HH:mm" values as the native inputs, dd-mm-yyyy typing, Material calendar with month/year drop-downs) — never `type="date"`/`"time"`.
 Navy sidebar + top bar (school crest, address, search → `?q=` on the children / staff lists). Signed-out pages use
 `<app-auth-shell>`. Our own design — never copy another product's layout or artwork.
 
@@ -117,6 +120,12 @@ India admission (`AdmissionController` `[RequiresIndia]`, `Services/IndiaSchool.
 (`StudentAdmissions`, sent with the child as `StudentRequest.Admission`), documents (`IMediaStore`), academic years +
 `StudentEnrolments` (class/roll no per year; `Student.ClassId` stays the class now, moved by "make current"), Telangana lists.
 Aadhaar is stored SecretBox-encrypted with a key from `Jwt:Key` — rotating JWT_SECRET_KEY makes saved Aadhaar numbers unreadable.
+Automatic admission numbers: the server always gives the next one on create (a sent number is ignored; the form shows a
+read-only preview from `GET admission/next-number`); admins can correct it later on Edit. New admission → "Upload previous TC":
+`POST admission/read-tc` (`Services/TcReader.cs`, `IAssistantAi.ExtractAsync`, structured output) fills only empty boxes; needs the
+chatbot's AI switch + key, logged in `BotAiUsage`; the file is then saved as the child's "Transfer certificate" document.
+Sidebar → Students (`school/student-list`, `school/student/:id`): list + one student's page; Edit opens the usual child form
+(`registrations/children?edit=<id>&from=profile`, closing returns to the page).
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
 Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; saved for several classes at once, no

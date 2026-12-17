@@ -104,6 +104,8 @@ public class AssistantTests
             if (Error != null) return Task.FromResult<AiAnswer?>(AiAnswer.Fail(Error));
             return Task.FromResult(Answer == null ? null : new AiAnswer(Answer, Page, 100, 20, 1));
         }
+        public Task<AiExtract?> ExtractAsync(string? companyKey, byte[] file, string mediaType, string instruction,
+            Dictionary<string, System.Text.Json.JsonElement> schema, CancellationToken ct) => Task.FromResult<AiExtract?>(null);
     }
 
     private const string TestSecret = "test-server-secret-for-encrypting-company-keys-1234567890";

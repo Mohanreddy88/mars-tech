@@ -9,13 +9,14 @@ import { schoolToday } from '../../../../core/services/school-day.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { PriceTermsComponent } from '../../components/price-terms/price-terms.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 type InvoiceFilter = 'all' | 'topay' | 'waiting' | 'rejected' | 'paid';
 
 /** Parent portal → Fees: my children's invoices, what's still to pay, receipts. */
 @Component({
   selector: 'app-parent-fees',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PriceTermsComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, PriceTermsComponent],
   templateUrl: './parent-fees.component.html',
   styleUrls: ['../../school-shared.scss', './parent-fees.component.scss']
 })

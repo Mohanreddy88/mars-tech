@@ -7,6 +7,7 @@ import { EmployeeService } from '../../../../core/services/employee.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 interface LeaveType {
   id: number;
   name: string;
@@ -24,7 +25,7 @@ interface Employee {
 @Component({
   selector: 'app-leave-request-form',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [DateInputComponent, CommonModule, FormsModule],
   templateUrl: './leave-request-form-component.html',
   styleUrls: ['./leave-request-form-component.scss']
 })

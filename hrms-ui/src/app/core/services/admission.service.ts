@@ -24,6 +24,36 @@ export interface AdmissionOptions {
   settings: AdmissionSettings;
 }
 
+/** What the AI read from a previous school's TC (null = not on it / unreadable). Dates yyyy-MM-dd. */
+export interface TcReadResult {
+  studentName: string | null; fatherName: string | null; motherName: string | null;
+  dateOfBirth: string | null; gender: 'Boy' | 'Girl' | null;
+  religion: string | null; category: string | null; subCaste: string | null; nationality: string | null; motherTongue: string | null;
+  identificationMark1: string | null; identificationMark2: string | null; pen: string | null; apaarId: string | null;
+  previousSchool: string | null; previousClass: string | null; previousTcNo: string | null; previousTcDate: string | null;
+  oldAdmissionNo: string | null; leavingDate: string | null;
+  found: number;
+}
+
+/**
+ * A phone photo can be 5–10 MB: shrink it to at most 2200 px (JPEG) before sending, which keeps the
+ * writing readable. PDFs and small pictures go as they are.
+ */
+export async function shrinkPhoto(file: File): Promise<Blob> {
+  if (!file.type.startsWith('image/') || file.size < 1_500_000) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('toBlob')), 'image/jpeg', 0.85));
+  } catch {
+    return file;
+  }
+}
+
 export interface StudentDocument {
   id: number;
   docType: string;
@@ -115,6 +145,11 @@ export class AdmissionService {
   private options$?: Observable<AdmissionOptions>;
 
   /** The form's lists (cached); `fresh` reloads them (e.g. after the settings changed). */
+  /** The admission number the next child would get (preview only — the server gives it on save). */
+  nextNumber(classId: number | null): Observable<{ auto: boolean; number: string | null }> {
+    return this.http.get<{ auto: boolean; number: string | null }>(`${this.api}/next-number`, { params: classId ? { classId } : {} });
+  }
+
   options(fresh = false): Observable<AdmissionOptions> {
     if (fresh || !this.options$) this.options$ = this.http.get<AdmissionOptions>(`${this.api}/options`).pipe(shareReplay(1));
     return this.options$;
@@ -136,6 +171,13 @@ export class AdmissionService {
 
   documents(studentId: number): Observable<StudentDocument[]> {
     return this.http.get<StudentDocument[]>(`${this.api}/students/${studentId}/documents`);
+  }
+
+  /** New admission: the AI reads the previous school's TC (photo or PDF) and returns the fields it found. */
+  readTc(file: Blob, fileName: string): Observable<TcReadResult> {
+    const form = new FormData();
+    form.append('file', file, fileName);
+    return this.http.post<TcReadResult>(`${this.api}/read-tc`, form);
   }
 
   uploadDocument(studentId: number, docType: string, file: File): Observable<StudentDocument> {

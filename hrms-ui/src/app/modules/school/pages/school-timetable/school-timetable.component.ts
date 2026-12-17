@@ -9,6 +9,7 @@ import { schoolToday, addDays } from '../../../../core/services/school-day.servi
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { TimetableRecordComponent } from '../../components/timetable-record/timetable-record.component';
 
+import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /**
  * School → Timetable: each class's week as day columns of periods. Class teachers fill in their
  * classes (add / edit a period
@@ -19,7 +20,7 @@ import { TimetableRecordComponent } from '../../components/timetable-record/time
 @Component({
   selector: 'app-school-timetable',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ConfirmModalComponent, TimetableRecordComponent],
+  imports: [TimeInputComponent, CommonModule, FormsModule, RouterLink, ConfirmModalComponent, TimetableRecordComponent],
   templateUrl: './school-timetable.component.html',
   styleUrls: ['../../school-shared.scss', './school-timetable.component.scss']
 })

@@ -419,7 +419,7 @@
           <div><span class="cell-sub">Fees for</span><strong>{{ detail.monthName }}</strong></div>
           <div>
             <span class="cell-sub">Due date</span>
-            @if (editable) { <input type="date" [(ngModel)]="detailDue" /> } @else { <strong>{{ detail.dueDate | date: 'd MMM yyyy' }}</strong> }
+            @if (editable) { <app-date-input [(ngModel)]="detailDue" /> } @else { <strong>{{ detail.dueDate | date: 'd MMM yyyy' }}</strong> }
           </div>
         </div>
 
@@ -497,7 +497,7 @@
             </div>
             <div class="form-group">
               <label for="pay-date">Date</label>
-              <input id="pay-date" type="date" [(ngModel)]="pay.paidOn" />
+              <app-date-input inputId="pay-date" [(ngModel)]="pay.paidOn" />
             </div>
             <div class="form-group">
               <label for="pay-method">Method</label>

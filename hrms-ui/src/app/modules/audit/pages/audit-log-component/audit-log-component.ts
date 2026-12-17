@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../../../environments/environment';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 @Component({
   selector: 'app-audit-log',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [DateInputComponent, CommonModule, FormsModule],
   templateUrl: './audit-log-component.html',
   styleUrls: ['./audit-log-component.scss']
 })

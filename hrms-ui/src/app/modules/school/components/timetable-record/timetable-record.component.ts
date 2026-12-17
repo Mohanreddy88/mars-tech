@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { SchoolExtrasService, TimetableRecord, TimetableRecordPeriod } from '../../../../core/services/school-extras.service';
 import { schoolToday, addDays } from '../../../../core/services/school-day.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 
 type RecordDay = TimetableRecord['days'][number];
 
@@ -15,7 +16,7 @@ type RecordDay = TimetableRecord['days'][number];
 @Component({
   selector: 'app-timetable-record',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DateInputComponent],
   template: `
     <div class="record-bar">
       <select [(ngModel)]="classId" (ngModelChange)="load()" aria-label="Class">
@@ -34,7 +35,7 @@ type RecordDay = TimetableRecord['days'][number];
         <button class="btn btn-sm btn-outline-secondary" (click)="move(1)" [attr.aria-label]="mode === 'week' ? 'Next week' : 'Next day'"><i class="bi bi-chevron-right"></i></button>
       </div>
 
-      <label class="jump">Go to <input type="date" [ngModel]="date" (ngModelChange)="jump($event)" aria-label="Go to date" /></label>
+      <label class="jump">Go to <app-date-input [ngModel]="date" (ngModelChange)="jump($event)" ariaLabel="Go to date" /></label>
       @if (!isCurrent) {
         <button class="btn btn-sm btn-link" (click)="jump(today)">{{ mode === 'week' ? 'This week' : 'Today' }}</button>
       }

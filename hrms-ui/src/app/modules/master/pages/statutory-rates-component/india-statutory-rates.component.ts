@@ -6,6 +6,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * Master → Statutory Rates for an Indian company: PF, ESI, Professional Tax (state slabs) and
  * TDS (new regime) by effective date. Payroll uses the set starting on or before the payroll
@@ -15,7 +16,7 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 @Component({
   selector: 'app-india-statutory-rates',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, MoneyPipe, ConfirmModalComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, DatePipe, MoneyPipe, ConfirmModalComponent],
   templateUrl: './india-statutory-rates.component.html',
   styleUrls: ['./statutory-rates-component.scss', './india-statutory-rates.component.scss']
 })

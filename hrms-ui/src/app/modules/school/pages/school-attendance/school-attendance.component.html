@@ -23,7 +23,7 @@
 
     <div class="day-nav">
       <button class="btn btn-sm btn-outline-secondary" (click)="shiftDay(-1)" aria-label="Previous day"><i class="bi bi-chevron-left"></i></button>
-      <input type="date" [(ngModel)]="date" (ngModelChange)="changed()" [max]="today" aria-label="Date" />
+      <app-date-input [(ngModel)]="date" (ngModelChange)="changed()" [max]="today" ariaLabel="Date" />
       <button class="btn btn-sm btn-outline-secondary" (click)="shiftDay(1)" [disabled]="isToday" aria-label="Next day"><i class="bi bi-chevron-right"></i></button>
       @if (!isToday) { <button class="btn btn-sm btn-link" (click)="goToday()">Today</button> }
     </div>
@@ -190,7 +190,7 @@
         @if (dialog.kind !== 'absent') {
           <div class="form-group">
             <label for="att-time">Time</label>
-            <input id="att-time" type="time" [(ngModel)]="dialogTime" />
+            <app-time-input inputId="att-time" [(ngModel)]="dialogTime" />
             @if (isToday) { <div class="hint">Now, unless you change it.</div> }
           </div>
         }
@@ -257,11 +257,11 @@
         <div class="form-grid">
           <div class="form-group">
             <label for="rp-nap1">Nap from</label>
-            <input id="rp-nap1" type="time" [(ngModel)]="report.napFrom" />
+            <app-time-input inputId="rp-nap1" [(ngModel)]="report.napFrom" />
           </div>
           <div class="form-group">
             <label for="rp-nap2">Nap until</label>
-            <input id="rp-nap2" type="time" [(ngModel)]="report.napTo" />
+            <app-time-input inputId="rp-nap2" [(ngModel)]="report.napTo" />
           </div>
           <div class="form-group span-2">
             <label for="rp-toilet">Toilet / diaper</label>

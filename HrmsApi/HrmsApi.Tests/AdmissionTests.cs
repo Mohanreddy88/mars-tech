@@ -158,14 +158,107 @@ public class AdmissionTests
 
         await School(db).CreateStudent(Child("Lasya"));
         var varun = Child("Varun");
-        varun.AdmissionNo = "MANUAL-7";           // typed by the office: kept, counter not used
+        varun.AdmissionNo = "MANUAL-7";           // sent by the browser: ignored, the counter decides
         await School(db).CreateStudent(varun);
         await School(db).CreateStudent(Child("Tanvi"));
 
         db.Students.Single(x => x.FullName == "Lasya").AdmissionNo.Should().Be("SVS/1002");
-        db.Students.Single(x => x.FullName == "Varun").AdmissionNo.Should().Be("MANUAL-7");
-        db.Students.Single(x => x.FullName == "Tanvi").AdmissionNo.Should().Be("SVS/1003");
-        db.CompanySettings.Single().AdmissionNoNext.Should().Be(1004);
+        db.Students.Single(x => x.FullName == "Varun").AdmissionNo.Should().Be("SVS/1003");
+        db.Students.Single(x => x.FullName == "Tanvi").AdmissionNo.Should().Be("SVS/1004");
+        db.CompanySettings.Single().AdmissionNoNext.Should().Be(1005);
+    }
+
+    [Fact]
+    public async Task Admin_can_correct_an_automatic_admission_number_later()
+    {
+        var db = Setup();
+        var s = db.CompanySettings.Single();
+        s.AdmissionNoAuto = true; s.AdmissionNoPrefix = "SVS/"; s.AdmissionNoNext = 10;
+        db.SaveChanges();
+
+        var peek = await IndiaSchool.PeekAdmissionNoAsync(db, s);
+        peek.Should().Be("SVS/10");
+        db.CompanySettings.Single().AdmissionNoNext.Should().Be(10);   // a preview changes nothing
+
+        await School(db).CreateStudent(Child("Lasya"));
+        var lasya = db.Students.Single(x => x.FullName == "Lasya");
+        lasya.AdmissionNo.Should().Be("SVS/10");
+
+        var edit = Child("Lasya");
+        edit.AdmissionNo = "SVS/0010-A";
+        (await School(db).UpdateStudent(lasya.Id, edit)).Should().BeOfType<OkObjectResult>();
+        db.Students.Single(x => x.FullName == "Lasya").AdmissionNo.Should().Be("SVS/0010-A");
+    }
+
+    // ── Reading the previous school's TC ────────────────────────────
+
+    private sealed class TcAi(string? json) : IAssistantAi
+    {
+        public bool HasServerKey => true;
+        public string Model => "test-model";
+        public string? LastMediaType { get; private set; }
+        public Task<string?> CheckKeyAsync(string apiKey, CancellationToken ct) => Task.FromResult<string?>(null);
+        public Task<AiAnswer?> AnswerAsync(string? companyKey, AssistantTools tools, string system, IReadOnlyList<ChatTurn> history,
+            string question, CancellationToken ct) => Task.FromResult<AiAnswer?>(null);
+        public Task<AiExtract?> ExtractAsync(string? companyKey, byte[] file, string mediaType, string instruction,
+            Dictionary<string, System.Text.Json.JsonElement> schema, CancellationToken ct)
+        {
+            LastMediaType = mediaType;
+            return Task.FromResult<AiExtract?>(new AiExtract(json, 1000, 200));
+        }
+    }
+
+    private static IFormFile Jpeg() =>
+        new FormFile(new MemoryStream(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3 }), 0, 7, "file", "tc.jpg");
+
+    [Fact]
+    public void Tc_reading_keeps_only_real_dates_and_values_from_our_lists()
+    {
+        var r = TcReader.Parse("""
+            { "studentName": "  Lasya   Reddy ", "fatherName": "Ravi Reddy", "motherName": "", "dateOfBirth": "2015-06-15",
+              "gender": "girl", "religion": "Hindu", "category": "BC-D", "subCaste": "", "nationality": "Indian",
+              "motherTongue": "Klingon", "identificationMark1": "A mole on the left cheek", "identificationMark2": "",
+              "pen": "1234 5678 901", "apaarId": "123", "previousSchool": "ZPHS Kondapur", "previousClass": "5th",
+              "previousTcNo": "TC/245", "previousTcDate": "2031-01-01", "oldAdmissionNo": "", "leavingDate": "2026-04-23" }
+            """, new DateTime(2026, 6, 1));
+        r.StudentName.Should().Be("Lasya Reddy");
+        r.MotherName.Should().BeNull();
+        r.DateOfBirth.Should().Be("2015-06-15");
+        r.Gender.Should().Be("Girl");
+        r.Category.Should().Be("BC-D");
+        r.MotherTongue.Should().BeNull();          // not one of our choices
+        r.Pen.Should().Be("12345678901");
+        r.ApaarId.Should().BeNull();               // not 12 digits
+        r.PreviousTcDate.Should().BeNull();        // in the future
+        r.LeavingDate.Should().Be("2026-04-23");
+        r.Found.Should().Be(13);
+    }
+
+    [Fact]
+    public async Task Reading_a_tc_needs_the_ai_switched_on()
+    {
+        var db = Setup();
+        var r = await Admission(db).ReadTc(Jpeg(), new TcAi("{}"));
+        r.Should().BeOfType<BadRequestObjectResult>();
+        Message(r).Should().Contain("Connect AI");
+    }
+
+    [Fact]
+    public async Task Reading_a_tc_returns_the_fields_and_logs_the_ai_use()
+    {
+        var db = Setup();
+        db.CompanySettings.Single().AssistantAiEnabled = true;
+        db.SaveChanges();
+        var ai = new TcAi("""{ "studentName": "Varun", "previousSchool": "Little Flower School", "previousClass": "UKG" }""");
+
+        var r = await Admission(db).ReadTc(Jpeg(), ai);
+
+        var read = (r as OkObjectResult)!.Value.Should().BeOfType<TcReadResult>().Subject;
+        read.StudentName.Should().Be("Varun");
+        read.PreviousSchool.Should().Be("Little Flower School");
+        read.Found.Should().Be(3);
+        ai.LastMediaType.Should().Be("image/jpeg");
+        db.BotAiUsageLog.Single().Succeeded.Should().BeTrue();
     }
 
     // ── Classes ─────────────────────────────────────────────────────

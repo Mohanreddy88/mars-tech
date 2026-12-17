@@ -136,7 +136,7 @@
           </div>
           <div class="form-group">
             <label for="pp-date">Date paid</label>
-            <input id="pp-date" type="date" [(ngModel)]="pay.paidOn" [max]="today" />
+            <app-date-input inputId="pp-date" [(ngModel)]="pay.paidOn" [max]="today" />
           </div>
           <div class="form-group">
             <label for="pp-method">How</label>

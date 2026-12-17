@@ -6,6 +6,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { BANNER_PAGES, BANNER_THEMES, Banner, BannerSave, BannerView, BannersService } from '../../../../core/services/banners.service';
 import { BannerCarouselComponent } from '../../../../shared/components/banner-carousel/banner-carousel.component';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /** What the button of the banner opens, in the form. */
 type ButtonKind = 'none' | 'page' | 'web';
 
@@ -26,7 +27,7 @@ interface BannerFormState extends BannerSave {
 @Component({
   selector: 'app-school-banners',
   standalone: true,
-  imports: [CommonModule, FormsModule, BannerCarouselComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, BannerCarouselComponent],
   templateUrl: './school-banners.component.html',
   styleUrls: ['../../school-shared.scss', './school-banners.component.scss']
 })
