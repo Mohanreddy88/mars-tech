@@ -110,6 +110,21 @@ public class CompanySettings
     /// <summary>How to pay, printed on invoices and shown to parents (bank account, DuitNow…).</summary>
     [MaxLength(1000)] public string? FeePaymentInstructions { get; set; }
 
+    // Online fee payments (India, Razorpay: School → Fees → Online payments). The school's own
+    // Razorpay account: its bank account is set there (KYC), not here. Secrets are SecretBox-encrypted.
+    /// <summary>Parents see "Pay online" (needs the keys below).</summary>
+    public bool OnlinePaymentsEnabled { get; set; }
+    /// <summary>"rzp_test_…" (test mode, no real money) or "rzp_live_…".</summary>
+    [MaxLength(50)] public string? RazorpayKeyId { get; set; }
+    [MaxLength(1000)] public string? RazorpayKeySecretEncrypted { get; set; }
+    /// <summary>The secret typed when adding the webhook in Razorpay (checks that webhook calls are real).</summary>
+    [MaxLength(1000)] public string? RazorpayWebhookSecretEncrypted { get; set; }
+    public DateTime? RazorpayConnectedAt { get; set; }
+    /// <summary>Parents may pay part of what's due (at least <see cref="OnlinePaymentMinAmount"/>).</summary>
+    public bool OnlinePartPayments { get; set; } = true;
+    /// <summary>Smallest part payment (₹); paying everything that's due is always allowed.</summary>
+    public decimal OnlinePaymentMinAmount { get; set; } = 500;
+
     // Admission numbers (India: School → Admission → Settings)
     /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>
     public bool AdmissionNoAuto { get; set; }
@@ -117,6 +132,8 @@ public class CompanySettings
     [MaxLength(20)] public string? AdmissionNoPrefix { get; set; }
     /// <summary>The next number to give (numbers already used are skipped).</summary>
     public int AdmissionNoNext { get; set; } = 1;
+    /// <summary>Exams (India): a subject below this percentage is a fail ("*" on the progress card); 35 by default.</summary>
+    public decimal ExamPassPercent { get; set; } = 35;
     /// <summary>The school's 11-digit UDISE+ code, printed on certificates and the UDISE+ export (India).</summary>
     [MaxLength(11)] public string? SchoolUdiseCode { get; set; }
 

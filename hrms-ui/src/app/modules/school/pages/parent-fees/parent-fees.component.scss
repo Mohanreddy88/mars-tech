@@ -64,3 +64,21 @@
     &.active { background: #2563eb; border-color: #2563eb; color: white; span { background: rgba(255, 255, 255, .25); } }
   }
 }
+
+// Pay online (India, Razorpay)
+.due-card .pay-now { font-weight: 700; color: #1d4ed8; border-radius: 10px; padding: 8px 16px; white-space: nowrap; i { font-size: 16px; opacity: 1; margin-right: 4px; } }
+.pay-methods { max-width: 520px; margin: -6px 0 12px; i { color: #16a34a; } }
+.pick-list { display: flex; flex-direction: column; gap: 6px; }
+.pick {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px solid #e5e7eb; border-radius: 10px; cursor: pointer; background: #fff;
+  &.on { border-color: #93c5fd; background: #f8fbff; }
+  input { width: 16px; height: 16px; flex: none; }
+  .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .amt { font-weight: 700; white-space: nowrap; }
+}
+.due-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 4px 0; font-size: 15px; strong { font-size: 18px; } }
+.pay-result {
+  text-align: center; padding-top: 28px;
+  > i { font-size: 52px; display: block; margin-bottom: 8px; &.ok { color: #16a34a; } &.wait { color: #d97706; } }
+  h5 { font-weight: 700; }
+}

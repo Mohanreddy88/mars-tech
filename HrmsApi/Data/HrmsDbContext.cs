@@ -75,6 +75,7 @@ public class HrmsDbContext : DbContext
     public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
     public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
     public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
+    public DbSet<OnlinePayment>         OnlinePayments        => Set<OnlinePayment>();
     public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<FeeStructure>          FeeStructures         => Set<FeeStructure>();
@@ -784,6 +785,8 @@ public class HrmsDbContext : DbContext
         {
             e.ToTable("ExamMarks");
             e.Property(x => x.Marks).HasPrecision(6, 2);
+            e.Property(x => x.Internal).HasPrecision(6, 2);
+            e.Property(x => x.Written).HasPrecision(6, 2);
             e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
             e.HasIndex(x => new { x.ExamId, x.StudentId, x.SubjectId }).IsUnique();
             e.HasIndex(x => x.StudentId);
@@ -919,6 +922,8 @@ public class HrmsDbContext : DbContext
     private static void ConfigureSchoolFees(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CompanySettings>().Property(x => x.SiblingDiscountPercent).HasPrecision(5, 2);
+        modelBuilder.Entity<CompanySettings>().Property(x => x.OnlinePaymentMinAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<CompanySettings>().Property(x => x.ExamPassPercent).HasPrecision(5, 2);
 
         // Price lists (one per academic year): sessions with hours and monthly fee, other charges
         modelBuilder.Entity<FeePriceList>(e =>
@@ -992,6 +997,37 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Amount).HasPrecision(12, 2);
             e.Property(x => x.Description).IsRequired().HasMaxLength(200);
             e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Online fee payments (India, Razorpay)
+        modelBuilder.Entity<OnlinePayment>(e =>
+        {
+            e.ToTable("OnlinePayments");
+            e.Property(x => x.StudentIds).IsRequired().HasMaxLength(200);
+            e.Property(x => x.InvoiceIds).IsRequired().HasMaxLength(1000);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Currency).IsRequired().HasMaxLength(3);
+            e.Property(x => x.Provider).IsRequired().HasMaxLength(20);
+            e.Property(x => x.OrderId).IsRequired().HasMaxLength(50);
+            e.Property(x => x.PaymentId).HasMaxLength(50);
+            e.Property(x => x.Method).HasMaxLength(20);
+            e.Property(x => x.MethodDetail).HasMaxLength(100);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.ReceiptNo).HasMaxLength(30);
+            e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.RefundId).HasMaxLength(50);
+            e.Property(x => x.RefundReason).HasMaxLength(300);
+            e.Property(x => x.RefundedByName).HasMaxLength(150);
+            e.Ignore(x => x.InvoiceIdList);
+            e.Ignore(x => x.StudentIdList);
+            e.HasIndex(x => x.OrderId).IsUnique();
+            // A Razorpay payment is recorded once only
+            e.HasIndex(x => x.PaymentId).IsUnique();
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
             e.HasIndex(x => x.StudentId);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -1218,6 +1254,7 @@ public class HrmsDbContext : DbContext
         b.Entity<FeePayment>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeePaymentClaim>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<OnlinePayment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentCredit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentDeposit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentFeeAddOn>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);

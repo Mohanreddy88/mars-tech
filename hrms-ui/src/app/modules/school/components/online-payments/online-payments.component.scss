@@ -1,0 +1,81 @@
+// School → Fees → Online payments
+.op-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 4px; }
+@media (max-width: 980px) { .op-grid { grid-template-columns: 1fr; } }
+
+.op-card {
+  padding: 18px 20px;
+  h5 { font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .span-2 { grid-column: 1 / -1; }
+  .form-group {
+    margin-bottom: 14px;
+    > label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+    .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+    input[type="text"], input[type="password"], input[type="number"] {
+      width: 100%; padding: 9px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; outline: none; background: #fff;
+      &:focus { border-color: var(--area, #2563eb); }
+    }
+  }
+}
+.op-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+
+.mode-badge {
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 3px 10px; border-radius: 999px;
+  &.test { background: #fef3c7; color: #92400e; }
+  &.live { background: #dcfce7; color: #166534; }
+}
+
+.op-facts {
+  display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 10px; font-size: 14px;
+  dt { color: #64748b; font-weight: 500; }
+  dd { margin: 0; }
+}
+
+.webhook-box {
+  margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px dashed #cbd5e1;
+  .copy-row { display: flex; align-items: center; gap: 4px; margin: 6px 0; min-width: 0;
+    code { font-size: 12.5px; word-break: break-all; background: #fff; padding: 4px 8px; border-radius: 6px; border: 1px solid #e2e8f0; } }
+}
+
+.switch-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: 14px; color: #374151; cursor: pointer;
+  input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
+}
+
+.section { font-size: 16px; font-weight: 700; color: #1f2937; margin: 22px 0 10px; }
+
+.filters-row { flex-wrap: wrap; gap: 8px; align-items: center; }
+.filter-chips {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  button {
+    border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; color: #374151; cursor: pointer;
+    &.active { background: var(--area, #2563eb); border-color: var(--area, #2563eb); color: #fff; }
+  }
+}
+.search { padding: 6px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; min-width: 220px; }
+
+.actions-cell { white-space: nowrap; text-align: right; }
+
+// ⚙ Settings screen header
+.op-settings-head {
+  margin: 4px 0 14px;
+  .back { padding: 0; text-decoration: none; font-weight: 600; margin-bottom: 6px; }
+  h4 { font-size: 18px; font-weight: 700; margin: 0 0 2px; }
+}
+
+// Not set up yet
+.op-welcome {
+  max-width: 620px; margin: 8px auto; padding: 32px 28px; text-align: center;
+  > i { font-size: 40px; color: var(--area, #2563eb); display: block; margin-bottom: 8px; }
+  h5 { font-weight: 700; }
+  p { color: #475569; }
+}
+
+// Payments screen: one line saying how online payment is set up
+.op-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 14px; margin: 4px 0 14px;
+  background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 14px;
+  .ok { color: #16a34a; }
+  .warn-text { color: #b45309; font-weight: 600; }
+  &.off { border-color: #fcd34d; background: #fffbeb; }
+}

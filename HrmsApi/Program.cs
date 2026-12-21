@@ -267,6 +267,10 @@ builder.Services.AddScoped<IMediaStore, MediaStore>();   // class story photos /
 builder.Services.AddScoped<ICompanySettingsService, CompanySettingsService>();
 builder.Services.AddSingleton<IPushService, PushService>();   // off until Firebase credentials are configured
 builder.Services.AddSingleton<IAssistantAi, AssistantAi>();   // AI chatbot answers: off until ANTHROPIC_API_KEY is set
+// Online fee payments (India): each school's own Razorpay keys, stored encrypted in its database
+builder.Services.AddHttpClient(RazorpayApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IRazorpayApi, RazorpayApi>();
+builder.Services.AddScoped<OnlineFeePayments>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddSignalR();                                   // live school messages (/api/hubs/chat)

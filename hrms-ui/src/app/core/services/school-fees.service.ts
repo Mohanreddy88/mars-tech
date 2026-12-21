@@ -250,7 +250,9 @@ export class SchoolFeesService {
   }
 
   // Parents
-  mine(): Observable<{ paymentInstructions: string | null; outstanding: number; invoices: InvoiceDetail[] }> {
+  mine(): Observable<{ paymentInstructions: string | null; outstanding: number; invoices: InvoiceDetail[];
+                       /** India: the school takes online payments (Razorpay); null = off. */
+                       onlinePay: { testMode: boolean; allowPart: boolean; minAmount: number } | null }> {
     return this.http.get<any>(`${this.api}/mine`);
   }
 }

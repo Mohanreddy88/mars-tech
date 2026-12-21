@@ -4,7 +4,7 @@
     <div>
       <h3>Fees</h3>
       @if (isIndia) {
-        <p>The fee structure, collecting fees, deposits, invoices and payments parents reported.</p>
+        <p>The fee structure, collecting fees, deposits, invoices, payments parents reported and online payments.</p>
       } @else {
         <p>Monthly invoices for each child, payments and receipts.</p>
       }
@@ -22,6 +22,7 @@
       <i class="bi bi-patch-check"></i> To confirm
       @if ((summary?.claimsPending ?? 0) > 0) { <span class="count-dot">{{ summary?.claimsPending }}</span> }
     </button>
+    @if (isIndia) { <button [class.active]="tab === 'online'" style="order: 6" (click)="setTab('online')"><i class="bi bi-phone"></i> Online payments</button> }
     @if (!isIndia) { <button [class.active]="tab === 'prices'" (click)="setTab('prices')"><i class="bi bi-card-list"></i> Price lists</button> }
     <button [class.active]="tab === 'deposits'" [style.order]="isIndia ? 3 : null" (click)="setTab('deposits')"><i class="bi bi-safe"></i> Deposits</button>
     @if (!isIndia) {
@@ -35,6 +36,7 @@
   @if (tab === 'master') { <app-fee-structure /> }
   @if (tab === 'collection') { <app-fee-collection [embedded]="true" /> }
   @if (tab === 'deposits') { <app-deposits /> }
+  @if (tab === 'online') { <app-online-payments /> }
 
   <!-- ═════════════ Invoices ═════════════ -->
   @if (tab === 'invoices') {

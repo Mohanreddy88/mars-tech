@@ -139,6 +139,12 @@ collection/receipts/parent app are shared. Discount ("fee concession") is on tui
 then locked; counter: `plans/{id}/concession`); admission fees are one invoice each (`Admission` / `Deposit`); receipts print "Paid for".
 Re-spreading never drops a term below what was paid. Pending-fee call list: `FeeCallList` (Excel: chosen fees/terms, due by a date or whole year, both parents' phones,
 siblings together). India deposit invoices (`Deposit`) show "Not paid yet" on Deposits until paid; MY deposits unchanged.
+India online fee payments (Razorpay; `OnlinePaymentsController`, `Services/OnlineFeePayments.cs`, `Services/Razorpay.cs`, Fees → Online
+payments): each school connects its OWN Razorpay keys (stored SecretBox-encrypted; its bank account is set in Razorpay, not here; test keys
+`rzp_test_` = no real money). The server works out / checks the amount (parts allowed from `OnlinePaymentMinAmount`), creates the order,
+and records a payment ONCE (checkout signature, webhook `POST /api/payments/razorpay/webhook` with the webhook secret, or the 2-minute
+background check in `SchoolDayService`) via `FeeCollectionService` — ordinary `FeeReceipt` (family receipt for siblings), method UPI/Card/Online,
+reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
 India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
 Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
 so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.

@@ -24,12 +24,19 @@
         <span>{{ outstanding > 0 ? 'To pay' : 'All paid' }}</span>
         <strong>{{ rm(outstanding) }}</strong>
       </div>
-      <i class="bi" [class.bi-wallet2]="outstanding > 0" [class.bi-check-circle-fill]="outstanding <= 0"></i>
+      @if (onlinePay && payable.length) {
+        <button class="btn btn-light pay-now" (click)="openPayOnline()"><i class="bi bi-phone"></i> Pay online</button>
+      } @else {
+        <i class="bi" [class.bi-wallet2]="outstanding > 0" [class.bi-check-circle-fill]="outstanding <= 0"></i>
+      }
     </div>
+    @if (onlinePay && payable.length) {
+      <p class="cell-sub pay-methods"><i class="bi bi-shield-check"></i> Pay by UPI, card, net banking or wallet — your receipt comes straight away.</p>
+    }
 
     @if (instructions && outstanding > 0) {
       <div class="how-to-pay">
-        <h5><i class="bi bi-bank"></i> How to pay</h5>
+        <h5><i class="bi bi-bank"></i> {{ onlinePay ? 'Other ways to pay' : 'How to pay' }}</h5>
         <p>{{ instructions }}</p>
       </div>
     }
@@ -104,8 +111,12 @@
                   </div>
                 }
                 <div class="d-flex gap-2 flex-wrap mt-2">
+                  @if (i.balance > 0 && !pendingClaim(i) && onlinePay) {
+                    <button class="btn btn-sm btn-primary" (click)="openPayOnline(i)"><i class="bi bi-phone"></i> Pay online</button>
+                  }
                   @if (i.balance > 0 && !pendingClaim(i)) {
-                    <button class="btn btn-sm btn-success" (click)="openPay(i)"><i class="bi bi-check2-circle"></i> I've paid</button>
+                    <button class="btn btn-sm" [class.btn-success]="!onlinePay" [class.btn-outline-success]="onlinePay" (click)="openPay(i)">
+                      <i class="bi bi-check2-circle"></i> {{ onlinePay ? 'I paid another way' : "I've paid" }}</button>
                   }
                   <button class="btn btn-sm btn-outline-primary" (click)="pdf(i.id)"><i class="bi bi-file-earmark-pdf"></i> Invoice PDF</button>
                 </div>
@@ -131,7 +142,7 @@
           The school checks the payment and then sends your receipt.</p>
         <div class="form-grid">
           <div class="form-group">
-            <label for="pp-amt">Amount paid (RM)</label>
+            <label for="pp-amt">Amount paid ({{ currency }})</label>
             <input id="pp-amt" type="number" step="0.01" min="0" [(ngModel)]="pay.amount" />
           </div>
           <div class="form-group">
@@ -165,6 +176,72 @@
           Send to the school
         </button>
       </div>
+    </div>
+  </div>
+}
+
+@if (payOnline) {
+  <div class="modal-overlay" (click)="closePayOnline()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5><i class="bi bi-phone"></i> Pay online</h5>
+        @if (payOnline.step !== 'paying') {
+          <button class="btn-close-modal" (click)="closePayOnline()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        }
+      </div>
+
+      @if (payOnline.step === 'done' && payOnline.result; as r) {
+        <div class="modal-form pay-result">
+          @if (r.status === 'Paid') {
+            <i class="bi bi-check-circle-fill ok"></i>
+            <h5>Payment received — thank you!</h5>
+            <p>{{ rm(r.amount ?? 0) }}@if (r.methodDetail) { · {{ r.methodDetail }} }</p>
+            @if (r.receiptNo) { <p class="cell-sub">Receipt {{ r.receiptNo }}. You'll find it under each fee below.</p> }
+            @if (r.testMode) { <p class="tag warn">Test payment — no real money was taken.</p> }
+          } @else {
+            <i class="bi bi-hourglass-split wait"></i>
+            <h5>Your payment is being confirmed</h5>
+            <p class="cell-sub">Your bank is taking a little longer. You don't need to pay again — the receipt appears here within a few minutes, and we'll notify you.</p>
+          }
+        </div>
+        <div class="modal-footer-row">
+          <button class="btn btn-primary" (click)="closePayOnline()">Done</button>
+        </div>
+      } @else {
+        <div class="modal-form">
+          @if (onlinePay?.testMode) {
+            <div class="alert alert-warning py-2"><i class="bi bi-cone-striped"></i> <strong>Test mode</strong> — no real money is charged. Use Razorpay's test UPI ID <code>success&#64;razorpay</code> or a test card.</div>
+          }
+          @if (payOnline.error) { <div class="alert alert-danger py-2">{{ payOnline.error }}</div> }
+
+          <div class="section-title">What to pay</div>
+          <div class="pick-list">
+            @for (i of payable; track i.id) {
+              <label class="pick" [class.on]="payOnline.picked.has(i.id)">
+                <input type="checkbox" [checked]="payOnline.picked.has(i.id)" (change)="togglePick(i.id)" [disabled]="payOnline.step === 'paying'" />
+                <span class="what"><strong>{{ i.monthName }}</strong> <span class="cell-sub">{{ i.studentName }}@if (i.overdue) { · <span class="text-danger">overdue</span> }</span></span>
+                <span class="amt">{{ rm(i.balance) }}</span>
+              </label>
+            }
+          </div>
+          <div class="due-row"><span>Total due</span><strong>{{ rm(pickedDue) }}</strong></div>
+
+          @if (onlinePay?.allowPart && pickedDue > 0) {
+            <div class="form-group mt-3">
+              <label for="po-amt">Amount to pay</label>
+              <input id="po-amt" type="number" step="1" [min]="minPay" [max]="pickedDue" [(ngModel)]="payOnline.amount" [disabled]="payOnline.step === 'paying'" />
+              <div class="hint">Pay it all, or part of it (at least {{ rm(minPay) }}). It goes to the oldest fee first.</div>
+            </div>
+          }
+        </div>
+        <div class="modal-footer-row">
+          <button class="btn btn-secondary" (click)="closePayOnline()" [disabled]="payOnline.step === 'paying'">Cancel</button>
+          <button class="btn btn-primary" (click)="startPayOnline()" [disabled]="payOnline.step === 'paying' || pickedDue <= 0">
+            @if (payOnline.step === 'paying') { <span class="spinner-border spinner-border-sm me-1"></span> Waiting for payment… }
+            @else { Pay {{ rm(onlinePay?.allowPart ? (+payOnline.amount || 0) : pickedDue) }} }
+          </button>
+        </div>
+      }
     </div>
   </div>
 }

@@ -251,19 +251,31 @@ public static class FeeCollectionService
     /// </summary>
     public static async Task<string?> CancelAsync(HrmsDbContext db, int receiptId, string reason, string byName)
     {
+        var (group, problem) = await CancelGroupAsync(db, receiptId);
+        if (problem != null) return problem;
+
+        foreach (var receipt in group) await UndoAsync(db, receipt, reason, byName);
+        await db.SaveChangesAsync();
+        return null;
+    }
+
+    /// <summary>Why the receipt can't be cancelled (nothing is changed), or null when it can.</summary>
+    public static async Task<string?> CancelProblemAsync(HrmsDbContext db, int receiptId) =>
+        (await CancelGroupAsync(db, receiptId)).problem;
+
+    /// <summary>The receipt and its family's receipts, or why they can't be cancelled.</summary>
+    private static async Task<(List<FeeReceipt> group, string? problem)> CancelGroupAsync(HrmsDbContext db, int receiptId)
+    {
         var first = await db.FeeReceipts.Include(r => r.Payments).FirstOrDefaultAsync(r => r.Id == receiptId);
-        if (first == null) return "Receipt not found.";
-        if (first.Status == FeeReceipt.Cancelled) return "This receipt is already cancelled.";
+        if (first == null) return (new(), "Receipt not found.");
+        if (first.Status == FeeReceipt.Cancelled) return (new(), "This receipt is already cancelled.");
         var group = first.FamilyReceiptNo == null ? new List<FeeReceipt> { first }
             : await db.FeeReceipts.Include(r => r.Payments)
                 .Where(r => r.FamilyReceiptNo == first.FamilyReceiptNo && r.Status == FeeReceipt.Active).ToListAsync();
         foreach (var r in group.Where(r => r.AdvanceAdded > 0))
             if (await CreditBalanceAsync(db, r.StudentId) < r.AdvanceAdded)
-                return "The advance from this receipt was already used on a later receipt. Cancel that one first.";
-
-        foreach (var receipt in group) await UndoAsync(db, receipt, reason, byName);
-        await db.SaveChangesAsync();
-        return null;
+                return (group, "The advance from this receipt was already used on a later receipt. Cancel that one first.");
+        return (group, null);
     }
 
     private static async Task UndoAsync(HrmsDbContext db, FeeReceipt receipt, string reason, string byName)
