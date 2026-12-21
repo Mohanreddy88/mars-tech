@@ -732,7 +732,7 @@ public class SchoolController : ControllerBase
     /// <summary>What a parent sees about their own child.</summary>
     private static readonly System.Linq.Expressions.Expression<Func<Student, object>> StudentSummary = s => new
     {
-        s.Id, s.FullName, s.DateOfBirth, s.SessionType, s.ClassId, s.PhotoUpdatedAt,
+        s.Id, s.FullName, s.DateOfBirth, s.Gender, s.SessionType, s.ClassId, s.PhotoUpdatedAt,
         className        = s.Class != null ? s.Class.Name : null,
         classTeacherName = s.Class != null && s.Class.ClassTeacher != null ? s.Class.ClassTeacher.Name : null
     };

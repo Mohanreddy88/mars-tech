@@ -102,6 +102,7 @@ class ChildSummary {
     required this.id,
     required this.fullName,
     this.dateOfBirth,
+    this.gender,
     required this.sessionType,
     this.classId,
     this.className,
@@ -112,6 +113,8 @@ class ChildSummary {
   final int id;
   final String fullName;
   final DateTime? dateOfBirth;
+  /// "Boy" / "Girl": picks the default picture when there is no photo.
+  final String? gender;
   final String sessionType;
   final int? classId;
   final String? className;
@@ -123,6 +126,7 @@ class ChildSummary {
         id: _i(j['id']),
         fullName: j['fullName'] as String? ?? '',
         dateOfBirth: tryParseApiDate(j['dateOfBirth']),
+        gender: _s(j['gender']),
         sessionType: j['sessionType'] as String? ?? '',
         classId: (j['classId'] as num?)?.toInt(),
         className: _s(j['className']),

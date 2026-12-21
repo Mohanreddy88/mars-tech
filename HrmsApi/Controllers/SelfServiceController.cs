@@ -141,6 +141,7 @@ public class SelfServiceController : ControllerBase
             employee.IdCountry,
             employee.DateOfBirth,
             employee.ProfilePicture,
+            employee.Gender,
             employee.TaxNumber,
             departmentId = employee.DepartmentId,
             departmentName = employee.Department?.Name,
@@ -346,7 +347,9 @@ public class SelfServiceController : ControllerBase
                 employee.EmployeeCode,
                 employee.Designation,
                 departmentName = employee.Department?.Name,
-                employee.JoinDate
+                employee.JoinDate,
+                employee.Gender,
+                employee.ProfilePicture
             },
             stats,
             leaveBalances,

@@ -37,10 +37,12 @@ interface PayRow { method: string; amount: number | null; reference: string; }
  * less leaves the latest month part-paid; paying more keeps the extra as advance, used first next
  * time. Then print the receipt: A4 (office + parent copy), A5 or an 80 mm thermal slip.
  */
+import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
+
 @Component({
   selector: 'app-fee-collection',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent],
   templateUrl: './fee-collection.component.html',
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })
@@ -147,7 +149,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         for (const k of o.kinds) this.callPick[k.key] = { on: true, terms: new Set(k.terms.map(t => t.no)) };
         this.cdr.markForCheck();
       },
-      error: () => { this.toast.error('Call list', 'Could not load the fees.'); this.callListOpen = false; this.cdr.markForCheck(); }
+      error: () => { this.toast.error('Fees due list', 'Could not load the fees.'); this.callListOpen = false; this.cdr.markForCheck(); }
     });
   }
 
@@ -182,13 +184,13 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   exportCallList(): void {
     const kinds = this.callKinds();
-    if (kinds == null) { this.toast.error('Call list', 'Tick at least one fee.'); return; }
-    if (this.callPeriod === 'date' && !this.callDueBy) { this.toast.error('Call list', 'Choose the date.'); return; }
+    if (kinds == null) { this.toast.error('Fees due list', 'Tick at least one fee.'); return; }
+    if (this.callPeriod === 'date' && !this.callDueBy) { this.toast.error('Fees due list', 'Choose the date.'); return; }
     const dueBy = this.callPeriod === 'year' ? null : this.callPeriod === 'today' ? (this.callOptions?.today ?? schoolToday()) : this.callDueBy;
     this.exporting = true;
     this.feeApi.callList(kinds, dueBy, this.listClassId).subscribe({
-      next: b => { this.exporting = false; this.callListOpen = false; saveBlob(b, `fee-call-list-${schoolToday()}.xlsx`); this.cdr.markForCheck(); },
-      error: () => { this.exporting = false; this.toast.error('Call list', 'Could not make the call list.'); this.cdr.markForCheck(); }
+      next: b => { this.exporting = false; this.callListOpen = false; saveBlob(b, `fees-due-list-${schoolToday()}.xlsx`); this.cdr.markForCheck(); },
+      error: () => { this.exporting = false; this.toast.error('Fees due list', 'Could not make the fees due list.'); this.cdr.markForCheck(); }
     });
   }
 

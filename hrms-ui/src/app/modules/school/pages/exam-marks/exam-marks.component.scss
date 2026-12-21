@@ -57,3 +57,6 @@
 
 .blank-card { max-width: 640px; }
 .blank-form { display: grid; gap: 10px; max-width: 420px; label { font-weight: 600; font-size: 13px; margin-bottom: -4px; } }
+
+/* Child's picture beside the name (photo, else the boy / girl picture) */
+.who { display: inline-flex; align-items: center; gap: 8px; }

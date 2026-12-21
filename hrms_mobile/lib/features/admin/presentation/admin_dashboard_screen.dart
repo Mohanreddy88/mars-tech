@@ -21,6 +21,7 @@ import '../data/admin_repository.dart';
 import '../../school/data/school_dashboard.dart';
 import 'highlights_carousel.dart';
 import 'school_dashboard_section.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Admin home: headcount, pending approvals, this month's payroll,
 /// departments and recent activity.
@@ -275,11 +276,7 @@ class _Header extends StatelessWidget {
       decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-            child: Icon(Icons.admin_panel_settings_outlined, color: scheme.onPrimary),
-          ),
+          const PersonAvatar(kind: AvatarKind.admin, radius: 26),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

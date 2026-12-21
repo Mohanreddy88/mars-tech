@@ -47,11 +47,21 @@ export interface ExamSetup {
 /** One child on the hall ticket list. */
 export interface HallTicketStudent {
   studentId: number; fullName: string; admissionNo: string | null; rollNo: number | null; parentName: string | null;
+  /** "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name. */
+  gender: string | null; photoUpdatedAt: string | null;
   /** Whole year: everything billed so far and what is still to pay. */
   feesTotal: number; feesDue: number;
+  /** Term-wise fees of the exam's year: still due in each term; and in one-time fees (admission, deposit). */
+  termDues: { termNo: number; due: number }[]; oneTimeDue: number;
   ticketCode: string | null; issuedAt: string | null; issuedBy: string | null;
 }
-export interface HallTicketList { exam: { id: number; name: string }; students: HallTicketStudent[]; }
+export interface HallTicketTerm { termNo: number; name: string; dueDate: string | null; }
+export interface HallTicketList {
+  exam: { id: number; name: string; startDate: string | null };
+  /** The fee terms of the exam's year (empty = the school doesn't use term-wise fees). */
+  terms: HallTicketTerm[];
+  students: HallTicketStudent[];
+}
 
 export interface MyExams {
   currentYear: { id: number; name: string } | null;
@@ -78,7 +88,7 @@ export interface MarksGrid {
   passPercent: number;
   subjects: GridSubject[];
   grades: GradeRow[];
-  students: { id: number; name: string; admissionNo: string | null; roll: number | null; cells: GridCellData[] }[];
+  students: { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridCellData[] }[];
 }
 export interface GridCellSave { studentId: number; subjectId: number; marks: number | null; internal: number | null; written: number | null; absent: boolean; }
 
@@ -106,6 +116,8 @@ export interface ResultsSheet {
   exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
   subjects: { id: number; name: string; code: string | null }[];
   results: StudentResult[];
+  /** Each child's photo version by student id (null = no photo). */
+  photos?: Record<number, string | null>;
   grades: GradeRow[];
 }
 

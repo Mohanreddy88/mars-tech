@@ -54,7 +54,7 @@ public class FeeCollectionController : ControllerBase
 
         var rows = await students.Select(s => new
         {
-            s.Id, s.FullName, s.AdmissionNo,
+            s.Id, s.FullName, s.AdmissionNo, s.Gender, s.PhotoUpdatedAt,
             className = s.Class != null ? s.Class.Name : null,
             classOrder = s.Class != null ? s.Class.SortOrder : int.MaxValue,
             parent = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.FullName).FirstOrDefault(),
@@ -70,7 +70,7 @@ public class FeeCollectionController : ControllerBase
             : rows.Where(r => r.due > 0).OrderByDescending(r => r.due).ThenBy(r => r.FullName).Take(30);
         return Ok(shown.Select(r => new
         {
-            r.Id, r.FullName, r.AdmissionNo, r.className, r.parent, r.phone,
+            r.Id, r.FullName, r.AdmissionNo, r.Gender, r.PhotoUpdatedAt, r.className, r.parent, r.phone,
             due = Math.Max(0, r.due), r.advance
         }));
     }
@@ -97,7 +97,7 @@ public class FeeCollectionController : ControllerBase
 
         var list = await students.Select(s => new
         {
-            s.Id, s.FullName, s.AdmissionNo,
+            s.Id, s.FullName, s.AdmissionNo, s.Gender, s.PhotoUpdatedAt,
             className = s.Class != null ? s.Class.Name : null,
             classOrder = s.Class != null ? s.Class.SortOrder : int.MaxValue,
             parent = s.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1).Select(p => p.Parent.FullName).FirstOrDefault(),
@@ -130,7 +130,7 @@ public class FeeCollectionController : ControllerBase
             var paid = mine.Sum(x => x.paid);
             return new
             {
-                s.Id, s.FullName, s.AdmissionNo, s.className, s.classOrder, s.parent, s.phone,
+                s.Id, s.FullName, s.AdmissionNo, s.Gender, s.PhotoUpdatedAt, s.className, s.classOrder, s.parent, s.phone,
                 tuition = Part(s.Id, c => c == FeeCategory.Tuition),
                 transport = Part(s.Id, c => c == FeeCategory.Transport),
                 other = Part(s.Id, c => c != FeeCategory.Tuition && c != FeeCategory.Transport),
@@ -174,8 +174,8 @@ public class FeeCollectionController : ControllerBase
         var rows = await FeeCallList.RowsAsync(_db, today, classId, filter);
         var description = FeeCallList.Describe(filter, await FeeCallList.KindsAsync(_db));
         var file = FeeCallList.Excel(await _settings.GetAsync(), rows, description);
-        await Audit("Exported", 0, $"Exported the fee call list: {description}; {rows.Count} students" + (classId != null ? $", class #{classId}" : ""));
-        return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"fee-call-list-{today:yyyy-MM-dd}.xlsx");
+        await Audit("Exported", 0, $"Exported the fees due list: {description}; {rows.Count} students" + (classId != null ? $", class #{classId}" : ""));
+        return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"fees-due-list-{today:yyyy-MM-dd}.xlsx");
     }
 
     private static int CategoryOrder(string c) => c switch
@@ -191,7 +191,7 @@ public class FeeCollectionController : ControllerBase
         var s = await _db.Students.AsNoTracking().Where(x => x.Id == id)
             .Select(x => new
             {
-                x.Id, x.FullName, x.AdmissionNo, x.IsActive,
+                x.Id, x.FullName, x.AdmissionNo, x.IsActive, x.Gender, x.PhotoUpdatedAt,
                 className = x.Class != null ? x.Class.Name : null,
                 parents = x.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1)
                     .Select(p => new { p.Parent.FullName, p.Parent.Relationship, p.Parent.Phone }).ToList()

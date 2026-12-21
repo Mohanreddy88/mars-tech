@@ -208,11 +208,7 @@
         <div class="card-body">
           <ul class="people-list" *ngIf="upcomingBirthdays.length > 0">
             <li *ngFor="let b of upcomingBirthdays" [class.today]="b.daysUntil === 0">
-              @if (b.profilePicture) {
-                <img class="avatar" [src]="photoUrl(b.profilePicture)" [alt]="b.name" />
-              } @else {
-                <span class="avatar initial" aria-hidden="true">{{ initial(b.name) }}</span>
-              }
+              <img class="avatar" [src]="photoUrl(b.profilePicture) ?? defaultAvatar('staff', b.gender)" [alt]="b.name" />
               <div class="who">
                 <strong>{{ b.name }}</strong>
                 <span>{{ b.birthday }}{{ b.department ? ' · ' + b.department : '' }}</span>

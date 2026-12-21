@@ -1,39 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/person_avatar.dart';
 import '../data/school_extras.dart';
 import 'school_widgets.dart';
 
 /// Round profile photo of a child ('students') or parent ('parents'), loaded with the login
-/// token; the initials while there is no photo.
+/// token; the default picture (boy / girl, man / woman) while there is no photo.
 class SchoolAvatar extends ConsumerWidget {
-  const SchoolAvatar({super.key, required this.kind, required this.id, required this.version, required this.name, this.radius = 20});
+  const SchoolAvatar({super.key, required this.kind, required this.id, required this.version, required this.name,
+      this.gender, this.radius = 20});
 
   final String kind;
   final int id;
   final String? version;
   final String name;
+  /// Child: "Boy" / "Girl"; parent: "Father" / "Mother".
+  final String? gender;
   final double radius;
-
-  String get _initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    return (parts.first[0] + (parts.length > 1 ? parts.last[0] : '')).toUpperCase();
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
     final bytes = ref.watch(profilePhotoProvider((kind: kind, id: id, version: version))).valueOrNull;
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: kind == 'parents' ? const Color(0xFFFCE7F3) : scheme.primary,
-      foregroundImage: bytes == null ? null : MemoryImage(bytes),
-      child: Text(_initials,
-          style: TextStyle(
-              fontSize: radius * 0.75,
-              fontWeight: FontWeight.w700,
-              color: kind == 'parents' ? const Color(0xFFBE185D) : scheme.onPrimary)),
+    return Semantics(
+      label: name,
+      image: true,
+      child: PersonAvatar(
+        kind: kind == 'parents' ? AvatarKind.parent : AvatarKind.student,
+        gender: gender,
+        photo: bytes == null ? null : MemoryImage(bytes),
+        radius: radius,
+      ),
     );
   }
 }
@@ -42,12 +39,13 @@ class SchoolAvatar extends ConsumerWidget {
 /// [onChanged] gets the new version (null when removed).
 class EditableAvatar extends ConsumerStatefulWidget {
   const EditableAvatar({super.key, required this.kind, required this.id, required this.version, required this.name,
-      this.radius = 30, this.onChanged});
+      this.gender, this.radius = 30, this.onChanged});
 
   final String kind;
   final int id;
   final String? version;
   final String name;
+  final String? gender;
   final double radius;
   final ValueChanged<String?>? onChanged;
 
@@ -118,7 +116,7 @@ class _EditableAvatarState extends ConsumerState<EditableAvatar> {
     return GestureDetector(
       onTap: _busy ? null : _change,
       child: Stack(clipBehavior: Clip.none, children: [
-        SchoolAvatar(kind: widget.kind, id: widget.id, version: _version, name: widget.name, radius: widget.radius),
+        SchoolAvatar(kind: widget.kind, id: widget.id, version: _version, name: widget.name, gender: widget.gender, radius: widget.radius),
         Positioned(
           right: -2,
           bottom: -2,

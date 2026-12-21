@@ -161,6 +161,7 @@ public class ReportsController : ControllerBase
                 e.Phone,
                 e.PhoneCountryCode,
                 e.ProfilePicture,
+                e.Gender,
                 departmentName = e.Department != null ? e.Department.Name : "Unassigned",
                 e.Designation,
                 e.JoinDate,

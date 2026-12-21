@@ -12,7 +12,7 @@
           <img 
             [src]="getProfilePictureUrl()" 
             [alt]="profile.name"
-            (error)="$any($event.target).src='assets/img/default-avatar.svg'">
+            (error)="$any($event.target).src='/img/avatars/person.svg'">
         </div>
         <div class="profile-basic">
           <h2>{{ profile.name }}</h2>

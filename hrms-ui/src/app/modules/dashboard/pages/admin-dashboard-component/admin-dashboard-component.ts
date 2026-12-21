@@ -6,6 +6,7 @@ import { forkJoin, of, Observable } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../../../environments/environment';
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
 import { ReportsService } from '../../../../core/services/reports.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { HighlightsCarouselComponent } from '../../../../shared/components/highlights-carousel/highlights-carousel.component';
@@ -20,7 +21,7 @@ interface PayrollTrendPoint { year: number; month: number; monthName: string; to
 
 /** A birthday (day and month only — no year or age). */
 interface BirthdayItem {
-  id: number; name: string; employeeCode: string; profilePicture: string | null;
+  id: number; name: string; employeeCode: string; profilePicture: string | null; gender?: string | null;
   department: string | null; birthday: string; daysUntil?: number; daysAgo?: number;
 }
 
@@ -117,6 +118,7 @@ export class AdminDashboardComponent implements OnInit {
   extrasLoaded = false;
   downloading: 'payroll' | 'employees' | null = null;
   readonly photoUrl = photoUrl;
+  readonly defaultAvatar = defaultAvatar;
   /** School features on: the school dashboard comes first and employees are "Staff". */
   isSchool = false;
   /** School groups: a branch admin sees only the school dashboard of their branch (HR is the head office's). */
@@ -201,7 +203,6 @@ export class AdminDashboardComponent implements OnInit {
     return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`;
   }
 
-  initial(name: string): string { return (name || '?').charAt(0).toUpperCase(); }
 
   /** Quick downloads (Excel): this month's payroll, or the employee list. */
   download(kind: 'payroll' | 'employees'): void {

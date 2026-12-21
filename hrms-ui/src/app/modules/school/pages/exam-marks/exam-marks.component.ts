@@ -18,7 +18,7 @@ interface GridInput {
   suggested: boolean;
   saved: string;
 }
-interface GridRow { id: number; name: string; admissionNo: string | null; roll: number | null; cells: GridInput[]; }
+interface GridRow { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridInput[]; }
 /** A row's live result while typing. */
 interface RowResult { total: number; max: number; gpa: number | null; complete: boolean; failed: Set<number>; }
 
@@ -32,10 +32,12 @@ type MarksTab = 'enter' | 'results' | 'blank';
  * year's progress cards, the class's date sheet and the result sheet; "Empty marks list" prints a blank
  * sheet (PDF / Excel) for teachers. Hall tickets are under Exams & Subjects → Hall tickets.
  */
+import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
+
 @Component({
   selector: 'app-exam-marks',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent],
   templateUrl: './exam-marks.component.html',
   styleUrls: ['../../school-shared.scss', './exam-marks.component.scss']
 })
@@ -147,7 +149,7 @@ export class ExamMarksComponent implements OnInit {
         this.grid = g;
         const split = g.exam.internalPercent > 0;
         this.rows = g.students.map(st => ({
-          id: st.id, name: st.name, admissionNo: st.admissionNo, roll: st.roll,
+          id: st.id, name: st.name, admissionNo: st.admissionNo, roll: st.roll, gender: st.gender, photoUpdatedAt: st.photoUpdatedAt,
           cells: g.subjects.map(sub => {
             const c = st.cells.find(x => x.subjectId === sub.id);
             const main = c?.absent ? 'AB' : this.text(split ? c?.written : c?.marks);

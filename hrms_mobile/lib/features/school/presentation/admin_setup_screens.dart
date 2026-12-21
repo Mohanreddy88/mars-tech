@@ -12,6 +12,7 @@ import 'school_widgets.dart';
 import 'families_screen.dart' show FamilyFormScreen;
 import 'student_screen.dart';
 import 'setup_widgets.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 final _classesProvider = FutureProvider.autoDispose<List<ClassItem>>((ref) => ref.watch(schoolAdminProvider).classes());
 final _childrenProvider = FutureProvider.autoDispose<List<ChildRecord>>((ref) => ref.watch(schoolAdminProvider).children());
@@ -309,7 +310,7 @@ class _ChildrenScreenState extends ConsumerState<ChildrenScreen> {
               for (final c in items)
                 ListTile(
                   onTap: () => _open(c),
-                  leading: CircleAvatar(child: Text(c.fullName.isEmpty ? '?' : c.fullName[0])),
+                  leading: PersonAvatar(kind: AvatarKind.student, gender: c.gender),
                   title: Text(c.fullName, style: TextStyle(fontWeight: FontWeight.w600, color: c.isActive ? null : Colors.grey)),
                   subtitle: Text([
                     c.className ?? 'No class',

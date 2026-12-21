@@ -50,7 +50,7 @@ class ParentAccountScreen extends ConsumerWidget {
             _Section(title: 'My profile', children: [
               _Row(
                 // Tap the photo to add / change it
-                leading: EditableAvatar(kind: 'parents', id: a.id, version: a.photoUpdatedAt, name: a.fullName, radius: 22,
+                leading: EditableAvatar(kind: 'parents', id: a.id, version: a.photoUpdatedAt, name: a.fullName, gender: a.relationship, radius: 22,
                     onChanged: (_) => ref.invalidate(parentAccountProvider)),
                 title: a.fullName,
                 subtitle: '${a.relationship} · ${a.phone == null ? 'no phone yet' : phoneText(a.phone)}',
@@ -64,7 +64,7 @@ class ParentAccountScreen extends ConsumerWidget {
               if (a.children.isEmpty) const _Row(title: 'No child linked yet. Please contact the school office.'),
               for (final c in a.children)
                 _Row(
-                  leading: EditableAvatar(kind: 'students', id: c.id, version: c.photoUpdatedAt, name: c.fullName, radius: 22,
+                  leading: EditableAvatar(kind: 'students', id: c.id, version: c.photoUpdatedAt, name: c.fullName, gender: c.gender, radius: 22,
                       onChanged: (_) {
                         ref.invalidate(parentAccountProvider);
                         ref.invalidate(schoolMeProvider);

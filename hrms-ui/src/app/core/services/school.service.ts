@@ -47,6 +47,8 @@ export interface ChildSummary {
   id: number;
   fullName: string;
   dateOfBirth: string | null;
+  /** "Boy" / "Girl": picks the default picture when there is no photo. */
+  gender?: string | null;
   sessionType: string;
   classId: number | null;
   className: string | null;

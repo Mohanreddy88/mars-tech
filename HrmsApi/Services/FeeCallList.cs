@@ -156,7 +156,7 @@ public static class FeeCallList
         var keys = rows.SelectMany(r => r.Due.Keys).Distinct()
             .OrderBy(k => k == FeeCategory.Tuition ? 0 : k == FeeCategory.Transport ? 1 : k.StartsWith("item:") ? 2 : 3).ThenBy(k => k).ToList();
         using var wb = new XLWorkbook();
-        var ws = wb.AddWorksheet("Call list");
+        var ws = wb.AddWorksheet("Fees due list");
         ws.Cell(1, 1).Value = $"{company.NameForDocuments} — fees pending: {description}";
         ws.Cell(1, 1).Style.Font.Bold = true;
         ws.Cell(2, 1).Value = $"Amounts in {country.CurrencySymbol}. Brothers and sisters are next to each other — one call per family. " +
