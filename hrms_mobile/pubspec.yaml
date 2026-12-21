@@ -33,6 +33,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Default pictures for people without a photo (drawn for Mars HRMS; the web has the same in SVG)
+  assets:
+    - assets/avatars/
 
 # App icon: `dart run flutter_launcher_icons` regenerates Android + iOS icons from the logo.
 flutter_launcher_icons:

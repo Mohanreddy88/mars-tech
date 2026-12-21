@@ -14,7 +14,7 @@ import { SchoolAvatarComponent } from './school-avatar.component';
   imports: [CommonModule, SchoolAvatarComponent],
   template: `
     <div class="photo-picker">
-      <app-school-avatar [kind]="kind" [id]="id" [version]="version" [name]="name" [size]="size" />
+      <app-school-avatar [kind]="kind" [id]="id" [version]="version" [name]="name" [size]="size" [gender]="gender" />
       <div class="actions">
         <label class="btn btn-sm btn-outline-primary mb-0" [class.disabled]="busy">
           @if (busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
@@ -43,6 +43,8 @@ export class PhotoPickerComponent {
   @Input() version: string | null | undefined = null;
   @Input() name = '';
   @Input() size = 72;
+  /** Child: "Boy" / "Girl"; parent: "Father" / "Mother" (picks the picture shown when there is no photo). */
+  @Input() gender: string | null | undefined = null;
   @Output() changed = new EventEmitter<string | null>();
 
   busy = false;

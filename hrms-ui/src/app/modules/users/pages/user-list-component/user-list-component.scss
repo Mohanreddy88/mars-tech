@@ -47,13 +47,9 @@ table tbody tr td {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #6b7280;
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 13px;
+  background: #f1f5f9;
+  object-fit: cover;
+  flex: none;
   flex-shrink: 0;
 
   &.admin-avatar { background: #2563eb; }

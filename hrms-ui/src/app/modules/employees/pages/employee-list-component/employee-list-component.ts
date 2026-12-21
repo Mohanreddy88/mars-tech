@@ -9,6 +9,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { Employee } from '../../../../core/models/employee.model';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
 import { SchoolService } from '../../../../core/services/school.service';
 
 @Component({
@@ -57,6 +58,7 @@ export class EmployeeListComponent implements OnInit {
   pendingDeleteName = '';
   sendingId: number | null = null;   // employee whose login email is being sent
   readonly photoUrl = photoUrl;   // uploaded photo → browser address
+  readonly defaultAvatar = defaultAvatar;   // drawn picture when there is no photo
   /** School features on: the page is called "Staff". */
   isSchool = false;
   /** One person: "Teacher/Staff" in a school, "Employee" elsewhere. */

@@ -8,6 +8,7 @@ import '../../../core/widgets/error_view.dart';
 import '../../school/data/school_repository.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Admin employee directory: search by name / code / email / department,
 /// filter active or inactive. Tap for details.
@@ -125,11 +126,7 @@ class _EmployeeTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: () => context.push(Routes.employeeDetail, extra: e),
-        leading: CircleAvatar(
-          backgroundColor:
-              e.isActive ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
-          child: Text(e.name.isEmpty ? '?' : e.name[0].toUpperCase()),
-        ),
+        leading: Opacity(opacity: e.isActive ? 1 : 0.5, child: PersonAvatar(kind: AvatarKind.staff, gender: e.gender)),
         title: Text(e.name, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text([e.employeeCode, job].where((s) => s?.isNotEmpty ?? false).join('  ·  '),
             maxLines: 1, overflow: TextOverflow.ellipsis),

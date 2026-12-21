@@ -111,6 +111,9 @@ export interface StudentBalance {
   className: string | null;
   parent: string | null;
   phone: string | null;
+  /** "Boy" / "Girl" and the photo's version: the picture beside the name. */
+  gender?: string | null;
+  photoUpdatedAt?: string | null;
   tuition: Money3;
   transport: Money3;
   other: Money3;

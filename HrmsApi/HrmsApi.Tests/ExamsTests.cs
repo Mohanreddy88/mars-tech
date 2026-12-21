@@ -100,9 +100,11 @@ public class ExamsTests
         var db = Setup();
         db.FeeInvoices.AddRange(
             new FeeInvoice { Id = 1, StudentId = 1, InvoiceNo = "I1", Total = 5000, AmountPaid = 5000, Status = FeeInvoice.Paid },
-            new FeeInvoice { Id = 2, StudentId = 2, InvoiceNo = "I2", Total = 5000, AmountPaid = 5000, Status = FeeInvoice.Paid },
-            new FeeInvoice { Id = 3, StudentId = 2, InvoiceNo = "I3", Total = 3000, AmountPaid = 1000, Status = FeeInvoice.Partial },
+            // Varun pays term-wise: term 1 paid, term 2 part paid
+            new FeeInvoice { Id = 2, StudentId = 2, InvoiceNo = "I2", Total = 5000, AmountPaid = 5000, Status = FeeInvoice.Paid, StudentFeePlanId = 1, TermNo = 1 },
+            new FeeInvoice { Id = 3, StudentId = 2, InvoiceNo = "I3", Total = 3000, AmountPaid = 1000, Status = FeeInvoice.Partial, StudentFeePlanId = 1, TermNo = 2 },
             new FeeInvoice { Id = 4, StudentId = 2, InvoiceNo = "I4", Total = 900, Status = FeeInvoice.Void });
+        db.StudentFeePlans.Add(new StudentFeePlan { Id = 1, StudentId = 2, AcademicYearId = db.Exams.Single(e => e.Id == SA1).AcademicYearId });
         db.SaveChanges();
 
         dynamic Row(IActionResult r, int id)
@@ -116,6 +118,11 @@ public class ExamsTests
         (P(Row(list, 1), "feesTotal"), P(Row(list, 1), "feesDue")).Should().Be((5000m, 0m));     // fully paid
         (P(Row(list, 2), "feesTotal"), P(Row(list, 2), "feesDue")).Should().Be((8000m, 2000m));  // outstanding; void ignored
         P(Row(list, 3), "feesTotal").Should().Be(0m);                                            // no fees set
+        // Term-wise: what is still due in each term ("paid till Term 1" = term 1 cleared)
+        var terms = ((IEnumerable<object>)P(Row(list, 2), "termDues")!).Select(t => ((int)P(t, "TermNo")!, (decimal)P(t, "Due")!));
+        terms.Should().Equal((1, 0m), (2, 2000m));
+        P(Row(list, 2), "oneTimeDue").Should().Be(0m);
+        ((IEnumerable<object>)P(Row(list, 1), "termDues")!).Should().BeEmpty();
         P(Row(list, 1), "ticketCode").Should().BeNull();
 
         // Give Anika her ticket: a PDF, and a code that stays the same on a reprint

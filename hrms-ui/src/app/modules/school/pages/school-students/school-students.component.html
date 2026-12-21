@@ -73,7 +73,7 @@
               @if (isIndia) { <td class="text-muted">{{ s.rollNo ?? '—' }}</td> }
               <td>
                 <div class="cell-main">
-                  <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [size]="38" />
+                  <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [gender]="s.gender" [size]="38" />
                   <div>
                     <strong>{{ s.fullName }}</strong>
                     <div class="cell-sub">
@@ -151,7 +151,7 @@
 
         @if (editing && isAdmin) {
           <div class="mb-3">
-            <app-photo-picker kind="students" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName"
+            <app-photo-picker kind="students" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName" [gender]="form.gender"
                               (changed)="photoChanged(editing.id, $event)" />
           </div>
         }

@@ -12,6 +12,9 @@ export interface CollectionStudentRow {
   className: string | null;
   parent: string | null;
   phone: string | null;
+  /** "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name. */
+  gender?: string | null;
+  photoUpdatedAt?: string | null;
   /** Due up to this month. */
   due: number;
   advance: number;
@@ -41,6 +44,7 @@ export interface DueMonth {
 export interface CollectionStudent {
   student: {
     id: number; fullName: string; admissionNo: string | null; isActive: boolean; className: string | null;
+    gender?: string | null; photoUpdatedAt?: string | null;
     parents: { fullName: string; relationship: string; phone: string | null }[];
   };
   months: DueMonth[];

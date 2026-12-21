@@ -7,6 +7,7 @@ import '../../../../core/widgets/status_chip.dart';
 import '../../../auth/application/auth_controller.dart';
 import '../data/master_models.dart';
 import '../data/master_repository.dart';
+import '../../../../core/widgets/person_avatar.dart';
 
 /// Logins: list with role and linked employee, add (employee login or
 /// admin / user login), edit role / active / username / email / set a
@@ -59,7 +60,7 @@ class UsersScreen extends ConsumerWidget {
                     );
                     if (saved == true) ref.invalidate(usersProvider);
                   },
-                  leading: CircleAvatar(child: Text(u.username.isEmpty ? '?' : u.username[0].toUpperCase())),
+                  leading: PersonAvatar(kind: u.role == 'Admin' ? AvatarKind.admin : AvatarKind.staff),
                   title: Text(u.username + (u.username == me ? '  (you)' : ''),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Column(

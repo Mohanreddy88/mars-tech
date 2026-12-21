@@ -471,6 +471,7 @@ public class ExamsController : ControllerBase
         var examIds = formatives.Select(f => f.Id).Append(examId).ToList();
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => examIds.Contains(m.ExamId) && ids.Contains(m.StudentId)).ToListAsync();
 
+        var photoVersions = await PhotoVersionsAsync(students.Select(st => st.id).ToList());
         return Ok(new
         {
             exam = new { exam.Id, exam.Name, exam.Kind, exam.MaxMarks, exam.IsLocked, exam.InternalPercent },
@@ -484,7 +485,8 @@ public class ExamsController : ControllerBase
             grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark }),
             students = students.Select(st => new
             {
-                st.id, st.name, st.admissionNo, st.roll,
+                st.id, st.name, st.admissionNo, st.roll, st.gender,
+                photoUpdatedAt = photoVersions.GetValueOrDefault(st.id),
                 cells = subjects.Select(sub =>
                 {
                     var m = marks.FirstOrDefault(x => x.ExamId == examId && x.StudentId == st.id && x.SubjectId == sub.Id);
@@ -605,6 +607,8 @@ public class ExamsController : ControllerBase
             exam = new { exam.Id, exam.Name, exam.MaxMarks, exam.IsLocked },
             subjects = subjects.Select(s => new { s.Id, s.Name, s.Code }),
             results,
+            // Each child's photo version (null = no photo), for the picture beside the name
+            photos = await PhotoVersionsAsync(results.Select(r => r.StudentId).ToList()),
             grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark })
         });
     }
@@ -682,9 +686,10 @@ public class ExamsController : ControllerBase
             .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
         var codes = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
             .ToDictionaryAsync(x => x.StudentId, x => x.Code);
+        var births = await BirthDatesAsync(ids);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id), codes.GetValueOrDefault(s.id))).ToList();
-        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
+            photos.GetValueOrDefault(s.id), codes.GetValueOrDefault(s.id), births.GetValueOrDefault(s.id))).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
         var who = studentId == null ? cls.Name : students[0].name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
     }
@@ -702,26 +707,52 @@ public class ExamsController : ControllerBase
         if (problem != null) return problem;
         var students = await StudentsOfClassAsync(classId);
         var ids = students.Select(s => s.id).ToList();
-        var fees = (await _db.FeeInvoices.AsNoTracking()
-                .Where(i => ids.Contains(i.StudentId) && i.Status != FeeInvoice.Void)
-                .Select(i => new { i.StudentId, i.Total, i.AmountPaid }).ToListAsync())
-            .GroupBy(i => i.StudentId)
+        var invoices = await _db.FeeInvoices.AsNoTracking()
+            .Where(i => ids.Contains(i.StudentId) && i.Status != FeeInvoice.Void)
+            .Select(i => new
+            {
+                i.StudentId, i.Total, i.AmountPaid, i.TermNo,
+                planYear = _db.StudentFeePlans.Where(p => p.Id == i.StudentFeePlanId).Select(p => (int?)p.AcademicYearId).FirstOrDefault()
+            }).ToListAsync();
+        var fees = invoices.GroupBy(i => i.StudentId)
             .ToDictionary(g => g.Key, g => (total: g.Sum(i => i.Total), due: g.Sum(i => Math.Max(0, i.Total - i.AmountPaid))));
+        // Term-wise: what is still due in each term of the exam's year (tuition + transport of that term), and in the
+        // one-time fees (admission, deposit, monthly invoices) — "paid up to Term 2" = terms 1 and 2 and the one-time fees cleared
+        var termDues = invoices.Where(i => i.TermNo != null && i.planYear == exam!.AcademicYearId)
+            .GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => g.GroupBy(i => i.TermNo!.Value)
+                .Select(t => new TermDue(t.Key, t.Sum(i => Math.Max(0, i.Total - i.AmountPaid)))).OrderBy(t => t.TermNo).ToList());
+        var oneTimeDue = invoices.Where(i => i.TermNo == null && (i.planYear == null || i.planYear == exam!.AcademicYearId))
+            .GroupBy(i => i.StudentId).ToDictionary(g => g.Key, g => g.Sum(i => Math.Max(0, i.Total - i.AmountPaid)));
+        var terms = (await _db.FeeStructureTerms.AsNoTracking()
+                .Where(t => t.FeeStructure.AcademicYearId == exam!.AcademicYearId && t.Category == FeeCategory.Tuition)
+                .Select(t => new { t.TermNo, t.Name, t.DueDate }).ToListAsync())
+            .GroupBy(t => t.TermNo).OrderBy(g => g.Key)
+            .Select(g => new { termNo = g.Key, name = g.First().Name, dueDate = g.Min(t => t.DueDate) }).ToList();
+        // Any term number billed without a structure term (kept so the filter still works)
+        foreach (var n in termDues.Values.SelectMany(x => x).Select(x => x.TermNo).Distinct().Where(n => terms.All(t => t.termNo != n)).ToList())
+            terms.Add(new { termNo = n, name = $"Term {n}", dueDate = DateTime.MaxValue });
+        terms = terms.OrderBy(t => t.termNo).ToList();
         var issued = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
             .ToDictionaryAsync(x => x.StudentId);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
+        var photoVersions = await PhotoVersionsAsync(ids);
         return Ok(new
         {
-            exam = new { exam!.Id, exam.Name },
+            exam = new { exam!.Id, exam.Name, exam.StartDate },
+            terms = terms.Select(t => new { t.termNo, t.name, dueDate = t.dueDate == DateTime.MaxValue ? (DateTime?)null : t.dueDate }),
             students = students.Select(s =>
             {
                 var f = fees.GetValueOrDefault(s.id);
                 var t = issued.GetValueOrDefault(s.id);
                 return new
                 {
-                    studentId = s.id, fullName = s.name, s.admissionNo, rollNo = s.roll,
+                    studentId = s.id, fullName = s.name, s.admissionNo, rollNo = s.roll, s.gender,
+                    photoUpdatedAt = photoVersions.GetValueOrDefault(s.id),
                     parentName = parents.GetValueOrDefault(s.id)?.Name,
                     feesTotal = f.total, feesDue = f.due,
+                    termDues = termDues.GetValueOrDefault(s.id) ?? new List<TermDue>(),
+                    oneTimeDue = oneTimeDue.GetValueOrDefault(s.id),
                     ticketCode = t?.Code, issuedAt = t?.IssuedAt, issuedBy = t?.IssuedByName
                 };
             })
@@ -769,9 +800,10 @@ public class ExamsController : ControllerBase
         var parents = await ExamResults.CardParentsAsync(_db, ids);
         var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
             .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var births = await BirthDatesAsync(ids);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id), existing[s.id].Code)).ToList();
-        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
+            photos.GetValueOrDefault(s.id), existing[s.id].Code, births.GetValueOrDefault(s.id))).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
         var who = students.Count == 1 ? students[0].name : cls.Name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
     }
@@ -1090,6 +1122,21 @@ public class ExamsController : ControllerBase
 
     // ── helpers ─────────────────────────────────────────────────────
 
+    /// <summary>Each child's photo version (null = no photo uploaded).</summary>
+    private Task<Dictionary<int, DateTime?>> PhotoVersionsAsync(IReadOnlyCollection<int> ids) =>
+        _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.PhotoUpdatedAt);
+
+    /// <summary>Hall tickets: each child's date of birth.</summary>
+    private Task<Dictionary<int, DateTime?>> BirthDatesAsync(IReadOnlyCollection<int> ids) =>
+        _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.DateOfBirth);
+
+    /// <summary>"2026-27": the exam's academic year.</summary>
+    private Task<string?> YearNameAsync(Exam exam) =>
+        _db.AcademicYears.AsNoTracking().Where(y => y.Id == exam.AcademicYearId).Select(y => (string?)y.Name).FirstOrDefaultAsync();
+
+    /// <summary>Hall ticket list: what a child still owes in one fee term.</summary>
+    private sealed record TermDue(int TermNo, decimal Due);
+
     /// <summary>The exam, if it exists, the class sits it and this login may see the class (admin or its teacher).</summary>
     private async Task<(Exam? exam, IActionResult? problem)> CheckAccessAsync(int examId, int classId)
     {
@@ -1142,14 +1189,37 @@ public class ExamsController : ControllerBase
         var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
         var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        // Per exam results for the annual card's columns
+        // The progress chart: every exam of the year up to this one (annual card: the card's exams), and
+        // per exam results for the annual card's columns
+        var chartExams = exams.ToList();
+        if (exams.Count == 1)
+        {
+            var ofYear = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == year.Id && e.Classes.Any(c => c.ClassId == classId))
+                .OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();
+            var at = ofYear.FindIndex(e => e.Id == exams[0].Id);
+            if (at >= 0) chartExams = ofYear.Take(at + 1).ToList();
+        }
         var perExam = new Dictionary<int, List<StudentResult>>();
-        if (exams.Count > 1)
-            foreach (var e in exams) perExam[e.Id] = (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
+        foreach (var e in chartExams)
+            perExam[e.Id] = exams.Count == 1 && e.Id == exams[0].Id ? results : (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
 
-        var cards = chosen.Select(r => new ProgressCard(r, cls.Name, parents.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
-            exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null)).ToList();
-        var pdf = ExamsPdf.ProgressCards(await _settings.GetAsync(), title, year.Name, cards, await ExamResults.ScaleAsync(_db));
+        var kids = await _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id))
+            .Select(s => new { s.Id, s.DateOfBirth, s.Gender }).ToDictionaryAsync(s => s.Id);
+        var addresses = await _db.StudentAdmissions.AsNoTracking().Where(a => ids.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        string? Address(int id) => addresses.TryGetValue(id, out var a)
+            ? string.Join(", ", new[] { a.AddressLine, a.Village, a.Mandal, a.District, a.State }.Where(x => !string.IsNullOrWhiteSpace(x)))
+              + (string.IsNullOrWhiteSpace(a.PinCode) ? "" : $" - {a.PinCode}")
+            : null;
+
+        var className = string.IsNullOrWhiteSpace(cls.Standard) ? cls.Name : cls.Standard;
+        var cards = chosen.Select(r => new ProgressCard(r, className, parents.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
+            exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null,
+            kids.TryGetValue(r.StudentId, out var k) ? new CardChild(k.DateOfBirth, k.Gender, Address(r.StudentId)) : null,
+            chartExams.Select(e => perExam[e.Id].FirstOrDefault(x => x.StudentId == r.StudentId) is { } x
+                ? new ChartBar(e.Name, x.Gpa, x.Passed) : new ChartBar(e.Name, null, null)).ToList())).ToList();
+        var settings = await _settings.GetAsync();
+        var pdf = ExamsPdf.ProgressCards(settings, title, year.Name, cards, await ExamResults.ScaleAsync(_db),
+            exams.Count == 1 ? exams[0] : null, string.IsNullOrWhiteSpace(cls.Standard) ? null : cls.Section, settings.ExamPassPercent);
         var name = studentId == null ? cls.Name : chosen[0].FullName;
         await Audit("Printed", "Exam", exams[0].Id.ToString(), $"Printed {title} progress card(s): {name}");
         return File(pdf, "application/pdf", $"Progress-{Safe(title)}-{Safe(name)}.pdf");

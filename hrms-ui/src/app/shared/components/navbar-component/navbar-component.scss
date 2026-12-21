@@ -76,13 +76,9 @@
   height: 36px;
   border-radius: 50%;
   flex: none;
-  background: linear-gradient(135deg, #f59e0b, #ef4444);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 16px;
+  background: #f1f5f9;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
 }
 
 .welcome-text {

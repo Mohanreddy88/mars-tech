@@ -127,7 +127,7 @@
                       @let res = rowResult(r);
                       <tr>
                         <td class="stick s1 text-muted">{{ r.roll ?? '—' }}</td>
-                        <td class="stick s2"><span class="name">{{ r.name }}</span>@if (r.admissionNo) { <span class="cell-sub"> #{{ r.admissionNo }}</span> }</td>
+                        <td class="stick s2"><span class="who"><app-school-avatar kind="students" [id]="r.id" [version]="r.photoUpdatedAt" [name]="r.name" [gender]="r.gender" [size]="26" /><span><span class="name">{{ r.name }}</span>@if (r.admissionNo) { <span class="cell-sub"> #{{ r.admissionNo }}</span> }</span></span></td>
                         @for (s of shownSubjects; track s.id; let j = $index) {
                           @let c = cell(r, s);
                           @if (split) {
@@ -167,7 +167,7 @@
         } @else if (!sheetError && examId) {
           <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
         }
-      } @else {
+      } @else if (tab === 'results') {
         @if (results; as rs) {
           @if (summary; as sm) {
             <div class="stat-tiles">
@@ -208,7 +208,7 @@
                 @for (r of rs.results; track r.studentId) {
                   <tr>
                     <td><strong>{{ r.rank ?? '—' }}</strong></td>
-                    <td class="nowrap">{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</td>
+                    <td class="nowrap"><span class="who"><app-school-avatar kind="students" [id]="r.studentId" [version]="rs.photos?.[r.studentId]" [name]="r.fullName" [gender]="r.gender" [size]="30" /><span>{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</span></span></td>
                     @for (s of r.subjects; track s.subjectId) {
                       <td class="text-center">
                         @if (s.absent) { <span class="tag warn">AB</span> }

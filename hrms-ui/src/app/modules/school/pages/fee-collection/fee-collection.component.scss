@@ -122,3 +122,8 @@
 .wa-green { color: #16a34a; }
 .wa-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .wa-bubble { background: #dcf8c6; border-radius: 10px 10px 10px 2px; padding: 10px 12px; font-size: 14px; color: #1f2937; white-space: pre-wrap; }
+
+/* Student picture beside the name (photo, else the boy / girl picture) */
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.result { gap: 10px; align-items: center; }
+.result-main { flex: 1 1 auto; }

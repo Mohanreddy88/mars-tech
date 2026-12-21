@@ -5,6 +5,8 @@ import { Router, RouterModule } from '@angular/router';
 import { CompanySettingsService, CompanyBranding } from '../../../core/services/company-settings.service';
 import { SchoolService } from '../../../core/services/school.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { defaultAvatar } from '../../../core/avatar';
+import { photoUrl } from '../../../core/utils/photo-url';
 import { NotificationService } from '../../../core/services/notification.service';
 import { NotificationCenterComponent } from '../notification-center/notification-center.component';
 import { environment } from '../../../../environments/environment';
@@ -20,7 +22,8 @@ import { BranchService, BranchInfo } from '../../../core/services/branch.service
 })
 export class NavbarComponent implements OnInit {
   username = 'ADMIN';
-  avatarChar = 'A';
+  /** The signed-in person's picture: their photo, else the drawn one (admin / man / woman / person). */
+  avatarUrl = defaultAvatar('admin');
   userEmail = '';
   mobileMenuOpen = false;
   /** School groups: the branch selector (head office) or the branch name (branch admin). */
@@ -78,24 +81,24 @@ export class NavbarComponent implements OnInit {
         this.branchService.info$.subscribe(i => { this.branchInfo = i; this.cdr.markForCheck(); });
         this.branchService.load().subscribe();
         this.username = 'Admin';
-        this.avatarChar = 'A';
+        this.avatarUrl = defaultAvatar('admin');
       } else {
         // For employees, fetch and show their name
         const employeeId = user.employeeId;
         if (!employeeId) {
           // Parent logins (school features) and logins without an employee record
           this.username = user.username.toUpperCase();
-          this.avatarChar = user.username.charAt(0).toUpperCase();
+          this.avatarUrl = defaultAvatar('parent');
         } else {
           this.http.get<any>(`${environment.apiUrl}/employees/${employeeId}`).subscribe({
             next: (employee) => {
               this.username = employee.name.toUpperCase();
-              this.avatarChar = employee.name.charAt(0).toUpperCase();
+              this.avatarUrl = photoUrl(employee.profilePicture) ?? defaultAvatar('staff', employee.gender);
               this.cdr.markForCheck();
             },
             error: () => {
               this.username = user.username.toUpperCase();
-              this.avatarChar = user.username.charAt(0).toUpperCase();
+              this.avatarUrl = defaultAvatar('staff');
               this.cdr.markForCheck();
             }
           });

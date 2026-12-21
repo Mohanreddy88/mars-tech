@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../data/admin_models.dart';
 import '../data/admin_repository.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Admin view of one employee: details, this year's leave balances and
 /// payroll history, with edit, deactivate / reactivate and "resend welcome
@@ -201,12 +202,7 @@ class _Header extends StatelessWidget {
       decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-            child: Text(e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
-                style: text.headlineSmall?.copyWith(color: scheme.onPrimary)),
-          ),
+          PersonAvatar(kind: AvatarKind.staff, gender: e.gender, radius: 28),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

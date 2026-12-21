@@ -18,6 +18,7 @@ class EmployeeProfile {
     this.bankId,
     this.bankName,
     this.accountNumber,
+    this.gender,
   });
 
   final int id;
@@ -35,6 +36,8 @@ class EmployeeProfile {
   final int? bankId;
   final String? bankName;
   final String? accountNumber;
+  /// Male / Female: picks the default picture.
+  final String? gender;
 
   String get phoneDisplay {
     if (phone == null || phone!.isEmpty) return '';
@@ -58,6 +61,7 @@ class EmployeeProfile {
         bankId: json['bankId'] as int?,
         bankName: json['bankName'] as String?,
         accountNumber: json['accountNumber'] as String?,
+        gender: json['gender'] as String?,
       );
 }
 

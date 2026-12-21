@@ -24,6 +24,7 @@ export interface EmployeeProfile {
   bankName: string;
   accountNumber: string;
   profilePicture: string;
+  gender?: string | null;
   isActive: boolean;
   createdAt: string;
 }

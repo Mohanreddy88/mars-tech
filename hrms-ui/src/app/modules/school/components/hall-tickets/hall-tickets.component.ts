@@ -1,24 +1,25 @@
 import { ChangeDetectorRef, Component, Input, OnChanges, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ClassItem, ExamItem, ExamsService, HallTicketStudent } from '../../../../core/services/exams.service';
+import { ClassItem, ExamItem, ExamsService, HallTicketStudent, HallTicketTerm } from '../../../../core/services/exams.service';
 import { saveBlob } from '../../../../core/file-preview';
 import { ToastService } from '../../../../core/services/toast.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 
 type FeeFilter = 'all' | 'paid' | 'due';
 
 /**
  * Exams & Subjects → Hall tickets (India, admin): choose the exam and class, see the children with their
- * whole-year fees (fully paid / still due), tick who gets a ticket and generate them as one PDF (seen in the
+ * fees paid up to a chosen term (term-wise fees; starts on the term due by the exam) or for the whole year, tick who gets a ticket and generate them as one PDF (seen in the
  * preview first). A child who got a ticket leaves the list and gets a code printed on it; "Already given"
  * shows them again for a reprint (same code) or to take a ticket back.
  */
 @Component({
   selector: 'app-hall-tickets',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, MoneyPipe, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, DatePipe, MoneyPipe, ConfirmModalComponent, SchoolAvatarComponent],
   styleUrls: ['../../school-shared.scss'],
   template: `
     @if (!exams.length) {
@@ -43,11 +44,20 @@ type FeeFilter = 'all' | 'paid' | 'due';
             @for (c of examClasses; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
           </select>
         </div>
+        @if (terms.length) {
+          <div class="ht-field">
+            <label for="ht-term">Fees paid up to</label>
+            <select id="ht-term" class="form-select" [(ngModel)]="upTo" (ngModelChange)="setUpTo($event)">
+              @for (t of terms; track t.termNo) { <option [ngValue]="t.termNo">{{ t.name }}{{ t.dueDate ? ' (due ' + (t.dueDate | date: 'dd-MM-yyyy') + ')' : '' }}</option> }
+              <option [ngValue]="null">Whole year (all terms)</option>
+            </select>
+          </div>
+        }
         <div class="ht-field">
-          <span class="ht-label" id="ht-fees">Fees (whole year)</span>
+          <span class="ht-label" id="ht-fees">Fees</span>
           <div class="seg" role="group" aria-labelledby="ht-fees">
             <button type="button" [class.on]="fee === 'all'" (click)="setFee('all')">All</button>
-            <button type="button" [class.on]="fee === 'paid'" (click)="setFee('paid')"><i class="bi bi-check-circle"></i> Full payment</button>
+            <button type="button" [class.on]="fee === 'paid'" (click)="setFee('paid')"><i class="bi bi-check-circle"></i> {{ upTo == null ? 'Full payment' : 'Paid till ' + upToName }}</button>
             <button type="button" [class.on]="fee === 'due'" (click)="setFee('due')"><i class="bi bi-exclamation-circle"></i> Outstanding</button>
           </div>
         </div>
@@ -64,7 +74,7 @@ type FeeFilter = 'all' | 'paid' | 'due';
         <div class="table-card empty-state">
           <i class="bi bi-ticket-perforated"></i>
           <h5>Choose the exam and the class</h5>
-          <p>The class's children are listed with their fees for the whole year. Tick the children and press
+          <p>The class's children are listed with their fees — paid up to the term you choose, or for the whole year. Tick the children and press
             <strong>Generate hall tickets</strong>; you see the tickets before downloading them.</p>
         </div>
       } @else if (loading) {
@@ -77,7 +87,7 @@ type FeeFilter = 'all' | 'paid' | 'due';
             {{ ticked.size ? ticked.size + ' ticked' : 'Tick all' }}
           </label>
           <span class="text-muted small">{{ shown.length }} {{ shown.length === 1 ? 'child' : 'children' }} shown
-            @if (fee === 'paid') { · whole year paid } @else if (fee === 'due') { · fees still due }</span>
+            @if (fee === 'paid') { · {{ upTo == null ? 'whole year paid' : 'paid till ' + upToName }} } @else if (fee === 'due') { · fees still due{{ upTo == null ? '' : ' till ' + upToName }} }</span>
           <button class="btn btn-primary ms-auto" (click)="generate()" [disabled]="!ticked.size || busy">
             @if (busy) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-ticket-perforated"></i> }
             {{ showIssued ? 'Print again' : 'Generate hall tickets' }}{{ ticked.size ? ' (' + ticked.size + ')' : '' }}
@@ -97,7 +107,9 @@ type FeeFilter = 'all' | 'paid' | 'due';
                 <thead>
                   <tr>
                     <th style="width:36px"></th><th>Roll</th><th>Student</th><th>Adm. no.</th>
-                    <th class="text-end">Year's fees</th><th class="text-end">Still due</th><th>Fees</th>
+                    <th class="text-end">Year's fees</th><th class="text-end">Still due (year)</th>
+                    @if (upTo != null) { <th class="text-end">Due till {{ upToName }}</th> }
+                    <th>Fees</th>
                     @if (showIssued) { <th>Ticket code</th><th>Given</th><th></th> }
                   </tr>
                 </thead>
@@ -107,13 +119,20 @@ type FeeFilter = 'all' | 'paid' | 'due';
                       <td><input type="checkbox" class="form-check-input" [checked]="ticked.has(s.studentId)"
                                  (click)="$event.stopPropagation()" (change)="toggle(s.studentId)" [attr.aria-label]="'Tick ' + s.fullName" /></td>
                       <td>{{ s.rollNo ?? '—' }}</td>
-                      <td><strong>{{ s.fullName }}</strong>@if (s.parentName) { <div class="small text-muted">{{ s.parentName }}</div> }</td>
+                      <td>
+                        <div class="who">
+                          <app-school-avatar kind="students" [id]="s.studentId" [version]="s.photoUpdatedAt" [name]="s.fullName" [gender]="s.gender" [size]="36" />
+                          <div><strong class="nowrap">{{ s.fullName }}</strong>@if (s.parentName) { <div class="small text-muted">{{ s.parentName }}</div> }</div>
+                        </div>
+                      </td>
                       <td>{{ s.admissionNo ?? '—' }}</td>
                       <td class="text-end">{{ s.feesTotal | money }}</td>
                       <td class="text-end" [class.text-danger]="s.feesDue > 0">{{ s.feesDue | money }}</td>
+                      @if (upTo != null) { <td class="text-end fw-semibold" [class.text-danger]="dueOf(s) > 0">{{ dueOf(s) | money }}</td> }
                       <td>
                         @if (s.feesTotal === 0) { <span class="badge text-bg-light">No fees set</span> }
                         @else if (s.feesDue <= 0) { <span class="badge text-bg-success">Fully paid</span> }
+                        @else if (upTo != null && dueOf(s) <= 0) { <span class="badge text-bg-success">Paid till {{ upToName }}</span> }
                         @else { <span class="badge text-bg-warning">Outstanding</span> }
                       </td>
                       @if (showIssued) {
@@ -154,6 +173,8 @@ type FeeFilter = 'all' | 'paid' | 'due';
     .ht-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; flex-wrap: wrap; }
     .check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin: 0; cursor: pointer; }
     .clickable { cursor: pointer; }
+    .who { display: flex; align-items: center; gap: 10px; }
+    .nowrap { white-space: nowrap; }
     .ht-code { font-size: 13px; letter-spacing: .08em; color: #1e3a8a; font-weight: 700; }
   `]
 })
@@ -167,6 +188,11 @@ export class HallTicketsComponent implements OnChanges {
   examId: number | null = null;
   classId: number | null = null;
   fee: FeeFilter = 'all';
+  /** Term-wise fees: "paid" = every term up to this one (and the one-time fees) cleared; null = the whole year. */
+  terms: HallTicketTerm[] = [];
+  upTo: number | null = null;
+  /** The admin picked the term themselves (kept while they change class); reset for another exam. */
+  private upToChosen = false;
   showIssued = false;
   rows: HallTicketStudent[] = [];
   ticked = new Set<number>();
@@ -175,11 +201,8 @@ export class HallTicketsComponent implements OnChanges {
   takeBack: HallTicketStudent | null = null;
 
   ngOnChanges(): void {
-    if (this.examId == null && this.exams.length) {
-      // Start on the next exam still to come (else the last one)
-      const today = new Date().toISOString().slice(0, 10);
-      this.examId = (this.exams.find(e => !e.endDate || e.endDate.slice(0, 10) >= today) ?? this.exams[this.exams.length - 1]).id;
-    }
+    // The admin chooses the exam (no exam picked on first load); drop it if it's no longer in the list
+    if (this.examId != null && !this.exams.some(e => e.id === this.examId)) { this.examId = null; this.classId = null; this.rows = []; }
   }
 
   get examClasses(): ClassItem[] {
@@ -192,12 +215,23 @@ export class HallTicketsComponent implements OnChanges {
 
   get shown(): HallTicketStudent[] {
     return this.rows.filter(r => (this.showIssued ? !!r.ticketCode : !r.ticketCode)
-      && (this.fee === 'all' || (this.fee === 'paid' ? r.feesDue <= 0 : r.feesDue > 0)));
+      && (this.fee === 'all' || (this.fee === 'paid' ? this.dueOf(r) <= 0 : this.dueOf(r) > 0)));
   }
+
+  get upToName(): string { return this.terms.find(t => t.termNo === this.upTo)?.name ?? ''; }
+
+  /** Still to pay for the chosen fees: terms up to the chosen one + one-time fees, or the whole year. */
+  dueOf(r: HallTicketStudent): number {
+    if (this.upTo == null) return r.feesDue;
+    return r.oneTimeDue + r.termDues.filter(t => t.termNo <= this.upTo!).reduce((sum, t) => sum + t.due, 0);
+  }
+
+  setUpTo(v: number | null): void { this.upTo = v; this.upToChosen = true; this.ticked.clear(); }
   get allTicked(): boolean { const s = this.shown; return s.length > 0 && s.every(r => this.ticked.has(r.studentId)); }
   get someTicked(): boolean { return this.ticked.size > 0 && !this.allTicked; }
 
   examChanged(): void {
+    this.upToChosen = false;
     if (this.classId && !this.examClasses.some(c => c.id === this.classId)) { this.classId = null; this.rows = []; }
     this.load();
   }
@@ -213,7 +247,18 @@ export class HallTicketsComponent implements OnChanges {
     if (!this.examId || !this.classId) { this.rows = []; return; }
     this.loading = true;
     this.api.hallTicketList(this.examId, this.classId).subscribe({
-      next: d => { this.rows = d.students; this.loading = false; this.cdr.markForCheck(); },
+      next: d => {
+        this.rows = d.students;
+        this.terms = d.terms ?? [];
+        if (this.upTo != null && !this.terms.some(t => t.termNo === this.upTo)) this.upToChosen = false;
+        if (!this.upToChosen) {
+          // Start on the last term due by the exam (else the first term); no terms = whole year
+          const by = (d.exam.startDate ?? new Date().toISOString()).slice(0, 10);
+          const due = this.terms.filter(t => t.dueDate && t.dueDate.slice(0, 10) <= by);
+          this.upTo = this.terms.length ? (due.length ? due[due.length - 1] : this.terms[0]).termNo : null;
+        }
+        this.loading = false; this.cdr.markForCheck();
+      },
       error: err => { this.loading = false; this.rows = []; this.toast.error('Hall tickets', err?.error?.message ?? 'Could not load the class.'); this.cdr.markForCheck(); }
     });
   }
