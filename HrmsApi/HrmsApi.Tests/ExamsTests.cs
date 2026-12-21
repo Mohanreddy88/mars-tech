@@ -101,7 +101,7 @@ public class ExamsTests
             .OrderByDescending(b => b.MinPercent).ToList();
         string G(decimal p) => ExamResults.BandFor(scale, p)!.Grade;
         (G(100), G(91), G(90.99m), G(81), G(80), G(61), G(41), G(40), G(35), G(34.99m), G(0))
-            .Should().Be(("A1", "A1", "A2", "A2", "B1", "B2", "C2", "D", "D", "E", "E"));
+            .Should().Be(("A1", "A1", "A2", "A2", "B1", "B2", "C2", "D1", "D1", "D2", "D2"));
     }
 
     [Fact]

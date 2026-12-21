@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
-      <p>Enter each subject's marks, then see the class results and print progress cards, the date sheet and hall tickets.</p>
+      <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards, the date sheet and hall tickets.</p>
     </div>
   </div>
   }
@@ -38,48 +38,101 @@
       </div>
 
       @if (tab === 'enter') {
-        @if (subjects.length === 0) {
-          <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>. }</div>
-        } @else {
-          <div class="subject-tabs">
-            @for (s of subjects; track s.subjectId) {
-              <button [class.on]="subjectId === s.subjectId" (click)="subjectId = s.subjectId; onSubjectChange()">{{ s.name }}</button>
-            }
-          </div>
-          @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
-          @if (sheet; as sh) {
+        @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
+        @if (grid; as g) {
+          @if (g.subjects.length === 0) {
+            <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>. }</div>
+          } @else {
             <div class="table-card">
-              <div class="d-flex align-items-center px-3 pt-3 flex-wrap gap-2">
-                <strong>{{ sh.exam.name }} · out of {{ sh.exam.maxMarks }}</strong>
-                <span class="cell-sub">{{ entered }} of {{ rows.length }} entered</span>
-                @if (sh.exam.isLocked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
-                <button class="btn btn-primary btn-sm ms-auto" (click)="saveMarks()" [disabled]="saving || !dirty || sh.exam.isLocked">
+              <div class="sheet-bar">
+                <div>
+                  <strong>{{ g.exam.name }}</strong>
+                  <span class="cell-sub">
+                    · out of {{ g.exam.maxMarks }}
+                    @if (split) { · internal {{ g.exam.internalPercent }}% + written {{ 100 - g.exam.internalPercent }}% }
+                    · pass {{ g.passPercent }}% · {{ completeRows }} of {{ rows.length }} complete
+                  </span>
+                </div>
+                @if (locked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
+                <select class="form-select form-select-sm only-subject" [(ngModel)]="onlySubject" aria-label="Subjects shown">
+                  <option [ngValue]="null">All subjects</option>
+                  @for (s of g.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }} only</option> }
+                </select>
+                <button class="btn btn-primary btn-sm" (click)="saveGrid()" [disabled]="saving || !dirty || locked">
                   @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save marks
                 </button>
               </div>
-              <table class="table align-middle mb-0 mt-2 marks-table">
-                <thead><tr><th>Roll</th><th>Child</th><th>Marks</th><th>Absent</th></tr></thead>
-                <tbody>
-                  @for (r of rows; track r.id; let i = $index) {
+              @if (split && g.internalFrom.length) {
+                <div class="sheet-note"><i class="bi bi-magic"></i> Internal marks are filled in from {{ g.internalFrom.join(', ') }} (shown in grey) — change any you need.</div>
+              }
+              <div class="sheet-wrap">
+                <table class="marks-sheet">
+                  <thead>
                     <tr>
-                      <td class="text-muted">{{ r.roll ?? '—' }}</td>
-                      <td><strong>{{ r.name }}</strong> @if (r.admissionNo) { <span class="cell-sub">#{{ r.admissionNo }}</span> }</td>
-                      <td>
-                        <input [id]="'mk-' + i" type="number" min="0" [max]="sh.exam.maxMarks" step="0.5" [(ngModel)]="r.marks"
-                               (ngModelChange)="changed(r)" (keydown.enter)="next($event, i)" [disabled]="r.absent || sh.exam.isLocked"
-                               [class.is-invalid]="invalid(r)" [attr.aria-label]="'Marks of ' + r.name" />
-                        <span class="cell-sub"> / {{ sh.exam.maxMarks }}</span>
-                      </td>
-                      <td><input type="checkbox" [(ngModel)]="r.absent" (ngModelChange)="changed(r)" [disabled]="sh.exam.isLocked" [attr.aria-label]="r.name + ' absent'" /></td>
+                      <th class="stick s1" [attr.rowspan]="split ? 2 : 1">Roll</th>
+                      <th class="stick s2" [attr.rowspan]="split ? 2 : 1">Child</th>
+                      @for (s of shownSubjects; track s.id) {
+                        <th class="subj" [attr.colspan]="split ? 2 : 1" [title]="s.name">
+                          {{ s.code || s.name }}@if (!s.countsInTotal) { <span class="hash" title="Not added to the total">#</span> }
+                          @if (!split) { <span class="max">/{{ s.maxMarks }}</span> }
+                        </th>
+                      }
+                      <th class="sum" [attr.rowspan]="split ? 2 : 1">Total</th>
+                      <th class="sum" [attr.rowspan]="split ? 2 : 1">GPA</th>
                     </tr>
-                  } @empty {
-                    <tr><td colspan="4" class="text-muted">No children in this class.</td></tr>
-                  }
-                </tbody>
-              </table>
-              <div class="p-3 cell-sub">Press Enter to move to the next child. Leave the box empty when the marks aren't known yet.</div>
+                    @if (split) {
+                      <tr>
+                        @for (s of shownSubjects; track s.id) {
+                          <th class="part">Int /{{ s.internalMax }}</th>
+                          <th class="part">Wri /{{ s.writtenMax }}</th>
+                        }
+                      </tr>
+                    }
+                  </thead>
+                  <tbody>
+                    @for (r of rows; track r.id; let i = $index) {
+                      @let res = rowResult(r);
+                      <tr>
+                        <td class="stick s1 text-muted">{{ r.roll ?? '—' }}</td>
+                        <td class="stick s2"><span class="name">{{ r.name }}</span>@if (r.admissionNo) { <span class="cell-sub"> #{{ r.admissionNo }}</span> }</td>
+                        @for (s of shownSubjects; track s.id; let j = $index) {
+                          @let c = cell(r, s);
+                          @if (split) {
+                            <td class="box" [class.fail]="res.failed.has(s.id)">
+                              <input [id]="'g-' + i + '-' + col(j, 'internal')" type="text" inputmode="decimal" autocomplete="off"
+                                     [(ngModel)]="c.internal" (ngModelChange)="changed(c, 'internal')" (keydown)="move($event, i, col(j, 'internal'))"
+                                     [disabled]="locked || isAbsent(c)" [class.bad]="badInternal(c, s)" [class.suggested]="c.suggested"
+                                     [attr.aria-label]="s.name + ' internal marks of ' + r.name" />
+                            </td>
+                          }
+                          <td class="box" [class.fail]="res.failed.has(s.id)">
+                            <input [id]="'g-' + i + '-' + col(j, 'main')" type="text" inputmode="decimal" autocomplete="off"
+                                   [(ngModel)]="c.main" (ngModelChange)="changed(c, 'main')" (keydown)="move($event, i, col(j, 'main'))"
+                                   [disabled]="locked" [class.bad]="badMain(c, s)" [class.absent]="isAbsent(c)"
+                                   [attr.aria-label]="s.name + (split ? ' written' : '') + ' marks of ' + r.name" />
+                          </td>
+                        }
+                        <td class="sum">{{ res.total }}<span class="cell-sub">/{{ res.max }}</span></td>
+                        <td class="sum">
+                          @if (res.gpa != null) { <strong>{{ res.gpa }}</strong> @if (res.failed.size) { <span class="fail-mark" title="Failed in a subject">*</span> } }
+                          @else { <span class="text-muted">—</span> }
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td [attr.colspan]="4 + shownSubjects.length * (split ? 2 : 1)" class="text-muted p-3">No children in this class.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="sheet-help cell-sub">
+                Type the marks, or <strong>AB</strong> for absent. Enter / ↓ goes to the next child, Tab to the next box.
+                Leave a box empty while the marks aren't known. <span class="fail-mark">Red</span> = below the pass mark;
+                <strong>#</strong> = not added to the total.
+              </div>
             </div>
           }
+        } @else if (!sheetError && examId) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
         }
       } @else {
         @if (results; as rs) {

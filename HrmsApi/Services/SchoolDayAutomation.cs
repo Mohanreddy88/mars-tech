@@ -212,5 +212,7 @@ public sealed class SchoolDayService : BackgroundService
             DateTime.UtcNow, _logger);
         // Fees Master (India): this month's automatic fees, once a day
         await FeeHeadGenerator.RunAutomaticAsync(db, DateTime.UtcNow, _logger);
+        // Online fee payments: orders still open are checked with Razorpay (paid but the app was closed)
+        await sp.GetRequiredService<OnlineFeePayments>().ReconcileAsync();
     }
 }

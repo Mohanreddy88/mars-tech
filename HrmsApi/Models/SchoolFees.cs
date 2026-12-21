@@ -111,7 +111,7 @@ public class FeeInvoiceLine
 /// <summary>Money received for an invoice, with its receipt number.</summary>
 public class FeePayment
 {
-    public static readonly string[] Methods = { "Cash", "Bank transfer", "Card", "DuitNow / QR", "Cheque", "Online" };
+    public static readonly string[] Methods = { "Cash", "Bank transfer", "Card", "DuitNow / QR", "Cheque", "Online", "UPI" };
 
     public int      Id             { get; set; }
     public int      InvoiceId      { get; set; }

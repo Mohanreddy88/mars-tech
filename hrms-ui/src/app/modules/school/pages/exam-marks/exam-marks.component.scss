@@ -9,14 +9,47 @@
     &.active { color: #2563eb; border-bottom-color: #2563eb; }
   }
 }
-.subject-tabs {
-  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;
-  button {
-    border: 1px solid #d1d5db; background: #fff; border-radius: 16px; padding: 4px 12px; font-size: 13px; cursor: pointer;
-    &.on { background: #1e3a8a; border-color: #1e3a8a; color: #fff; }
-  }
+/* Enter marks: the whole class on one sheet (children down, subjects across) */
+.sheet-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px 8px;
+  > div:first-child { flex: 1; min-width: 220px; }
+  .only-subject { width: auto; min-width: 150px; }
 }
-.marks-table input[type="number"] { width: 90px; }
+.sheet-note { margin: 0 14px 8px; font-size: 12.5px; color: #475569; background: var(--area-tint, #eef2ff); border-radius: 6px; padding: 6px 10px; }
+.sheet-wrap { overflow: auto; max-height: 70vh; border-top: 1px solid #e5e7eb; }
+.marks-sheet {
+  border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%;
+  th, td { border-bottom: 1px solid #eef0f3; border-right: 1px solid #f1f3f6; padding: 0; white-space: nowrap; }
+  thead th {
+    position: sticky; top: 0; z-index: 2; background: #f8fafc; font-weight: 600; color: #334155;
+    padding: 6px 8px; text-align: center;
+  }
+  thead tr:nth-child(2) th { top: 31px; }
+  th.part { font-size: 11px; font-weight: 500; color: #64748b; }
+  .max { font-weight: 400; color: #94a3b8; font-size: 11px; margin-left: 2px; }
+  .hash { color: #7c3aed; margin-left: 2px; }
+  .stick { position: sticky; z-index: 1; background: #fff; padding: 4px 8px; }
+  thead .stick { z-index: 3; background: #f8fafc; }
+  .s1 { left: 0; min-width: 48px; text-align: center; }
+  .s2 { left: 48px; min-width: 180px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; text-align: left; box-shadow: 2px 0 0 #e5e7eb; }
+  .name { font-weight: 600; }
+  td.box {
+    input {
+      width: 58px; border: 1px solid transparent; background: transparent; text-align: center; padding: 6px 4px; font-size: 13px;
+      &:focus { outline: none; border-color: var(--area, #2563eb); background: #fff; box-shadow: 0 0 0 2px var(--area-tint, #dbeafe); }
+      &.suggested { color: #94a3b8; font-style: italic; }
+      &.absent { color: #b45309; font-weight: 600; }
+      &.bad { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+      &:disabled { color: #94a3b8; }
+    }
+    &.fail input:not(.bad):not(.suggested) { color: #dc2626; font-weight: 600; }
+  }
+  td.sum { padding: 4px 10px; text-align: right; }
+  tbody tr:hover td { background: #f8fafc; }
+  tbody tr:hover td.stick { background: #f1f5f9; }
+}
+.fail-mark { color: #dc2626; font-weight: 700; }
+.sheet-help { padding: 10px 14px; }
 .results-wrap { overflow-x: auto; }
 .results-table { font-size: 13px; }
 .nowrap { white-space: nowrap; }

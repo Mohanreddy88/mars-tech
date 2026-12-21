@@ -253,13 +253,13 @@ public class SchoolDashboardController : ControllerBase
             {
                 examName = exam.Name;
                 var scale = await ExamResults.ScaleAsync(_db);
-                var passMark = scale.Where(b => b.MinPercent > 0).Select(b => b.MinPercent).DefaultIfEmpty(35).Min();
+                var passMark = (await _settings.GetAsync()).ExamPassPercent;   // the school's pass mark (35% by default)
                 var branchOf = students.ToDictionary(s => s.Id, s => s.BranchId);
                 var percents = (await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == exam.Id && !m.IsAbsent && m.Marks != null)
-                        .Select(m => new { m.StudentId, Marks = m.Marks!.Value }).ToListAsync())
+                        .Select(m => new { m.StudentId, Marks = m.Marks!.Value, Max = exam.MaxMarks * m.Subject.MaxPercent / 100m }).ToListAsync())
                     .Where(m => branchOf.ContainsKey(m.StudentId))
                     .GroupBy(m => m.StudentId)
-                    .Select(g => (Branch: branchOf[g.Key], Percent: g.Sum(m => m.Marks) * 100 / (exam.MaxMarks * g.Count())));
+                    .Select(g => (Branch: branchOf[g.Key], Percent: g.Sum(m => m.Marks) * 100 / g.Sum(m => m.Max)));
                 foreach (var g in percents.Where(p => p.Branch != null).GroupBy(p => p.Branch!.Value))
                     pass[g.Key] = Math.Round(g.Count(p => p.Percent >= passMark) * 100m / g.Count(), 1);
             }
@@ -293,7 +293,7 @@ public class SchoolDashboardController : ControllerBase
 
     /// <summary>
     /// The latest exam that has marks: pass %, average per class, the spread of grades, the top 5
-    /// children and the weakest subjects. Pass = the lowest grade band above 0% (D, 35%, on the Telangana scale).
+    /// children and the weakest subjects. Pass = the school's pass mark (CompanySettings.ExamPassPercent, 35% by default).
     /// </summary>
     private async Task<object?> LatestExamAsync(Dictionary<int, (string Name, int? ClassId)> students, Dictionary<int, string> className)
     {
@@ -303,11 +303,12 @@ public class SchoolDashboardController : ControllerBase
 
         var exam = await _db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == examId && !m.IsAbsent && m.Marks != null)
-            .Select(m => new { m.StudentId, m.SubjectId, Marks = m.Marks!.Value, Subject = m.Subject.Name }).ToListAsync();
+            .Select(m => new { m.StudentId, m.SubjectId, Marks = m.Marks!.Value, Subject = m.Subject.Name,
+                Max = exam.MaxMarks * m.Subject.MaxPercent / 100m }).ToListAsync();
         if (marks.Count == 0 || exam.MaxMarks <= 0) return new { hasMarks = false };
 
         var scale = await ExamResults.ScaleAsync(_db);
-        var passMark = scale.Where(b => b.MinPercent > 0).Select(b => b.MinPercent).DefaultIfEmpty(35).Min();
+        var passMark = (await _settings.GetAsync()).ExamPassPercent;   // the school's pass mark (35% by default)
 
         var perStudent = marks.Where(m => students.ContainsKey(m.StudentId)).GroupBy(m => m.StudentId)
             .Select(g => new
@@ -315,7 +316,7 @@ public class SchoolDashboardController : ControllerBase
                 StudentId = g.Key,
                 students[g.Key].Name,
                 students[g.Key].ClassId,
-                Percent = Math.Round(g.Sum(m => m.Marks) * 100 / (exam.MaxMarks * g.Count()), 1)
+                Percent = Math.Round(g.Sum(m => m.Marks) * 100 / g.Sum(m => m.Max), 1)
             }).ToList();
         if (perStudent.Count == 0) return new { hasMarks = false };
 
@@ -340,7 +341,7 @@ public class SchoolDashboardController : ControllerBase
             top = perStudent.OrderByDescending(s => s.Percent).Take(5)
                 .Select(s => new { studentId = s.StudentId, name = s.Name, className = ClassOf(s.ClassId), percent = s.Percent }).ToList(),
             weakSubjects = marks.GroupBy(m => m.Subject)
-                .Select(g => new { subject = g.Key, average = Math.Round(g.Average(m => m.Marks) * 100 / exam.MaxMarks, 1) })
+                .Select(g => new { subject = g.Key, average = Math.Round(g.Sum(m => m.Marks) * 100 / g.Sum(m => m.Max), 1) })
                 .OrderBy(s => s.average).Take(3).ToList()
         };
     }

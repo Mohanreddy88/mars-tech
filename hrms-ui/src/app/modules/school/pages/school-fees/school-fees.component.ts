@@ -15,9 +15,10 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { InputModalComponent } from '../../../../shared/components/input-modal/input-modal.component';
 import { PriceListsComponent } from '../../components/price-lists/price-lists.component';
 import { DepositsComponent } from '../../components/deposits/deposits.component';
+import { OnlinePaymentsComponent } from '../../components/online-payments/online-payments.component';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
-type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
+type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'online' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
 
 /**
  * School → Fees (admin). Monthly invoices per child (session fee + add-ons − sibling discount),
@@ -27,7 +28,7 @@ type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'prices' | 'deposit
   selector: 'app-school-fees',
   standalone: true,
   imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent,
-    FeeStructureComponent, FeeCollectionComponent],
+    FeeStructureComponent, FeeCollectionComponent, OnlinePaymentsComponent],
   templateUrl: './school-fees.component.html',
   styleUrls: ['../../school-shared.scss', './school-fees.component.scss']
 })
@@ -126,7 +127,7 @@ export class SchoolFeesComponent implements OnInit {
     const qp = this.route.snapshot.queryParamMap;
     const t = qp.get('tab') as Tab | null;
     // India: one Fees page — Fees Master, Fee Collection, Deposits, Invoices, To confirm (opens on Fees Master)
-    if (this.isIndia) this.tab = t && ['master', 'collection', 'deposits', 'invoices', 'claims'].includes(t) ? t : 'master';
+    if (this.isIndia) this.tab = t && ['master', 'collection', 'deposits', 'invoices', 'claims', 'online'].includes(t) ? t : 'master';
     else if (t && ['invoices', 'claims', 'prices', 'deposits', 'items', 'addons', 'settings'].includes(t)) this.tab = t;
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     this.fees.getPriceLists().subscribe({ next: l => { this.hasPriceList = l.length > 0; this.cdr.markForCheck(); }, error: () => {} });

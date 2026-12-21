@@ -812,9 +812,14 @@ public class FeesController : ControllerBase
             .OrderByDescending(i => i.Year).ThenByDescending(i => i.Month).ThenBy(i => i.Student.FullName)
             .Take(120).ToListAsync();
         var claims = await ClaimsForAsync(invoices.Select(i => i.Id).ToList());
+        var online = HttpContext?.RequestServices?.GetService<OnlineFeePayments>()?.Options(settings);
         return Ok(new
         {
             paymentInstructions = settings.FeePaymentInstructions,
+            // India: "Pay online" (Razorpay) when the school switched it on
+            onlinePay = online is { Enabled: true }
+                ? new { testMode = online.TestMode, allowPart = online.AllowPart, minAmount = online.MinAmount }
+                : null,
             outstanding = invoices.Sum(i => i.Balance),
             invoices = invoices.Select(i => InvoiceDetail(i, claims.Where(c => c.InvoiceId == i.Id)))
         });

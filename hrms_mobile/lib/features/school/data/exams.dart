@@ -130,18 +130,25 @@ class MarkSheet {
 }
 
 class SubjectResult {
-  const SubjectResult({required this.subjectId, required this.subject, this.marks, required this.absent, this.grade});
+  const SubjectResult({required this.subjectId, required this.subject, this.marks, required this.absent, this.grade,
+      this.failed = false, this.countsInTotal = true});
   final int subjectId;
   final String subject;
   final double? marks;
   final bool absent;
   final String? grade;
+  /// Below the school's pass mark, or absent ("*").
+  final bool failed;
+  /// False = "#": shown but not added to the total / GPA.
+  final bool countsInTotal;
   factory SubjectResult.fromJson(Map<String, dynamic> j) => SubjectResult(
         subjectId: _i(j['subjectId']),
         subject: j['subject'] as String? ?? '',
         marks: _d(j['marks']),
         absent: j['absent'] == true,
         grade: _s(j['grade']),
+        failed: j['failed'] == true,
+        countsInTotal: j['countsInTotal'] != false,
       );
 }
 
