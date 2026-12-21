@@ -27,10 +27,11 @@ public class ExamsController : ControllerBase
     private readonly HrmsDbContext _db;
     private readonly ICompanySettingsService _settings;
     private readonly IAuditService _audit;
+    private readonly IMediaStore? _media;
 
-    public ExamsController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    public ExamsController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit, IMediaStore? media = null)
     {
-        _db = db; _settings = settings; _audit = audit;
+        _db = db; _settings = settings; _audit = audit; _media = media;
     }
 
     // ── Setup (admin) ───────────────────────────────────────────────
@@ -383,6 +384,7 @@ public class ExamsController : ControllerBase
         var ids = students.Select(s => s.id).ToList();
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == examId && m.SubjectId == subjectId && ids.Contains(m.StudentId)).ToListAsync();
         var subject = await _db.Subjects.AsNoTracking().FirstAsync(x => x.Id == subjectId);
+        var photoVersions = await PhotoVersionsAsync(ids);
         return Ok(new
         {
             // maxMarks: this subject's maximum (a half paper is out of half the exam's)
@@ -390,7 +392,8 @@ public class ExamsController : ControllerBase
             students = students.Select(s =>
             {
                 var m = marks.FirstOrDefault(x => x.StudentId == s.id);
-                return new { s.id, s.name, s.admissionNo, s.roll, marks = m?.Marks, absent = m?.IsAbsent ?? false, enteredBy = m?.EnteredBy };
+                return new { s.id, s.name, s.admissionNo, s.roll, s.gender, photoUpdatedAt = photoVersions.GetValueOrDefault(s.id),
+                    marks = m?.Marks, absent = m?.IsAbsent ?? false, enteredBy = m?.EnteredBy };
             })
         });
     }
@@ -682,13 +685,12 @@ public class ExamsController : ControllerBase
         if (students.Count == 0) return BadRequest(new { message = studentId == null ? "No children in this class." : "The child is not in this class." });
         var ids = students.Select(s => s.id).ToList();
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
-            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var photos = await HallTicketPhotosAsync(ids);
         var codes = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
             .ToDictionaryAsync(x => x.StudentId, x => x.Code);
         var births = await BirthDatesAsync(ids);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id), codes.GetValueOrDefault(s.id), births.GetValueOrDefault(s.id))).ToList();
+            photos.GetValueOrDefault(s.id) ?? DefaultAvatars.ForStudent(s.gender), codes.GetValueOrDefault(s.id), births.GetValueOrDefault(s.id))).ToList();
         var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
         var who = studentId == null ? cls.Name : students[0].name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
@@ -798,11 +800,10 @@ public class ExamsController : ControllerBase
         var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == req.ClassId);
         var papers = await PapersAsync(examId, req.ClassId);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
-            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var photos = await HallTicketPhotosAsync(ids);
         var births = await BirthDatesAsync(ids);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id), existing[s.id].Code, births.GetValueOrDefault(s.id))).ToList();
+            photos.GetValueOrDefault(s.id) ?? DefaultAvatars.ForStudent(s.gender), existing[s.id].Code, births.GetValueOrDefault(s.id))).ToList();
         var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
         var who = students.Count == 1 ? students[0].name : cls.Name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
@@ -1125,6 +1126,27 @@ public class ExamsController : ControllerBase
     /// <summary>Each child's photo version (null = no photo uploaded).</summary>
     private Task<Dictionary<int, DateTime?>> PhotoVersionsAsync(IReadOnlyCollection<int> ids) =>
         _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.PhotoUpdatedAt);
+
+    /// <summary>
+    /// Hall tickets: each child's photo — the profile photo, else the newest admission document of type "Photo"
+    /// that is a picture (schools often upload the photo with the admission papers only).
+    /// </summary>
+    private async Task<Dictionary<int, byte[]>> HallTicketPhotosAsync(IReadOnlyCollection<int> ids)
+    {
+        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
+            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var missing = ids.Where(id => !photos.ContainsKey(id)).ToList();
+        if (_media == null || missing.Count == 0) return photos;
+        var docs = await _db.StudentDocuments.AsNoTracking()
+            .Where(d => missing.Contains(d.StudentId) && d.DocType == "Photo" && d.ContentType.StartsWith("image/"))
+            .OrderByDescending(d => d.UploadedAt).Select(d => new { d.StudentId, d.StoragePath }).ToListAsync();
+        foreach (var d in docs.DistinctBy(d => d.StudentId))
+        {
+            var full = _media.FullPath(d.StoragePath);
+            if (full != null) photos[d.StudentId] = await System.IO.File.ReadAllBytesAsync(full);
+        }
+        return photos;
+    }
 
     /// <summary>Hall tickets: each child's date of birth.</summary>
     private Task<Dictionary<int, DateTime?>> BirthDatesAsync(IReadOnlyCollection<int> ids) =>

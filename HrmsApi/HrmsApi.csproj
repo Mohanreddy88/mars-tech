@@ -32,6 +32,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Default pictures printed when a child has no photo yet (the same drawings as the web and the app) -->
+    <EmbeddedResource Include="Assets\Avatars\*.png" LogicalName="Avatars.%(Filename).png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Assets\EsyncLogo.png is kept only as a source file to upload on the Company Settings
          page; logos now live in each database (CompanySettings), not in the build output. -->
     <None Remove="Assets\**" />

@@ -18,9 +18,12 @@ List<T> _list<T>(Object? v, T Function(Map<String, dynamic>) f) =>
 
 class FeeSearchRow {
   const FeeSearchRow({required this.id, required this.fullName, this.admissionNo, this.className, this.parent,
-      this.phone, required this.due, required this.advance});
+      this.phone, required this.due, required this.advance, this.gender, this.photoUpdatedAt});
   final int id;
   final String fullName;
+  /// "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name.
+  final String? gender;
+  final String? photoUpdatedAt;
   final String? admissionNo;
   final String? className;
   final String? parent;
@@ -37,6 +40,8 @@ class FeeSearchRow {
         phone: _s(j['phone']),
         due: _d(j['due']),
         advance: _d(j['advance']),
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
       );
 }
 
@@ -113,11 +118,13 @@ class ReceiptRow {
 class FeeStudent {
   const FeeStudent({required this.id, required this.fullName, this.admissionNo, this.className, required this.parents,
       required this.totals, required this.due, required this.advance, required this.receipts, required this.today,
-      required this.methods});
+      required this.methods, this.gender, this.photoUpdatedAt});
   final int id;
   final String fullName;
   final String? admissionNo;
   final String? className;
+  final String? gender;
+  final String? photoUpdatedAt;
   final List<({String name, String? relationship, String? phone})> parents;
   final List<FeeKindTotal> totals;
   final List<DueItem> due;
@@ -136,6 +143,8 @@ class FeeStudent {
       fullName: s['fullName'] as String? ?? '',
       admissionNo: _s(s['admissionNo']),
       className: _s(s['className']),
+      gender: _s(s['gender']),
+      photoUpdatedAt: _s(s['photoUpdatedAt']),
       parents: [
         for (final p in (s['parents'] as List? ?? const []).whereType<Map<String, dynamic>>())
           (name: p['fullName'] as String? ?? '', relationship: _s(p['relationship']), phone: _s(p['phone'])),
