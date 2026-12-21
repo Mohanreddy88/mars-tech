@@ -9,6 +9,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/fee_collection.dart';
+import 'school_avatar.dart';
 import 'school_widgets.dart';
 
 String _date(String ymd) {
@@ -124,6 +125,7 @@ class _FeeCollectionTabState extends ConsumerState<FeeCollectionTab> with Automa
                     margin: const EdgeInsets.only(bottom: 6),
                     child: ListTile(
                       onTap: () => _open(r),
+                      leading: SchoolAvatar(kind: 'students', id: r.id, version: r.photoUpdatedAt, name: r.fullName, gender: r.gender),
                       title: Text(r.fullName, style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text([
                         r.className ?? 'No class',
@@ -342,6 +344,10 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SchoolAvatar(kind: 'students', id: s.id, version: s.photoUpdatedAt, name: s.fullName, gender: s.gender, radius: 26),
+              ),
               Text([s.className ?? 'No class', if (s.admissionNo != null) 'Adm. no. ${s.admissionNo}'].join(' · '),
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               for (final p in s.parents)

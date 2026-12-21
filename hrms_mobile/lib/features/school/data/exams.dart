@@ -86,11 +86,15 @@ class MyExams {
 
 /// One child's marks in a subject, edited on the phone.
 class MarkRow {
-  MarkRow({required this.studentId, required this.name, this.admissionNo, this.roll, this.marks, this.absent = false})
+  MarkRow({required this.studentId, required this.name, this.admissionNo, this.roll, this.marks, this.absent = false,
+      this.gender, this.photoUpdatedAt})
       : savedMarks = marks,
         savedAbsent = absent;
   final int studentId;
   final String name;
+  /// "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name.
+  final String? gender;
+  final String? photoUpdatedAt;
   final String? admissionNo;
   final int? roll;
   double? marks;
@@ -108,6 +112,8 @@ class MarkRow {
         roll: _iN(j['roll']),
         marks: _d(j['marks']),
         absent: j['absent'] == true,
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
       );
 }
 
@@ -155,9 +161,12 @@ class SubjectResult {
 class StudentResult {
   const StudentResult({required this.studentId, required this.fullName, this.rollNo, required this.subjects,
       required this.total, required this.maxTotal, this.percent, this.grade, this.gpa, required this.complete,
-      this.rank, this.remark});
+      this.rank, this.remark, this.gender, this.photoUpdatedAt});
   final int studentId;
   final String fullName;
+  final String? gender;
+  /// From the results' "photos" map (null = no photo).
+  final String? photoUpdatedAt;
   final int? rollNo;
   final List<SubjectResult> subjects;
   final double total;
@@ -182,6 +191,8 @@ class StudentResult {
         complete: j['complete'] == true,
         rank: _iN(j['rank']),
         remark: _s(j['remark']),
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
       );
 }
 
@@ -207,7 +218,9 @@ class ExamResults {
     return ExamResults(
       examName: e['name'] as String? ?? '',
       isLocked: e['isLocked'] == true,
-      results: _list(j['results'], StudentResult.fromJson),
+      // Each result gets its photo version from the "photos" map (student id → version)
+      results: _list(j['results'], (Map<String, dynamic> r) =>
+          StudentResult.fromJson({...r, 'photoUpdatedAt': (j['photos'] as Map?)?['${r['studentId']}']})),
       grades: grades,
     );
   }

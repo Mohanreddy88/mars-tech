@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/error_view.dart';
 import '../data/exams.dart';
+import 'school_avatar.dart';
 import 'school_widgets.dart';
 
 /// Marks & Results (India schools): admins and class teachers enter each subject's marks for
@@ -331,6 +332,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
                             child: Text(r.roll?.toString() ?? '—', style: theme.textTheme.bodySmall),
                           ),
                         ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, right: 10),
+                          child: SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.name, gender: r.gender, radius: 16),
+                        ),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.only(top: 4),
@@ -566,11 +571,24 @@ class _ResultsState extends ConsumerState<_Results> {
                 clipBehavior: Clip.antiAlias,
                 child: ExpansionTile(
                   shape: const Border(),
-                  leading: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    child: Text(r.rank?.toString() ?? '–', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
+                  // The child's picture with their rank in a small badge
+                  leading: Stack(clipBehavior: Clip.none, children: [
+                    SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.fullName, gender: r.gender, radius: 20),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: theme.colorScheme.surface, width: 1.5),
+                        ),
+                        child: Text(r.rank?.toString() ?? '–',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: theme.colorScheme.onPrimary)),
+                      ),
+                    ),
+                  ]),
                   title: Text(r.fullName + (r.rollNo == null ? '' : '  (${r.rollNo})'),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(r.complete
