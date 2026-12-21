@@ -2,13 +2,18 @@
 
   <div class="page-header">
     <div>
-      <h3>{{ isIndia ? 'Classes & Sections' : 'Classes' }}</h3>
+      <h3>Classes</h3>
       <p>Classes and their teachers. Every teacher of a class sees its children and answers its parents' messages; parents see the lead teacher.</p>
     </div>
     <div class="header-actions">
       @if (isIndia) {
         <button class="btn btn-outline-primary" (click)="openStandard()">
           <i class="bi bi-magic"></i> Set up standard classes
+        </button>
+      }
+      @if (activeClasses.length) {
+        <button class="btn btn-outline-primary" (click)="showAssign = true" title="Give one teacher several classes, each with its own time">
+          <i class="bi bi-person-video3"></i> Teacher's classes
         </button>
       }
       <button class="btn btn-primary" (click)="openCreate()">
@@ -326,4 +331,8 @@
       </div>
     </div>
   </div>
+}
+
+@if (showAssign) {
+  <app-teacher-classes [classes]="activeClasses" (closed)="showAssign = false" (saved)="assigned($event)"></app-teacher-classes>
 }

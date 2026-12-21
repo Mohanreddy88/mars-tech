@@ -5,6 +5,7 @@ import { BehaviorSubject, Observable, Subject, of, catchError, map, tap, finaliz
 import type { HubConnection } from '@microsoft/signalr';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { saveBlob } from '../file-preview';
 
 /** School day timings (Company Settings → School features). */
 export interface SchoolTimesSetting {
@@ -591,16 +592,14 @@ export class SchoolService {
     return this.http.get(`${this.api}/attachments/${messageId}`, { responseType: 'blob' });
   }
 
-  /** Opens a protected file (needs the login token) in a new tab. */
-  openBlob(blob$: Observable<Blob>): void {
-    // Open the tab now (popup blockers allow it during the click), fill it when the file arrives
-    const tab = window.open('', '_blank');
-    blob$.pipe(map(b => URL.createObjectURL(b))).subscribe({
-      next: url => {
-        if (tab) tab.location.href = url; else window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      },
-      error: () => tab?.close()
+  /**
+   * Shows a protected file (needs the login token) in the preview window, with a Download button.
+   * <paramref name="name"/> is the file name it is saved under (the extension follows the file's type when left out).
+   */
+  openBlob(blob$: Observable<Blob>, name = 'document'): void {
+    blob$.subscribe({
+      next: b => saveBlob(b, /\.[a-z0-9]{2,5}$/i.test(name) ? name : name + extensionFor(b.type)),
+      error: () => {}
     });
   }
 }
@@ -670,4 +669,11 @@ export interface SchoolDashboard {
 export function utc(value: string | null | undefined): Date | null {
   if (!value) return null;
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : value + 'Z');
+}
+
+/** ".pdf" for a PDF, ".jpg" for a JPEG … (preview file names). */
+function extensionFor(type: string): string {
+  const t = type.toLowerCase();
+  return t.includes('pdf') ? '.pdf' : t.includes('png') ? '.png' : t.includes('jpeg') || t.includes('jpg') ? '.jpg'
+    : t.includes('webp') ? '.webp' : t.includes('spreadsheetml') ? '.xlsx' : t.includes('csv') ? '.csv' : '';
 }

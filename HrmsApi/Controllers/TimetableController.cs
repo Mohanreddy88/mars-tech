@@ -77,6 +77,64 @@ public class TimetableController : ControllerBase
         return Ok(new { date = day.ToString("yyyy-MM-dd"), dayOfWeek = Iso(day), slots = await SlotsAsync(q, day, me) });
     }
 
+    /// <summary>
+    /// GET /api/school/timetable/teacher/{employeeId}?date= — admin: one teacher's whole week across every class
+    /// (periods they teach, plus periods with no teacher named in classes where they are the class teacher).
+    /// </summary>
+    [HttpGet("teacher/{employeeId:int}")]
+    public async Task<IActionResult> ForTeacher(int employeeId, [FromQuery] DateTime? date)
+    {
+        var me = await SchoolViewer.LoadAsync(_db, User);
+        if (me == null || !me.IsAdmin) return Forbid();
+        var emp = await _db.Employees.AsNoTracking().Where(e => e.Id == employeeId).Select(e => new { e.Id, e.Name }).FirstOrDefaultAsync()
+                  ?? throw new KeyNotFoundException("Teacher not found.");
+        var classIds = await _db.SchoolClasses.Where(c => c.ClassTeacherId == employeeId).Select(c => c.Id).ToListAsync();
+        var day = (date ?? SchoolClock.Today).Date;
+        var q = _db.TimetableSlots.Where(s => s.TeacherEmployeeId == employeeId || (s.TeacherEmployeeId == null && classIds.Contains(s.ClassId)));
+        return Ok(new { employeeId = emp.Id, teacherName = emp.Name, date = day.ToString("yyyy-MM-dd"), dayOfWeek = Iso(day),
+                        slots = await SlotsAsync(q, day, me) });
+    }
+
+    /// <summary>
+    /// POST /api/school/timetable/assign — admin: give one teacher several classes at once, each with its own
+    /// time ("Nursery-A 09:00–09:40, 1st-A 09:45–10:25"), on the chosen weekdays. Nothing is saved when any
+    /// period overlaps another period of that class or another class of the same teacher.
+    /// </summary>
+    [HttpPost("assign")]
+    public async Task<IActionResult> Assign([FromBody] TimetableAssignRequest req)
+    {
+        var me = await SchoolViewer.LoadAsync(_db, User);
+        if (me == null || !me.IsAdmin) return Forbid();
+        var days = (req.Days ?? new()).Distinct().OrderBy(d => d).ToList();
+        if (days.Count == 0 || days.Any(d => d is < 1 or > 7)) return BadRequest(new { message = "Choose the days.", field = "days" });
+        var rows = req.Rows ?? new();
+        if (rows.Count == 0) return BadRequest(new { message = "Add at least one class with its time.", field = "rows" });
+        if (!await _db.Employees.AnyAsync(e => e.Id == req.TeacherEmployeeId && e.IsActive))
+            return BadRequest(new { message = "Choose the teacher.", field = "teacherEmployeeId" });
+
+        var slots = new List<TimetableSlot>();
+        foreach (var (row, i) in rows.Select((r, i) => (r, i)))
+            foreach (var d in days)
+            {
+                var slot = new TimetableSlot { ActiveFrom = SchoolClock.Today };
+                var error = await ApplyAsync(slot, new TimetableSlotRequest
+                {
+                    ClassId = row.ClassId, DayOfWeek = d, StartTime = row.StartTime, EndTime = row.EndTime,
+                    Subject = row.Subject, TeacherEmployeeId = req.TeacherEmployeeId
+                }, null);
+                if (error != null) return BadRequest(new { row = i, error });
+                // The rows among themselves: the same teacher can't be in two places at once
+                var other = slots.FirstOrDefault(s => s.DayOfWeek == d && s.StartTime < slot.EndTime && slot.StartTime < s.EndTime);
+                if (other != null)
+                    return BadRequest(new { row = i, error = new { message = $"Row {i + 1} overlaps another row ({Hm(other.StartTime)}–{Hm(other.EndTime)}) on {DayName(d)}.", field = "startTime" } });
+                slots.Add(slot);
+            }
+        _db.TimetableSlots.AddRange(slots);
+        await _db.SaveChangesAsync();
+        await Audit("Created", req.TeacherEmployeeId, $"Timetable: gave teacher {req.TeacherEmployeeId} {rows.Count} class period(s) on {days.Count} day(s)");
+        return Ok(new { added = slots.Count });
+    }
+
     /// <summary>GET /api/school/timetable/teachers — active employees to choose as a period's teacher (admins, class teachers).</summary>
     [HttpGet("teachers")]
     public async Task<IActionResult> Teachers()
@@ -369,6 +427,15 @@ public class TimetableController : ControllerBase
             .Select(s => new { s.Subject, s.StartTime, s.EndTime }).FirstOrDefaultAsync();
         if (clash != null)
             return new { message = $"Overlaps {clash.Subject} ({Hm(clash.StartTime)}–{Hm(clash.EndTime)}) on {DayName(req.DayOfWeek)}.", field = "startTime" };
+        if (req.TeacherEmployeeId != null)
+        {
+            var busy = await _db.TimetableSlots.AsNoTracking()
+                .Where(s => s.TeacherEmployeeId == req.TeacherEmployeeId && s.ClassId != req.ClassId && s.DayOfWeek == req.DayOfWeek
+                            && s.Id != (id ?? 0) && s.RemovedOn == null && s.StartTime < end && start < s.EndTime)
+                .Select(s => new { className = s.Class.Name, teacherName = s.Teacher!.Name, s.StartTime, s.EndTime }).FirstOrDefaultAsync();
+            if (busy != null)
+                return new { message = $"{busy.teacherName} is teaching {busy.className} then ({Hm(busy.StartTime)}–{Hm(busy.EndTime)} on {DayName(req.DayOfWeek)}).", field = "teacherEmployeeId" };
+        }
 
         slot.ClassId = req.ClassId;
         slot.DayOfWeek = req.DayOfWeek;
@@ -396,6 +463,22 @@ public class TimetableSlotRequest
     public string? Subject { get; set; }
     public int? TeacherEmployeeId { get; set; }
     public string? Notes { get; set; }
+}
+
+public class TimetableAssignRequest
+{
+    public int TeacherEmployeeId { get; set; }
+    /// <summary>ISO weekdays, 1 = Monday.</summary>
+    public List<int>? Days { get; set; }
+    public List<TimetableAssignRow>? Rows { get; set; }
+}
+
+public class TimetableAssignRow
+{
+    public int ClassId { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public string? Subject { get; set; }
 }
 
 public class TimetableCopyRequest

@@ -680,11 +680,144 @@ public class ExamsController : ControllerBase
         var parents = await ExamResults.CardParentsAsync(_db, ids);
         var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
             .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var codes = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
+            .ToDictionaryAsync(x => x.StudentId, x => x.Code);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id))).ToList();
+            photos.GetValueOrDefault(s.id), codes.GetValueOrDefault(s.id))).ToList();
         var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
         var who = studentId == null ? cls.Name : students[0].name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/hall-ticket-list?classId= — Exams &amp; Subjects → Hall tickets (admin):
+    /// the class's children with their whole-year fee position (everything billed, what is still due)
+    /// and the hall ticket already given for this exam (code, when), if any.
+    /// </summary>
+    [HttpGet("{examId:int}/hall-ticket-list")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> HallTicketList(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var students = await StudentsOfClassAsync(classId);
+        var ids = students.Select(s => s.id).ToList();
+        var fees = (await _db.FeeInvoices.AsNoTracking()
+                .Where(i => ids.Contains(i.StudentId) && i.Status != FeeInvoice.Void)
+                .Select(i => new { i.StudentId, i.Total, i.AmountPaid }).ToListAsync())
+            .GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => (total: g.Sum(i => i.Total), due: g.Sum(i => Math.Max(0, i.Total - i.AmountPaid))));
+        var issued = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
+            .ToDictionaryAsync(x => x.StudentId);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
+        return Ok(new
+        {
+            exam = new { exam!.Id, exam.Name },
+            students = students.Select(s =>
+            {
+                var f = fees.GetValueOrDefault(s.id);
+                var t = issued.GetValueOrDefault(s.id);
+                return new
+                {
+                    studentId = s.id, fullName = s.name, s.admissionNo, rollNo = s.roll,
+                    parentName = parents.GetValueOrDefault(s.id)?.Name,
+                    feesTotal = f.total, feesDue = f.due,
+                    ticketCode = t?.Code, issuedAt = t?.IssuedAt, issuedBy = t?.IssuedByName
+                };
+            })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/exams/{examId}/hall-tickets/issue — the hall tickets of the chosen children of a class as
+    /// one PDF. A child getting a first ticket for this exam gets a ticket code and leaves the "to issue" list;
+    /// a child who already has one gets the same code again (a reprint).
+    /// </summary>
+    [HttpPost("{examId:int}/hall-tickets/issue")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> IssueHallTickets(int examId, [FromBody] IssueHallTicketsRequest req)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, req.ClassId);
+        if (problem != null) return problem;
+        var wanted = (req.StudentIds ?? new()).ToHashSet();
+        if (wanted.Count == 0) return BadRequest(new { message = "Tick the children who get a hall ticket." });
+        var students = (await StudentsOfClassAsync(req.ClassId)).Where(s => wanted.Contains(s.id)).ToList();
+        if (students.Count != wanted.Count) return BadRequest(new { message = "Some of the children are not in this class any more. Reload the list." });
+
+        var ids = students.Select(s => s.id).ToList();
+        var existing = await _db.HallTicketIssues.Where(x => x.ExamId == examId && ids.Contains(x.StudentId)).ToDictionaryAsync(x => x.StudentId);
+        var used = (await _db.HallTicketIssues.Where(x => x.ExamId == examId).Select(x => x.Code).ToListAsync()).ToHashSet();
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "unknown";
+        var fresh = 0;
+        foreach (var s in students.Where(s => !existing.ContainsKey(s.id)))
+        {
+            string code;
+            do code = HallTicketCodes.New(); while (!used.Add(code));
+            var row = new HallTicketIssue { ExamId = examId, StudentId = s.id, Code = code, IssuedByName = by };
+            _db.HallTicketIssues.Add(row);
+            existing[s.id] = row;
+            fresh++;
+        }
+        if (fresh > 0)
+        {
+            await _db.SaveChangesAsync();
+            await Audit("Created", "HallTicket", examId.ToString(), $"Hall tickets of {exam!.Name}: {fresh} issued, {students.Count - fresh} reprinted");
+        }
+
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == req.ClassId);
+        var papers = await PapersAsync(examId, req.ClassId);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
+        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
+            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
+            photos.GetValueOrDefault(s.id), existing[s.id].Code)).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
+        var who = students.Count == 1 ? students[0].name : cls.Name;
+        return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
+    }
+
+    /// <summary>
+    /// DELETE /api/school/exams/{examId}/hall-tickets/{studentId} — takes back a hall ticket given by mistake:
+    /// the child returns to the "to issue" list and gets a new code next time.
+    /// </summary>
+    [HttpDelete("{examId:int}/hall-tickets/{studentId:int}")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> CancelHallTicket(int examId, int studentId)
+    {
+        var row = await _db.HallTicketIssues.FirstOrDefaultAsync(x => x.ExamId == examId && x.StudentId == studentId)
+            ?? throw new KeyNotFoundException("This child has no hall ticket for the exam.");
+        _db.HallTicketIssues.Remove(row);
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "HallTicket", examId.ToString(), $"Hall ticket {row.Code} taken back (student {studentId})");
+        return Ok();
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/blank-marks?classId=&amp;subjectId=&amp;format=pdf|xlsx — the empty marks list a
+    /// teacher fills in by hand: roll no., admission no., name and empty marks boxes (one subject, or every
+    /// subject of the class side by side when no subject is chosen).
+    /// </summary>
+    [HttpGet("{examId:int}/blank-marks")]
+    public async Task<IActionResult> BlankMarks(int examId, [FromQuery] int classId, [FromQuery] int? subjectId, [FromQuery] string? format)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
+        var subjects = await SubjectsOfClassAsync(classId);
+        if (subjectId != null) subjects = subjects.Where(s => s.Id == subjectId).ToList();
+        if (subjects.Count == 0) return BadRequest(new { message = subjectId == null ? "This class has no subjects yet." : "The class doesn't take this subject." });
+        var students = await StudentsOfClassAsync(classId);
+        if (students.Count == 0) return BadRequest(new { message = "No children in this class." });
+        var teacher = await _db.SchoolClasses.Where(c => c.Id == classId).Select(c => c.ClassTeacher != null ? c.ClassTeacher.Name : null).FirstOrDefaultAsync();
+        var rows = students.Select(s => new BlankMarksRow(s.roll, s.admissionNo, s.name)).ToList();
+        var names = subjects.Select(s => (s.Name, s.MaxIn(exam!))).ToList();
+
+        var label = subjectId == null ? cls.Name : $"{cls.Name}-{subjects[0].Name}";
+        if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
+            return File(ExamsPdf.BlankMarksExcel(exam, cls.Name, teacher, names, rows),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Marks-List-{Safe(exam.Name)}-{Safe(label)}.xlsx");
+        return File(ExamsPdf.BlankMarks(await _settings.GetAsync(), exam, cls.Name, teacher, names, rows),
+            "application/pdf", $"Marks-List-{Safe(exam.Name)}-{Safe(label)}.pdf");
     }
 
     // ── Date sheet ──────────────────────────────────────────────────
@@ -1107,6 +1240,12 @@ public class ScheduleRow
     /// <summary>"HH:mm".</summary>
     public string? StartTime { get; set; }
     public string? EndTime { get; set; }
+}
+
+public class IssueHallTicketsRequest
+{
+    public int ClassId { get; set; }
+    public List<int>? StudentIds { get; set; }
 }
 
 public class GradeBandRequest

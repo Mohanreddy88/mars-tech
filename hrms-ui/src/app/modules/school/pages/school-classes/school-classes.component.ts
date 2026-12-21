@@ -1,7 +1,7 @@
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { SchoolService, SchoolClass } from '../../../../core/services/school.service';
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -9,17 +9,19 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { BranchService, Branch } from '../../../../core/services/branch.service';
 import { country } from '../../../../core/country';
 import { AdmissionService, RollOrder, saveBlob } from '../../../../core/services/admission.service';
+import { TeacherClassesComponent } from '../../components/teacher-classes/teacher-classes.component';
 
 /** School → Classes (admin): PG, N1, N2, K1, K2 … and each class's teacher. */
 @Component({
   selector: 'app-school-classes',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, TeacherClassesComponent],
   templateUrl: './school-classes.component.html',
   styleUrls: ['../../school-shared.scss']
 })
 export class SchoolClassesComponent implements OnInit {
   private school = inject(SchoolService);
+  private router = inject(Router);
   private employees = inject(EmployeeService);
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);
@@ -36,6 +38,14 @@ export class SchoolClassesComponent implements OnInit {
   }
 
   classes: SchoolClass[] = [];
+  /** "Teacher's classes": one teacher, several classes each with its own time (timetable periods). */
+  showAssign = false;
+  get activeClasses(): { id: number; name: string }[] { return this.classes.filter(c => c.isActive).map(c => ({ id: c.id, name: c.name })); }
+  /** Saved: open that teacher's week on the Timetable page. */
+  assigned(teacherId: number): void {
+    this.showAssign = false;
+    this.router.navigate(['/school/timetable'], { queryParams: { teacherId } });
+  }
 
   // ── Search and filters ──
   search = '';

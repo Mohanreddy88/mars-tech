@@ -44,6 +44,15 @@ export interface ExamSetup {
   passPercent: number;
 }
 
+/** One child on the hall ticket list. */
+export interface HallTicketStudent {
+  studentId: number; fullName: string; admissionNo: string | null; rollNo: number | null; parentName: string | null;
+  /** Whole year: everything billed so far and what is still to pay. */
+  feesTotal: number; feesDue: number;
+  ticketCode: string | null; issuedAt: string | null; issuedBy: string | null;
+}
+export interface HallTicketList { exam: { id: number; name: string }; students: HallTicketStudent[]; }
+
 export interface MyExams {
   currentYear: { id: number; name: string } | null;
   isAdmin: boolean;
@@ -186,6 +195,25 @@ export class ExamsService {
     let p = new HttpParams().set('classId', classId);
     if (studentId) p = p.set('studentId', studentId);
     return this.http.get(`${this.api}/${examId}/hall-tickets`, { params: p, responseType: 'blob' });
+  }
+
+  /** Exams & Subjects → Hall tickets: the class with each child's whole-year fees and ticket (if given). */
+  hallTicketList(examId: number, classId: number): Observable<HallTicketList> {
+    return this.http.get<HallTicketList>(`${this.api}/${examId}/hall-ticket-list`, { params: { classId } });
+  }
+  /** Gives the chosen children their hall tickets (new code the first time) and returns them as one PDF. */
+  issueHallTickets(examId: number, classId: number, studentIds: number[]): Observable<Blob> {
+    return this.http.post(`${this.api}/${examId}/hall-tickets/issue`, { classId, studentIds }, { responseType: 'blob' });
+  }
+  /** Takes back a hall ticket given by mistake (the child returns to the list). */
+  cancelHallTicket(examId: number, studentId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${examId}/hall-tickets/${studentId}`);
+  }
+  /** The empty marks list for teachers (one subject, or all the class's subjects when none is given). */
+  blankMarks(examId: number, classId: number, subjectId: number | null, format: 'pdf' | 'xlsx'): Observable<Blob> {
+    let p = new HttpParams().set('classId', classId).set('format', format);
+    if (subjectId) p = p.set('subjectId', subjectId);
+    return this.http.get(`${this.api}/${examId}/blank-marks`, { params: p, responseType: 'blob' });
   }
 
   // Date sheet

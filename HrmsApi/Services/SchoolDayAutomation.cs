@@ -214,5 +214,7 @@ public sealed class SchoolDayService : BackgroundService
         await FeeHeadGenerator.RunAutomaticAsync(db, DateTime.UtcNow, _logger);
         // Online fee payments: orders still open are checked with Razorpay (paid but the app was closed)
         await sp.GetRequiredService<OnlineFeePayments>().ReconcileAsync();
+        // WhatsApp messages still waiting (a retry later, or queued just before a restart)
+        await sp.GetRequiredService<WhatsAppNotices>().ProcessQueuedAsync();
     }
 }

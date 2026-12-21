@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using ClosedXML.Excel;
 using HrmsApi.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -14,8 +16,18 @@ public sealed record ProgressCard(StudentResult Result, string ClassName, CardPa
     // Annual card: each exam's result, in order (null = a single exam's card)
     List<(string Exam, StudentResult Result)>? Exams);
 
+/// <summary>One child on an empty marks list.</summary>
+public sealed record BlankMarksRow(int? RollNo, string? AdmissionNo, string FullName);
+
+/// <summary>Hall ticket codes such as "T4K7Q2": letters and digits that can't be mixed up (no 0/O, 1/I/L).</summary>
+public static class HallTicketCodes
+{
+    private const string Chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    public static string New() => new(Enumerable.Range(0, 6).Select(_ => Chars[RandomNumberGenerator.GetInt32(Chars.Length)]).ToArray());
+}
+
 /// <summary>One child's hall ticket.</summary>
-public sealed record HallTicket(string FullName, CardParent? Parent, string? AdmissionNo, string ClassName, int? RollNo, byte[]? Photo);
+public sealed record HallTicket(string FullName, CardParent? Parent, string? AdmissionNo, string ClassName, int? RollNo, byte[]? Photo, string? Code = null);
 
 /// <summary>One subject of an exam on a class's date sheet; no date = not fixed yet.</summary>
 public sealed record ExamPaper(string Subject, DateTime? Date, TimeSpan? Start, TimeSpan? End)
@@ -259,7 +271,7 @@ public static class ExamsPdf
                     if (withTimes) c.RelativeColumn(2.2f);
                     c.RelativeColumn(2);
                 });
-                var heads = withTimes ? new[] { "S.No", "Subject", "Date", "Time", "Invigilator's sign" } : new[] { "S.No", "Subject", "Date", "Invigilator's sign" };
+                var heads = withTimes ? new[] { "S.No", "Subject", "Date", "Time", "Teacher's initial" } : new[] { "S.No", "Subject", "Date", "Teacher's initial" };
                 foreach (var hd in heads)
                     t.Cell().Element(Head).Text(hd).FontColor(Colors.White).Bold().FontSize(8);
                 for (var i = 0; i < papers.Count; i++)
@@ -283,7 +295,12 @@ public static class ExamsPdf
 
             col.Item().ExtendVertical().AlignBottom().Row(r =>
             {
-                r.RelativeItem().AlignBottom().Text(rules.Count == 0 ? "Bring this hall ticket to every exam." : "").FontSize(7.5f).Italic().FontColor(Colors.Grey.Darken2);
+                r.RelativeItem().AlignBottom().Column(c =>
+                {
+                    if (!string.IsNullOrEmpty(h.Code))
+                        c.Item().Text(t => { t.Span("Ticket code: ").FontSize(8).FontColor(Colors.Grey.Darken2); t.Span(h.Code).FontSize(10).Bold().LetterSpacing(0.08f); });
+                    if (rules.Count == 0) c.Item().Text("Bring this hall ticket to every exam.").FontSize(7.5f).Italic().FontColor(Colors.Grey.Darken2);
+                });
                 r.ConstantItem(150).Element(x => PrincipalSign(x, company, 40));
             });
         });
@@ -385,6 +402,120 @@ public static class ExamsPdf
             c.Item().AlignCenter().Text("Principal").FontSize(8);
         });
     }
+
+    // ── Empty marks list ────────────────────────────────────────────
+
+    /// <summary>
+    /// The empty marks list for teachers (A4; landscape when there are many subjects): the school, exam,
+    /// class and class teacher, then one row per child — roll no., admission no., name — and an empty box
+    /// per subject (its maximum marks in the heading), with lines for the teacher's and checker's signatures.
+    /// </summary>
+    public static byte[] BlankMarks(CompanySettings company, Exam exam, string className, string? teacher,
+        IReadOnlyList<(string Name, decimal Max)> subjects, IReadOnlyList<BlankMarksRow> rows) =>
+        Document.Create(doc =>
+            doc.Page(page =>
+            {
+                page.Size(subjects.Count > 4 ? PageSizes.A4.Landscape() : PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontSize(9.5f).FontFamily("Arial"));
+                page.Header().Column(col =>
+                {
+                    col.Item().Element(x => CertificatesPdf.Letterhead(x, company));
+                    col.Item().PaddingTop(6).AlignCenter().Text($"MARKS LIST — {exam.Name.ToUpperInvariant()}").FontSize(13).Bold().FontColor(Accent);
+                    col.Item().PaddingTop(4).PaddingBottom(6).Row(r =>
+                    {
+                        r.RelativeItem().Text(t => { t.Span("Class: ").FontColor(Colors.Grey.Darken2); t.Span(className).Bold(); });
+                        r.RelativeItem().AlignCenter().Text(t =>
+                        {
+                            t.Span(subjects.Count == 1 ? "Subject: " : "Subjects: ").FontColor(Colors.Grey.Darken2);
+                            t.Span(subjects.Count == 1 ? subjects[0].Name : $"{subjects.Count}").Bold();
+                        });
+                        r.RelativeItem().AlignRight().Text(t => { t.Span("Teacher: ").FontColor(Colors.Grey.Darken2); t.Span(teacher ?? "________________").Bold(); });
+                    });
+                });
+                page.Content().Table(t =>
+                {
+                    t.ColumnsDefinition(c =>
+                    {
+                        c.ConstantColumn(32); c.ConstantColumn(62); c.RelativeColumn(subjects.Count > 1 ? 2.6f : 3);
+                        foreach (var _ in subjects) c.RelativeColumn(subjects.Count > 1 ? 1 : 1.4f);
+                        if (subjects.Count == 1) c.RelativeColumn(2);
+                    });
+                    t.Header(h =>
+                    {
+                        h.Cell().Element(Head).Text("Roll").FontColor(Colors.White).Bold().FontSize(8.5f);
+                        h.Cell().Element(Head).Text("Adm. no.").FontColor(Colors.White).Bold().FontSize(8.5f);
+                        h.Cell().Element(Head).Text("Student").FontColor(Colors.White).Bold().FontSize(8.5f);
+                        foreach (var s in subjects)
+                            h.Cell().Element(Head).AlignCenter().Text($"{s.Name}\n(max {s.Max:0.##})").FontColor(Colors.White).Bold().FontSize(8);
+                        if (subjects.Count == 1) h.Cell().Element(Head).Text("Remarks").FontColor(Colors.White).Bold().FontSize(8.5f);
+                    });
+                    foreach (var r in rows)
+                    {
+                        t.Cell().Element(BlankLine).Text(r.RollNo?.ToString() ?? "");
+                        t.Cell().Element(BlankLine).Text(r.AdmissionNo ?? "").FontSize(8.5f);
+                        t.Cell().Element(BlankLine).Text(r.FullName);
+                        foreach (var _ in subjects) t.Cell().Element(BlankLine).Text("");
+                        if (subjects.Count == 1) t.Cell().Element(BlankLine).Text("");
+                    }
+                });
+                page.Footer().Column(col =>
+                {
+                    col.Item().PaddingTop(18).Row(r =>
+                    {
+                        r.RelativeItem().Text("Teacher's signature: ____________________").FontSize(9);
+                        r.RelativeItem().AlignCenter().Text("Date: ______________").FontSize(9);
+                        r.RelativeItem().AlignRight().Text("Checked by: ____________________").FontSize(9);
+                    });
+                    col.Item().PaddingTop(6).AlignRight().Text(t =>
+                    {
+                        t.Span("Page ").FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                        t.CurrentPageNumber().FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                        t.Span(" of ").FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                        t.TotalPages().FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+                    });
+                });
+            })).GeneratePdf();
+
+    /// <summary>The same empty marks list as an Excel sheet, for a teacher to fill in on the computer.</summary>
+    public static byte[] BlankMarksExcel(Exam exam, string className, string? teacher,
+        IReadOnlyList<(string Name, decimal Max)> subjects, IReadOnlyList<BlankMarksRow> rows)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("Marks");
+        ws.Cell(1, 1).Value = $"{exam.Name} — marks list, {className}" + (teacher != null ? $" (teacher: {teacher})" : "");
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        var headers = new List<string> { "Roll", "Admission No", "Student" };
+        headers.AddRange(subjects.Select(s => $"{s.Name} (max {s.Max:0.##})"));
+        if (subjects.Count == 1) headers.Add("Remarks");
+        for (var c = 0; c < headers.Count; c++)
+        {
+            var cell = ws.Cell(3, c + 1);
+            cell.Value = headers[c];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#E8EEF7");
+        }
+        var row = 4;
+        foreach (var r in rows)
+        {
+            if (r.RollNo != null) ws.Cell(row, 1).Value = r.RollNo.Value;
+            ws.Cell(row, 2).Value = r.AdmissionNo ?? "";
+            ws.Cell(row, 3).Value = r.FullName;
+            row++;
+        }
+        var table = ws.Range(3, 1, Math.Max(3, row - 1), headers.Count);
+        table.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+        table.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        ws.Columns().AdjustToContents();
+        ws.Column(3).Width = Math.Max(ws.Column(3).Width, 24);
+        for (var c = 4; c <= headers.Count; c++) ws.Column(c).Width = Math.Max(ws.Column(c).Width, 14);
+        ws.SheetView.FreezeRows(3);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    private static IContainer BlankLine(IContainer c) => c.Border(0.5f).BorderColor(Colors.Grey.Medium).MinHeight(22).PaddingVertical(4).PaddingHorizontal(4);
 
     // ── Shared ──────────────────────────────────────────────────────
 

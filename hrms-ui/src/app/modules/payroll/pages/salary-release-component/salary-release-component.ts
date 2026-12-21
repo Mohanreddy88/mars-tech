@@ -9,6 +9,7 @@ import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary, EaForm } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { saveBlob } from '../../../../core/file-preview';
 
 @Component({
   selector: 'app-salary-release',
@@ -175,13 +176,8 @@ export class SalaryReleaseComponent implements OnInit {
           });
           return;
         }
-        const url = window.URL.createObjectURL(blob);
-        const a   = document.createElement('a');
         const mon = String(this.filterMonth).padStart(2, '0');
-        a.href     = url;
-        a.download = `BankPayment_${this.filterYear}-${mon}_Processed.csv`;
-        a.click();
-        window.URL.revokeObjectURL(url);
+        saveBlob(blob, `BankPayment_${this.filterYear}-${mon}_Processed.csv`);
       },
       error: (err) => {
         this.exportingBank = false;

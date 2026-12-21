@@ -11,6 +11,7 @@ import { EmployeeService } from '../../../../core/services/employee.service';
 import { CompanySettingsService } from '../../../../core/services/company-settings.service';
 import { environment } from '../../../../../environments/environment';
 import { isWeekendDay } from '../../../../core/country';
+import { saveBlob } from '../../../../core/file-preview';
 
 interface DayEntry {
   date: Date;
@@ -198,12 +199,7 @@ export class MyAttendanceComponent implements OnInit {
     this.downloading = true;
     this.http.get(`${environment.apiUrl}/selfservice/attendance-periods/${period.id}/pdf`, { responseType: 'blob' }).subscribe({
       next: blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Timesheet_${this.employeeCode || 'me'}_${this.formatDateForApi(period.startDate).substring(0, 10)}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, `Timesheet_${this.employeeCode || 'me'}_${this.formatDateForApi(period.startDate).substring(0, 10)}.pdf`);
         this.downloading = false;
       },
       error: () => { this.downloading = false; this.toast.error('Download failed', 'Could not create the PDF. Please try again.'); }

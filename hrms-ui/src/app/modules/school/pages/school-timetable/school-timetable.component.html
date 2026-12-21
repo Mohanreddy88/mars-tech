@@ -20,6 +20,10 @@
       <div class="header-actions">
         <button class="btn btn-outline-primary" (click)="openCopy()" [disabled]="!slots.length"><i class="bi bi-copy"></i> Copy a day</button>
       </div>
+    } @else if (isAdmin && classes.length) {
+      <div class="header-actions">
+        <button class="btn btn-primary" (click)="showAssign = true"><i class="bi bi-person-video3"></i> Teacher's classes</button>
+      </div>
     }
   </div>
 
@@ -43,15 +47,41 @@
     <app-timetable-record [classes]="classes" />
   } @else if (ready && classes.length) {
     <div class="filters-row">
-      <select [(ngModel)]="classId" (ngModelChange)="load()" aria-label="Class">
-        @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
-      </select>
+      @if (isAdmin) {
+        <div class="by-switch" role="group" aria-label="Show the timetable of">
+          <button type="button" [class.on]="by === 'class'" (click)="setBy('class')"><i class="bi bi-easel2"></i> By class</button>
+          <button type="button" [class.on]="by === 'teacher'" (click)="setBy('teacher')"><i class="bi bi-person-badge"></i> By teacher</button>
+        </div>
+      }
+      @if (by === 'teacher') {
+        <select [(ngModel)]="teacherId" (ngModelChange)="load()" aria-label="Teacher">
+          <option [ngValue]="null" disabled>Choose the teacher</option>
+          @for (t of teachers; track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }
+        </select>
+      } @else {
+        <select [(ngModel)]="classId" (ngModelChange)="load()" aria-label="Class">
+          @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+        </select>
+      }
       <label class="weekend-toggle"><input type="checkbox" class="form-check-input" [(ngModel)]="weekend" /> Show weekend</label>
     </div>
 
     @if (loading) {
       <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    } @else if (by === 'teacher' && !teacherId) {
+      <div class="table-card empty-state">
+        <i class="bi bi-person-badge"></i>
+        <h5>Choose a teacher</h5>
+        <p>See the teacher's whole week across all their classes. Use <strong>Teacher's classes</strong> to give a teacher several classes, each with its own time.</p>
+      </div>
     } @else {
+      @if (by === 'teacher') {
+        <div class="teacher-sum">
+          <strong>{{ teacherName }}</strong> · {{ slots.length }} period{{ slots.length === 1 ? '' : 's' }} a week
+          @if (teacherClasses.length) { in {{ teacherClasses.join(', ') }} }
+          <button class="btn btn-sm btn-outline-primary ms-auto" (click)="showAssign = true"><i class="bi bi-plus-lg"></i> Add classes</button>
+        </div>
+      }
       <div class="week" [style.grid-template-columns]="'repeat(' + days.length + ', minmax(170px, 1fr))'">
         @for (d of days; track d.n) {
           <div class="day-col" [class.today]="d.n === todayDow">
@@ -60,7 +90,8 @@
               <button type="button" class="period" [class.static]="readOnly" (click)="open(s)">
                 <span class="time">{{ s.startTime }}–{{ s.endTime }}</span>
                 <strong>{{ s.subject }}</strong>
-                @if (s.teacherName) { <span class="who"><i class="bi bi-person"></i> {{ s.teacherName }}</span> }
+                @if (by === 'teacher') { <span class="who cls"><i class="bi bi-easel2"></i> {{ s.className }}</span> }
+                @else if (s.teacherName) { <span class="who"><i class="bi bi-person"></i> {{ s.teacherName }}</span> }
                 @if (readOnly && s.notes) { <span class="plan">{{ s.notes }}</span> }
               </button>
             }
@@ -163,4 +194,9 @@
 @if (confirmDelete) {
   <app-confirm-modal [show]="true" variant="danger" title="Delete period" [message]="'Delete ' + confirmDelete.subject + ' (' + dayName(confirmDelete.dayOfWeek) + ' ' + confirmDelete.startTime + ')?'"
                      confirmText="Delete" (confirmed)="remove()" (cancelled)="confirmDelete = null" />
+}
+
+@if (showAssign) {
+  <app-teacher-classes [classes]="classes" [teacherIdStart]="by === 'teacher' ? teacherId : null"
+    (closed)="showAssign = false" (saved)="assigned($event)"></app-teacher-classes>
 }

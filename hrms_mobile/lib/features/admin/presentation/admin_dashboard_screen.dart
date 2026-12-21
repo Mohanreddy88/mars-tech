@@ -239,14 +239,14 @@ class _SchoolTiles extends ConsumerWidget {
 class _HrTiles extends StatelessWidget {
   const _HrTiles({required this.d, required this.school});
   final AdminDashboard d;
-  /// School features on: employees are shown as "Teachers & Staff".
+  /// School features on: employees are shown as "Staff".
   final bool school;
 
   @override
   Widget build(BuildContext context) {
     void open(String r) => Routes.open(GoRouter.of(context), r);
     return HomeTileGrid(tiles: [
-      HomeTile(school ? 'Teachers & Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
+      HomeTile(school ? 'Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
       HomeTile('Approvals', Icons.pending_actions_outlined, TileColors.note, () => open(Routes.adminApprovals),
           badge: d.pendingApprovals),
       HomeTile('Payroll', Icons.payments_outlined, TileColors.payroll, () => open(Routes.adminPayroll)),

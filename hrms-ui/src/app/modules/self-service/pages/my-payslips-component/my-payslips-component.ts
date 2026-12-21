@@ -9,6 +9,7 @@ import { PayrollService } from '../../../../core/services/payroll.service';
 import { YtdSummary } from '../../../../core/models/payroll.model';
 import { environment } from '../../../../../environments/environment';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { saveBlob } from '../../../../core/file-preview';
 
 @Component({
   selector: 'app-my-payslips',
@@ -112,12 +113,7 @@ export class MyPayslipsComponent implements OnInit {
       next: (blob) => {
         const monthName = `${this.getMonthName(payslip.month ?? payslip.month)}_${payslip.year}`;
         const fileName = `Payslip_${monthName}.pdf`;
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.click();
-        window.URL.revokeObjectURL(url);
+        saveBlob(blob, fileName);
       },
       error: () => this.toast.error('Error', 'Failed to download payslip')
     });

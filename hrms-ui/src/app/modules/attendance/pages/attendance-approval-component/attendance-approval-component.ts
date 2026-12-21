@@ -7,6 +7,7 @@ import { HttpClient } from '@angular/common/http';
 import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { environment } from '../../../../../environments/environment';
+import { saveBlob } from '../../../../core/file-preview';
 
 interface AttendancePeriod {
   id: number;
@@ -250,13 +251,8 @@ export class AttendanceApprovalComponent implements OnInit {
     this.downloadingPdfId = period.id;
     this.http.get(`${environment.apiUrl}/attendancemanagement/${period.id}/pdf`, { responseType: 'blob' }).subscribe({
       next: blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
         const name = (period.employeeName || 'employee').replace(/[^a-zA-Z0-9]+/g, '_');
-        a.href = url;
-        a.download = `Timesheet_${name}_${(period.startDate || '').substring(0, 10)}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, `Timesheet_${name}_${(period.startDate || '').substring(0, 10)}.pdf`);
         this.downloadingPdfId = null;
       },
       error: () => {

@@ -57,7 +57,7 @@ export class EmployeeListComponent implements OnInit {
   pendingDeleteName = '';
   sendingId: number | null = null;   // employee whose login email is being sent
   readonly photoUrl = photoUrl;   // uploaded photo → browser address
-  /** School features on: the page is called "Teachers & Staff". */
+  /** School features on: the page is called "Staff". */
   isSchool = false;
   /** One person: "Teacher/Staff" in a school, "Employee" elsewhere. */
   get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }

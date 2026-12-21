@@ -133,9 +133,16 @@ main.page-content .table-card .table {
 main.page-content .status-pill { padding: 3px 10px; font-size: 11.5px; border: none !important; }
 
 // ── Row actions: small soft icon buttons instead of solid yellow/red blocks ──
+// An icon-only button is a 30px square (14px icon + 8px each side); one with words grows to fit them.
 main.page-content .actions-cell .btn-sm {
-  width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: 8px; font-size: 14px;
+  min-width: 30px; width: auto; height: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; white-space: nowrap; vertical-align: middle; border: none; border-radius: 8px; font-size: 13px; font-weight: 600;
+  > .bi { font-size: 14px; }
+  &.btn-outline-primary, &.btn-outline-info { background: var(--area-tint); color: var(--area); &:hover { background: color-mix(in srgb, var(--area) 18%, #fff); } }
+  &.btn-outline-secondary, &.btn-outline-dark { background: #f1f5f9; color: #475569; &:hover { background: #e2e8f0; } }
+  &.btn-outline-success { background: #dcfce7; color: #15803d; &:hover { background: #bbf7d0; } }
+  &.btn-outline-warning { background: #fef3c7; color: #b45309; &:hover { background: #fde68a; } }
+  &.btn-outline-danger { background: #fee2e2; color: #b91c1c; &:hover { background: #fecaca; } }
   &.btn-warning { background: #fef3c7; color: #b45309; &:hover { background: #fde68a; } }
   &.btn-danger  { background: #fee2e2; color: #b91c1c; &:hover { background: #fecaca; } }
   &.btn-primary, &.btn-info { background: var(--area-tint); color: var(--area); &:hover { background: color-mix(in srgb, var(--area) 18%, #fff); } }
@@ -329,7 +336,9 @@ main.page-content .empty-state {
 
 // ── Search boxes and filter rows ──
 main.page-content .list-search input { border-radius: 10px !important; }
-main.page-content .filters-row { gap: 10px; }
+main.page-content .filters-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+// Drop-downs in a filter bar size to their content (Bootstrap's .form-select would take the whole row)
+main.page-content .filters-row > select, main.page-content .filters-row > .form-select { width: auto; flex: 0 1 230px; min-width: 160px; max-width: 320px; }
 
 // ── Loading spinners in the area's colour ──
 main.page-content .spinner-border.text-primary { color: var(--area) !important; }

@@ -271,6 +271,13 @@ builder.Services.AddSingleton<IAssistantAi, AssistantAi>();   // AI chatbot answ
 builder.Services.AddHttpClient(RazorpayApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<IRazorpayApi, RazorpayApi>();
 builder.Services.AddScoped<OnlineFeePayments>();
+// WhatsApp messages to parents (India): each school's own WhatsApp Business number, token stored encrypted
+builder.Services.AddHttpClient(WhatsAppCloudApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IWhatsAppApi, WhatsAppCloudApi>();
+builder.Services.AddScoped<WhatsAppNotices>();
+builder.Services.AddSingleton<WhatsAppSender>();
+builder.Services.AddSingleton<IWhatsAppKick>(sp => sp.GetRequiredService<WhatsAppSender>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WhatsAppSender>());
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddSignalR();                                   // live school messages (/api/hubs/chat)

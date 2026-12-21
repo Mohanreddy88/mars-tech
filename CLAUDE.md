@@ -90,6 +90,9 @@ Shared theme in `src/theme.scss` (after styles.scss in angular.json): each secti
 the address (`core/theme-area.ts` → `data-area` on the layout → `--area`, `--area-tint`, `--area-icon`); the compact
 page header, tabs, main buttons, forms, pop-ups, tables and cards are styled there for every page (`main.page-content …`),
 so prefer the shared classes (`page-header`, `table-card`, `stat-tiles`, `grade-chip`, `modal-box`…) over page-only styles.
+Downloads: never save a file directly — call `saveBlob(blob, name)` (`core/file-preview.ts`) or `SchoolService.openBlob`; it opens the
+preview window (`<app-file-preview>` in the app root: PDF / picture / Excel / CSV shown) and the user saves from there.
+Row actions (`.actions-cell .btn-sm`): icon-only = 30px square, buttons with words grow (theme.scss).
 Dates and times: always `<app-date-input>` / `<app-time-input>` (`shared/components/date-input`, `time-input`; same "yyyy-MM-dd" /
 "HH:mm" values as the native inputs, dd-mm-yyyy typing, Material calendar with month/year drop-downs) — never `type="date"`/`"time"`.
 Navy sidebar + top bar (school crest, address, search → `?q=` on the children / staff lists). Signed-out pages use
@@ -132,6 +135,11 @@ Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; 
 overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also
 have centre, reporting time and rules (one per line). Hall tickets (class or one child) and the date-sheet PDF use them;
 principal's signature + school seal (`CompanySettings.PrincipalSignatureData` / `SchoolSealData`) print on both and on progress cards.
+Hall tickets are issued from Exams & Subjects → Hall tickets (`HallTicketIssues`: one per exam × child with a 6-letter code; issued
+children leave the list, reprints keep the code; filter by whole-year fees = all non-void `FeeInvoice`s). Marks & Results → Empty marks
+list (`blank-marks`, PDF/Excel). Timetable: admins switch By class / By teacher; "Teacher's classes" (`timetable/assign`) adds one
+teacher's periods in several classes at once (teacher clashes refused). Promotion: "Promote whole school" (`promotion/all`) moves every
+undecided child to `SuggestNextClass` (standard + section, read from the name when not saved).
 India term-wise fees (`FeeStructuresController`, `Services/FeePlans.cs`, Fees Master → Fee Structure): a structure per academic
 year (tuition per class, transport slabs, one-time fees, caution deposit, terms by %); each child's `StudentFeePlan` (made in the
 New admission wizard; Fee Collection only gives the one-time concession) becomes ordinary `FeeInvoice`s per term (`Category`, `TermNo`, `Title`), so
@@ -145,6 +153,13 @@ payments): each school connects its OWN Razorpay keys (stored SecretBox-encrypte
 and records a payment ONCE (checkout signature, webhook `POST /api/payments/razorpay/webhook` with the webhook secret, or the 2-minute
 background check in `SchoolDayService`) via `FeeCollectionService` — ordinary `FeeReceipt` (family receipt for siblings), method UPI/Card/Online,
 reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
+India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`, Fees → WhatsApp): each school connects its OWN
+WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, SecretBox-encrypted) and types the names of its approved templates
+(payment received / fees pending / not confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:
+Fee Collection Collect (+ family), online payments (not test ones), invoice payments / claim confirm or reject, invoice send / remind, and
+"WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
+(kick) + the 2-minute school-day run, 3 tries; receipt PDF attached when the template has a document header. Not connected → "Open in WhatsApp"
+(wa.me links) on the receipt window and each student; nothing is queued.
 India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
 Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
 so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.

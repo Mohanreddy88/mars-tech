@@ -37,11 +37,12 @@ public sealed class OnlineFeePayments
     private readonly IChatNotifier _live;
     private readonly string _secret;
     private readonly ILogger<OnlineFeePayments>? _logger;
+    private readonly WhatsAppNotices? _whatsApp;
 
     public OnlineFeePayments(HrmsDbContext db, IRazorpayApi api, IPushService push, IChatNotifier live, IConfiguration config,
-        ILogger<OnlineFeePayments>? logger = null)
+        ILogger<OnlineFeePayments>? logger = null, WhatsAppNotices? whatsApp = null)
     {
-        _db = db; _api = api; _push = push; _live = live; _logger = logger;
+        _db = db; _api = api; _push = push; _live = live; _logger = logger; _whatsApp = whatsApp;
         _secret = config["Jwt:Key"] ?? "";
     }
 
@@ -281,6 +282,9 @@ public sealed class OnlineFeePayments
         await SchoolAlerts.SendAsync(_db, _push, _live, await AdminIdsAsync(), $"Online payment{test}: {who}",
             $"{op.CreatedByName} paid {country.Money(op.Amount)} by {op.MethodDetail ?? op.Method}. Receipt {receipt}.",
             "school_fees_online", "/school/fees?tab=online", "fees", new { studentId = op.StudentId });
+
+        // WhatsApp to the parents too (when the school connected it); test payments are only in the app
+        if (_whatsApp != null && !op.TestMode) await _whatsApp.QueueReceiptAsync(op.FeeReceiptId, op.FamilyReceiptNo, RecordedBy);
     }
 
     private Task<List<int>> AdminIdsAsync() =>

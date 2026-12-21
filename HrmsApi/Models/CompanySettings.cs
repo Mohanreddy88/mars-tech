@@ -125,6 +125,27 @@ public class CompanySettings
     /// <summary>Smallest part payment (₹); paying everything that's due is always allowed.</summary>
     public decimal OnlinePaymentMinAmount { get; set; } = 500;
 
+    // WhatsApp messages to parents (India: School → Fees → WhatsApp). The school's own WhatsApp
+    // Business account (Meta Cloud API); messages use templates the school had approved in WhatsApp
+    // Manager. The access token is SecretBox-encrypted. Without it the office sends by hand ("Open in WhatsApp").
+    /// <summary>Send automatically (needs the connection and at least one template).</summary>
+    public bool WhatsAppEnabled { get; set; }
+    /// <summary>WhatsApp Manager → API setup → "Phone number ID".</summary>
+    [MaxLength(50)] public string? WhatsAppPhoneNumberId { get; set; }
+    [MaxLength(2000)] public string? WhatsAppTokenEncrypted { get; set; }
+    /// <summary>The number parents see, as Meta reported it when connecting ("+91 98765 43210").</summary>
+    [MaxLength(30)] public string? WhatsAppDisplayNumber { get; set; }
+    [MaxLength(150)] public string? WhatsAppVerifiedName { get; set; }
+    public DateTime? WhatsAppConnectedAt { get; set; }
+    /// <summary>The templates' language code, e.g. "en", "en_US", "te", "hi".</summary>
+    [MaxLength(10)] public string WhatsAppLanguage { get; set; } = "en";
+    /// <summary>Template names (empty = that message is not sent): money received, fees pending, payment not confirmed.</summary>
+    [MaxLength(100)] public string? WhatsAppReceiptTemplate { get; set; }
+    [MaxLength(100)] public string? WhatsAppDueTemplate { get; set; }
+    [MaxLength(100)] public string? WhatsAppNotConfirmedTemplate { get; set; }
+    /// <summary>The receipt template has a document header: the receipt PDF is attached.</summary>
+    public bool WhatsAppAttachReceipt { get; set; }
+
     // Admission numbers (India: School → Admission → Settings)
     /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>
     public bool AdmissionNoAuto { get; set; }

@@ -10,6 +10,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { TimetableRecordComponent } from '../../components/timetable-record/timetable-record.component';
 
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
+import { TeacherClassesComponent } from '../../components/teacher-classes/teacher-classes.component';
 /**
  * School → Timetable: each class's week as day columns of periods. Class teachers fill in their
  * classes (add / edit a period
@@ -20,7 +21,7 @@ import { TimeInputComponent } from '../../../../shared/components/time-input/tim
 @Component({
   selector: 'app-school-timetable',
   standalone: true,
-  imports: [TimeInputComponent, CommonModule, FormsModule, RouterLink, ConfirmModalComponent, TimetableRecordComponent],
+  imports: [TeacherClassesComponent, TimeInputComponent, CommonModule, FormsModule, RouterLink, ConfirmModalComponent, TimetableRecordComponent],
   templateUrl: './school-timetable.component.html',
   styleUrls: ['../../school-shared.scss', './school-timetable.component.scss']
 })
@@ -56,6 +57,11 @@ export class SchoolTimetableComponent implements OnInit {
   ready = false;
   teachers: { id: number; name: string }[] = [];
   classId: number | null = null;
+  /** Admins: one class's week, or one teacher's week across all their classes. */
+  by: 'class' | 'teacher' = 'class';
+  teacherId: number | null = null;
+  isAdmin = false;
+  showAssign = false;
   slots: TimetableSlot[] = [];
   loading = false;
   /** Show Saturday / Sunday columns. */
@@ -81,9 +87,13 @@ export class SchoolTimetableComponent implements OnInit {
 
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap.get('classId');
+    const qt = this.route.snapshot.queryParamMap.get('teacherId');
+    if (qt) { this.by = 'teacher'; this.teacherId = +qt; }
     if (this.route.snapshot.queryParamMap.get('tab') === 'record') this.tab = 'record';
     this.school.loadMe().subscribe(me => {
       this.readOnly = !!me?.isAdmin || !me?.isTeacher;
+      this.isAdmin = !!me?.isAdmin;
+      if (!this.isAdmin) this.by = 'class';
       // Admins get every class, teachers only their own (the API filters /classes)
       this.school.getClasses().subscribe({
         next: c => {
@@ -95,7 +105,7 @@ export class SchoolTimetableComponent implements OnInit {
         },
         error: err => this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.')
       });
-      if (!this.readOnly)
+      if (!this.readOnly || this.isAdmin)
         this.extras.timetableTeachers().subscribe({ next: t => { this.teachers = t; this.cdr.markForCheck(); }, error: () => {} });
     });
   }
@@ -111,7 +121,35 @@ export class SchoolTimetableComponent implements OnInit {
     if (!this.readOnly) this.openEdit(s);
   }
 
+  setBy(b: 'class' | 'teacher'): void {
+    if (b === this.by) return;
+    this.by = b;
+    this.slots = [];
+    this.load();
+  }
+
+  get teacherName(): string { return this.teachers.find(t => t.id === this.teacherId)?.name ?? ''; }
+  get teacherClasses(): string[] { return [...new Set(this.slots.map(s => s.className))]; }
+
+  /** After "Teacher's classes": show that teacher's week. */
+  assigned(teacherId: number): void {
+    this.showAssign = false;
+    this.by = 'teacher';
+    this.teacherId = teacherId;
+    this.load();
+  }
+
   load(): void {
+    if (this.by === 'teacher') {
+      if (!this.teacherId) { this.slots = []; return; }
+      if (this.tab === 'plan') this.location.replaceState(this.router.url.split('?')[0], `teacherId=${this.teacherId}`);
+      this.loading = true;
+      this.extras.teacherTimetable(this.teacherId).subscribe({
+        next: w => { this.slots = w.slots; this.loading = false; this.cdr.markForCheck(); },
+        error: err => { this.loading = false; this.toast.error('Load Failed', err?.error?.message ?? 'Could not load the timetable.'); this.cdr.markForCheck(); }
+      });
+      return;
+    }
     if (!this.classId) { this.slots = []; return; }
     if (this.tab === 'plan') this.location.replaceState(this.router.url.split('?')[0], `classId=${this.classId}`);
     this.loading = true;

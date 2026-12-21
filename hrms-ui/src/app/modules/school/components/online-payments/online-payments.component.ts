@@ -173,8 +173,8 @@ export class OnlinePaymentsComponent implements OnInit {
   }
 
   receipt(p: OnlinePaymentRow): void {
-    if (p.familyReceiptNo) this.school.openBlob(this.collection.familyPdf(p.familyReceiptNo, 'a4'));
-    else if (p.feeReceiptId) this.school.openBlob(this.collection.receiptPdf(p.feeReceiptId, 'a4'));
+    if (p.familyReceiptNo) this.school.openBlob(this.collection.familyPdf(p.familyReceiptNo, 'a4'), `Receipt-${p.familyReceiptNo}.pdf`);
+    else if (p.feeReceiptId) this.school.openBlob(this.collection.receiptPdf(p.feeReceiptId, 'a4'), `Receipt-${p.feeReceiptId}.pdf`);
   }
 
   startRefund(p: OnlinePaymentRow): void {

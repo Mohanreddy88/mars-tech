@@ -150,3 +150,21 @@ public class GradeBand
     /// <summary>e.g. "Outstanding"; printed on the progress card.</summary>
     public string? Remark      { get; set; }
 }
+
+/// <summary>
+/// A hall ticket given to a child for an exam: generated once (Exams &amp; Subjects → Hall tickets), after
+/// which the child leaves the "to issue" list; reprints keep the same code. The code (e.g. "T4K7Q2") is
+/// printed on the ticket so the office can tell a genuine one.
+/// </summary>
+public class HallTicketIssue
+{
+    public int      Id            { get; set; }
+    public int      ExamId        { get; set; }
+    public int      StudentId     { get; set; }
+    public string   Code          { get; set; } = string.Empty;
+    public DateTime IssuedAt      { get; set; } = DateTime.UtcNow;
+    public string   IssuedByName  { get; set; } = string.Empty;
+
+    public Exam    Exam    { get; set; } = null!;
+    public Student Student { get; set; } = null!;
+}
