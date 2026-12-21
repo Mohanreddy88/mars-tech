@@ -111,7 +111,7 @@ public static class AdmissionImport
             $"{schoolName} — admission import",
             "",
             "1. Fill one child per row on the \"Students\" sheet, from row 2. Keep the headings in row 1.",
-            "2. Required: Student Name and Class (choose the class from the list — it must exist under School → Classes & Sections).",
+            "2. Required: Student Name and Class (choose the class from the list — it must exist under School → Classes).",
             "3. Dates: 15-06-2019 (day-month-year) or an Excel date.",
             "4. Mobiles: 10 digits, e.g. 9876543210. A father or mother already on the list with the same mobile is linked, not added again —",
             "   so give brothers and sisters the same parents' mobiles.",
@@ -195,7 +195,7 @@ public static class AdmissionImport
             var className = Get("Class");
             if (string.IsNullOrEmpty(className)) row.Errors.Add("Class is empty.");
             else if (classByKey.TryGetValue(ClassKey(className), out var cls)) { row.ClassId = cls.Id; row.ClassName = cls.Name; }
-            else { row.ClassName = className; row.Errors.Add($"Class \"{className}\" doesn't exist. Add it under Classes & Sections or correct the name."); }
+            else { row.ClassName = className; row.Errors.Add($"Class \"{className}\" doesn't exist. Add it under Classes or correct the name."); }
 
             // Gender, dates
             var gender = Get("Gender")?.ToLowerInvariant();

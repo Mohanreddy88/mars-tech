@@ -22,12 +22,15 @@ interface GridRow { id: number; name: string; admissionNo: string | null; roll: 
 /** A row's live result while typing. */
 interface RowResult { total: number; max: number; gpa: number | null; complete: boolean; failed: Set<number>; }
 
+type MarksTab = 'enter' | 'results' | 'blank';
+
 /**
  * School → Marks & Results (India): admins and class teachers (their own classes). Choose the
  * exam and class; "Enter marks" on one sheet — every child × every subject (internal + written in a
  * summative with internal assessment, "AB" = absent, live total / GPA / fails) — or see the class "Results" (totals,
  * percentage, grade, GPA, rank), write each child's remark and download progress cards, the
- * year's progress cards, the class's date sheet, hall tickets (class or one child) and the result sheet.
+ * year's progress cards, the class's date sheet and the result sheet; "Empty marks list" prints a blank
+ * sheet (PDF / Excel) for teachers. Hall tickets are under Exams & Subjects → Hall tickets.
  */
 @Component({
   selector: 'app-exam-marks',
@@ -45,7 +48,7 @@ export class ExamMarksComponent implements OnInit {
 
   mine: MyExams | null = null;
   loading = true;
-  tab: 'enter' | 'results' = 'enter';
+  tab: MarksTab = 'enter';
   classId: number | null = null;
   examId: number | null = null;
 
@@ -88,7 +91,7 @@ export class ExamMarksComponent implements OnInit {
 
   onClassChange(): void { if (this.confirmLeave()) this.pickExam(); }
   onExamChange(): void { if (this.confirmLeave()) this.reload(); }
-  setTab(t: 'enter' | 'results'): void { if (t !== this.tab && this.confirmLeave()) { this.tab = t; this.reload(); } }
+  setTab(t: MarksTab): void { if (t !== this.tab && this.confirmLeave()) { this.tab = t; this.reload(); } }
 
   private confirmLeave(): boolean {
     if (!this.dirty && !this.remarksDirty) return true;
@@ -100,7 +103,32 @@ export class ExamMarksComponent implements OnInit {
   @HostListener('window:beforeunload', ['$event'])
   unsaved(e: BeforeUnloadEvent): void { if (this.dirty || this.remarksDirty) e.preventDefault(); }
 
-  reload(): void { this.tab === 'enter' ? this.loadGrid() : this.loadResults(); }
+  reload(): void { this.tab === 'enter' ? this.loadGrid() : this.tab === 'results' ? this.loadResults() : this.loadBlank(); }
+
+  // ── Empty marks list (for teachers to fill in by hand) ──
+
+  blank: { subjects: { id: number; name: string }[]; children: number } | null = null;
+  blankSubject: number | null = null;
+
+  loadBlank(): void {
+    this.blank = null;
+    if (!this.examId || !this.classId) return;
+    this.api.grid(this.examId, this.classId).subscribe({
+      next: g => {
+        this.blank = { subjects: g.subjects.map(s => ({ id: s.id, name: s.name })), children: g.students.length };
+        if (this.blankSubject != null && !this.blank.subjects.some(s => s.id === this.blankSubject)) this.blankSubject = null;
+        this.cdr.markForCheck();
+      },
+      error: err => { this.toast.error('Marks list', err?.error?.message ?? 'Could not load the class.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  blankList(format: 'pdf' | 'xlsx'): void {
+    if (!this.examId || !this.classId) return;
+    const subject = this.blank?.subjects.find(s => s.id === this.blankSubject)?.name;
+    this.download('blank-' + format, this.api.blankMarks(this.examId, this.classId, this.blankSubject, format),
+      `Marks-List-${this.label}${subject ? '-' + subject : ''}.${format}`);
+  }
 
   // ── Enter marks (whole class) ──
 
@@ -317,10 +345,6 @@ export class ExamMarksComponent implements OnInit {
       this.download('cards' + (studentId ?? ''), this.api.progressCards(this.examId, this.classId, studentId), `Progress-${studentId ? name : this.label}.pdf`);
   }
   annual(): void { if (this.classId) this.download('annual', this.api.annualCards(this.classId), `Annual-Progress-${this.label}.pdf`); }
-  halls(studentId?: number, name?: string): void {
-    if (this.examId && this.classId)
-      this.download('halls' + (studentId ?? ''), this.api.hallTickets(this.examId, this.classId, studentId), `Hall-Ticket-${studentId ? name : this.label}.pdf`);
-  }
   dateSheet(): void { if (this.examId && this.classId) this.download('ds', this.api.dateSheet(this.examId, this.classId), `Date-Sheet-${this.label}.pdf`); }
   excel(): void { if (this.examId && this.classId) this.download('excel', this.api.resultsExcel(this.examId, this.classId), `Results-${this.label}.xlsx`); }
 }

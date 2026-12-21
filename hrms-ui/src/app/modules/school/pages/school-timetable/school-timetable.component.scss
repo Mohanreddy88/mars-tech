@@ -41,3 +41,11 @@
 .tt-tabs { display: inline-flex; gap: 4px; background: #f3f4f6; border-radius: 10px; padding: 4px; margin-bottom: 14px;
   button { border: none; background: transparent; border-radius: 8px; padding: 7px 16px; font-weight: 600; font-size: 14px; color: #4b5563; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
   button.on { background: white; color: #1d4ed8; box-shadow: 0 1px 3px rgba(0,0,0,.12); } }
+
+.by-switch { display: inline-flex; border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden;
+  button { border: 0; background: #fff; padding: 6px 12px; font-size: 13px; font-weight: 600; color: #374151; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+  button + button { border-left: 1px solid #d1d5db; }
+  button.on { background: var(--area, #2563eb); color: #fff; } }
+.teacher-sum { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 8px 12px; margin-bottom: 10px; font-size: 14px; color: #374151; }
+.period .who.cls { color: #1d4ed8; font-weight: 600; }

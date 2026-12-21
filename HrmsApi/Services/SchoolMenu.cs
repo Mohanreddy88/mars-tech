@@ -42,7 +42,7 @@ public static class SchoolMenu
     // "Fees" is one page with tabs: Fees Master, Fee Collection, Deposits, Invoices, To confirm.
     private static readonly SchoolMenuItem[] IndiaAdmin =
     {
-        new("classes",       "Classes & Sections"),
+        new("classes",       "Classes"),
         new("registrations", "Admission"),
         new("academic-year", "Academic Year & Promotion"),
         new("exams",         "Exams & Subjects"),

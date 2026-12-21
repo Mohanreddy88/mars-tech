@@ -117,3 +117,8 @@
   input[type='date'] { border: 1px solid #d1d5db; border-radius: 8px; padding: 4px 8px; margin-left: 6px; } }
 .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
+// WhatsApp to parents (receipt window, reminder window)
+.wa-green { color: #16a34a; }
+.wa-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+.wa-bubble { background: #dcf8c6; border-radius: 10px 10px 10px 2px; padding: 10px 12px; font-size: 14px; color: #1f2937; white-space: pre-wrap; }

@@ -172,7 +172,7 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
       { label: 'Messages', icon: 'bi-chat-dots-fill', colour: '#e11d48', link: '/school/messages' },
       { label: 'Announcements', icon: 'bi-megaphone-fill', colour: '#db2777', link: '/school/announcements' },
       { label: 'Stories', icon: 'bi-images', colour: '#c026d3', link: '/school/stories' },
-      { label: 'Teachers & staff', icon: 'bi-people-fill', colour: '#0891b2', link: '/employees' },
+      { label: 'Staff', icon: 'bi-people-fill', colour: '#0891b2', link: '/employees' },
       { label: 'Leave', icon: 'bi-calendar-event-fill', colour: '#d97706', link: '/leave/requests', hr: true },
       { label: 'Payroll', icon: 'bi-wallet2', colour: '#4338ca', link: '/payroll/list', hr: true },
       { label: 'Reports', icon: 'bi-bar-chart-fill', colour: '#1d4ed8', link: '/reports', hr: true },

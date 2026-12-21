@@ -6,6 +6,7 @@ import { SelfServiceService, Timesheet } from '../../../../core/services/self-se
 import { LoadingService } from '../../../../core/services/loading.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { saveBlob } from '../../../../core/file-preview';
 
 @Component({
   selector: 'app-my-timesheet',
@@ -218,14 +219,8 @@ export class MyTimesheetComponent implements OnInit {
     this.selfServiceService.downloadTimesheetTemplate(this.uploadMonth, this.uploadYear)
       .subscribe({
         next: (blob) => {
-          const url = window.URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `Timesheet_Template_${this.uploadYear}_${this.uploadMonth.toString().padStart(2, '0')}.xlsx`;
-          link.click();
-          window.URL.revokeObjectURL(url);
+          saveBlob(blob, `Timesheet_Template_${this.uploadYear}_${this.uploadMonth.toString().padStart(2, '0')}.xlsx`);
           this.loadingService.hide();
-          this.toast.success('Download Started', 'Your timesheet template is downloading...');
         },
         error: (error) => {
           console.error('Error downloading template:', error);

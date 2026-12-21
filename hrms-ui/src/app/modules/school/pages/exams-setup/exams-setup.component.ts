@@ -9,7 +9,8 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
-type Tab = 'subjects' | 'exams' | 'grades' | 'signatures';
+import { HallTicketsComponent } from '../../components/hall-tickets/hall-tickets.component';
+type Tab = 'subjects' | 'exams' | 'grades' | 'signatures' | 'halls';
 
 /** The Telangana grade scale (CCE), offered as "Reset to the Telangana scale". */
 const TELANGANA: GradeRow[] = [
@@ -41,7 +42,7 @@ interface PaperInput { subjectId: number; name: string; date: string; startTime:
 @Component({
   selector: 'app-exams-setup',
   standalone: true,
-  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterLink, DatePipe, ConfirmModalComponent],
+  imports: [HallTicketsComponent, TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterLink, DatePipe, ConfirmModalComponent],
   templateUrl: './exams-setup.component.html',
   styleUrls: ['../../school-shared.scss', './exams-setup.component.scss']
 })

@@ -1,0 +1,230 @@
+@if (loadingSettings) {
+  <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+} @else if (settings && view === 'settings') {
+  <!-- ═════════ ⚙ Settings (head office, once) ═════════ -->
+  <div class="op-settings-head">
+    <button class="btn btn-sm btn-link back" (click)="show('messages')"><i class="bi bi-arrow-left"></i> Back to messages</button>
+    <h4>WhatsApp settings</h4>
+    <p class="cell-sub">Connect the school's WhatsApp Business number and choose which messages parents get. Done once; change it any time.</p>
+  </div>
+
+  <div class="wa-howto table-card">
+    <button class="btn btn-link p-0 fw-semibold" (click)="showHowTo = !showHowTo">
+      <i class="bi" [class.bi-chevron-down]="showHowTo" [class.bi-chevron-right]="!showHowTo"></i> What the school needs (first time, about 1–2 days)
+    </button>
+    @if (showHowTo) {
+      <ol>
+        <li>A <strong>Meta Business account</strong> (business.facebook.com), verified with the school's documents.</li>
+        <li>In <strong>WhatsApp Manager</strong>, add a phone number for the school — one that is <em>not</em> used in the WhatsApp app on a phone.
+          Indian partners such as Gupshup, Interakt or AiSensy can do this set-up for you; ask them for the Cloud API "Phone number ID" and token.</li>
+        <li>Make a <strong>permanent access token</strong>: Business settings → System users → add a user → Generate token, with
+          <code>whatsapp_business_messaging</code> and <code>whatsapp_business_management</code>.</li>
+        <li>Create the <strong>message templates</strong> below (category <em>Utility</em>) with our wording, and wait for "Approved".</li>
+        <li>Paste the Phone number ID and token here, type the template names, switch it on and send yourself a test.</li>
+      </ol>
+      <p class="cell-sub mb-0"><i class="bi bi-currency-rupee"></i> Meta charges the school a small fee per message (utility rate), billed to the school's Meta account — not through this app.</p>
+    }
+  </div>
+
+  <div class="op-grid">
+    <!-- ── Connection ── -->
+    <section class="table-card op-card">
+      <div class="op-card-head">
+        <h5><i class="bi bi-whatsapp"></i> WhatsApp Business number</h5>
+        @if (settings.connected) { <span class="mode-badge live">CONNECTED</span> }
+      </div>
+
+      @if (settings.tokenUnreadable) {
+        <div class="alert alert-warning py-2">The saved token can't be read any more (the server's secret changed). Connect again.</div>
+      }
+
+      @if (!editingConnection && settings.connected) {
+        <dl class="op-facts">
+          <dt>Number</dt><dd><strong>{{ settings.displayNumber }}</strong></dd>
+          @if (settings.verifiedName) { <dt>Name parents see</dt><dd>{{ settings.verifiedName }}</dd> }
+          <dt>Phone number ID</dt><dd><code>{{ settings.phoneNumberId }}</code></dd>
+          <dt>Connected</dt><dd>{{ settings.connectedAt | date: 'd MMM yyyy, h:mm a' }}</dd>
+        </dl>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-sm btn-outline-primary" (click)="editingConnection = true"><i class="bi bi-key"></i> Change</button>
+          <button class="btn btn-sm btn-outline-danger" (click)="disconnect()"><i class="bi bi-x-circle"></i> Disconnect</button>
+        </div>
+      } @else {
+        <p class="cell-sub mb-2">From WhatsApp Manager → <strong>API setup</strong> (or from your WhatsApp partner).</p>
+        @if (connError) { <div class="alert alert-danger py-2">{{ connError }}</div> }
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label for="wa-id">Phone number ID</label>
+            <input id="wa-id" type="text" inputmode="numeric" [(ngModel)]="conn.phoneNumberId" maxlength="30" placeholder="e.g. 106540352242922" autocomplete="off" spellcheck="false" />
+            <div class="hint">A long number — not the phone number itself.</div>
+          </div>
+          <div class="form-group span-2">
+            <label for="wa-token">Access token</label>
+            <input id="wa-token" type="password" [(ngModel)]="conn.accessToken" maxlength="1000" autocomplete="new-password"
+                   [placeholder]="settings.connected ? 'Leave empty to keep the saved token' : 'The permanent (system user) token'" />
+            <div class="hint">Checked with WhatsApp, then stored encrypted. It's never shown again.</div>
+          </div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" (click)="connect()" [disabled]="connSaving">
+            @if (connSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Test &amp; connect
+          </button>
+          @if (settings.connected) { <button class="btn btn-secondary" (click)="editingConnection = false">Cancel</button> }
+        </div>
+      }
+
+      @if (settings.connected) {
+        <div class="webhook-box">
+          <div class="cell-sub mb-2"><strong>Send a test</strong> — to your own mobile, with made-up values:</div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <select class="form-select form-select-sm w-auto" [(ngModel)]="testKind" aria-label="Which message">
+              @for (k of kinds; track k) { <option [value]="k">{{ kindLabels[k] }}</option> }
+            </select>
+            <input class="search" type="tel" [(ngModel)]="testPhone" placeholder="98765 43210" aria-label="Mobile number" style="min-width: 160px" />
+            <button class="btn btn-sm btn-outline-primary" (click)="sendTest()" [disabled]="testing">
+              @if (testing) { <span class="spinner-border spinner-border-sm me-1"></span> } Send test
+            </button>
+          </div>
+          <div class="cell-sub mt-1">Save the template names first.</div>
+        </div>
+      }
+    </section>
+
+    <!-- ── Messages to parents ── -->
+    <section class="table-card op-card">
+      <div class="op-card-head"><h5><i class="bi bi-chat-text"></i> Messages to parents</h5></div>
+      @if (formError) { <div class="alert alert-danger py-2">{{ formError }}</div> }
+      <label class="switch-row">
+        <input type="checkbox" [(ngModel)]="form.enabled" [disabled]="!settings.connected" />
+        <span><strong>Send automatically</strong> — when money is received, when fees are sent or reminded, and when a payment can't be confirmed.
+          The app's own notifications go out as before.</span>
+      </label>
+
+      @for (k of kinds; track k) {
+        <div class="wa-template">
+          <div class="form-group mb-1">
+            <label [for]="'wa-t-' + k">{{ kindLabels[k] }} — template name</label>
+            <input [id]="'wa-t-' + k" type="text" [(ngModel)]="form[templateField(k)]" maxlength="100" [placeholder]="suggestedNames[k] + ' (empty = not sent)'" spellcheck="false" autocomplete="off" />
+          </div>
+          @if (help(k); as h) {
+            <details>
+              <summary>Wording for WhatsApp Manager</summary>
+              <div class="copy-row">
+                <code>{{ h.text }}</code>
+                <button class="btn btn-sm btn-link" (click)="copy(h.text)" title="Copy"><i class="bi bi-clipboard"></i></button>
+              </div>
+              <div class="cell-sub">@for (v of h.values; track $index) { <span class="me-2"><code>{{ slot($index) }}</code> {{ v }}</span> }</div>
+              @if (k === 'Receipt') { <div class="cell-sub mt-1">To attach the receipt PDF, give this template a <strong>Document</strong> header and tick the box below.</div> }
+            </details>
+          }
+        </div>
+      }
+
+      <label class="switch-row">
+        <input type="checkbox" [(ngModel)]="form.attachReceipt" />
+        <span><strong>Attach the receipt PDF</strong> to "Payment received" (the template has a Document header)</span>
+      </label>
+      <div class="form-group mt-1" style="max-width: 220px">
+        <label for="wa-lang">Templates' language code</label>
+        <input id="wa-lang" type="text" [(ngModel)]="form.language" maxlength="10" placeholder="en" spellcheck="false" />
+        <div class="hint">As chosen in WhatsApp Manager: en, en_US, te, hi…</div>
+      </div>
+      <button class="btn btn-primary" (click)="saveForm()" [disabled]="formSaving">
+        @if (formSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+      </button>
+    </section>
+  </div>
+
+} @else if (settings && !settings.connected) {
+  <!-- ═════════ Not set up yet ═════════ -->
+  <div class="table-card op-welcome">
+    <i class="bi bi-whatsapp wa-green"></i>
+    <h5>Send fee messages to parents on WhatsApp</h5>
+    <p>Payment received (with the receipt PDF), fees pending and reminders — sent automatically from the school's own WhatsApp
+      Business number, on top of the app's notifications.</p>
+    <p class="cell-sub">Until then, the office can send each message by hand: <strong>Open in WhatsApp</strong> on a receipt or on a student with fees pending (Fee Collection).</p>
+    @if (settings.tokenUnreadable) { <p class="text-danger small">The saved WhatsApp token can't be read any more. Connect again.</p> }
+    @if (canSetUp) {
+      <button class="btn btn-primary" (click)="show('settings')"><i class="bi bi-plug"></i> Set up WhatsApp</button>
+    } @else {
+      <p class="cell-sub">Ask the head office to set it up.</p>
+    }
+  </div>
+} @else if (settings) {
+  <!-- ═════════ Messages (daily) ═════════ -->
+  <div class="op-strip" [class.off]="!settings.enabled">
+    <span><i class="bi bi-whatsapp wa-green"></i> {{ settings.displayNumber }}</span>
+    @if (settings.enabled) {
+      <span><i class="bi bi-toggle-on ok"></i> Sending automatically</span>
+      @if (!settings.receiptTemplate) { <span class="cell-sub">No "payment received" template</span> }
+      @if (!settings.dueTemplate) { <span class="cell-sub">No "fees pending" template</span> }
+    } @else {
+      <span class="warn-text"><i class="bi bi-toggle-off"></i> Automatic messages are off</span>
+    }
+    @if (canSetUp) {
+      <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="show('settings')"><i class="bi bi-gear"></i> Settings</button>
+    }
+  </div>
+
+  @if (list) {
+    <div class="stat-tiles">
+      <div class="stat-tile tone-green"><i class="bi bi-check2-all" aria-hidden="true"></i>
+        <div><div class="label">Sent, last 30 days</div><div class="value">{{ list.summary.sent }}</div></div></div>
+      <div class="stat-tile" [class.tone-red]="list.summary.failed > 0" [class.tone-blue]="list.summary.failed === 0"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div><div class="label">Not delivered</div><div class="value">{{ list.summary.failed }}</div><div class="sub">failed or not sent</div></div></div>
+      <div class="stat-tile tone-amber"><i class="bi bi-hourglass-split" aria-hidden="true"></i>
+        <div><div class="label">Waiting</div><div class="value">{{ list.summary.waiting }}</div></div></div>
+    </div>
+  }
+
+  <div class="filters-row">
+    <div class="filter-chips" role="group" aria-label="Show messages">
+      @for (s of statuses; track s.key) {
+        <button type="button" [class.active]="status === s.key" (click)="setStatus(s.key)">{{ s.label }}</button>
+      }
+    </div>
+    <input class="ms-auto search" type="search" [(ngModel)]="q" (keyup.enter)="loadList()" placeholder="Child, parent, phone or receipt" aria-label="Search" />
+    <button class="btn btn-sm btn-outline-secondary" (click)="loadList()" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+  </div>
+
+  @if (loadingList) {
+    <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+  } @else if (!list?.messages?.length) {
+    <div class="table-card empty-state">
+      <i class="bi bi-whatsapp"></i>
+      <h5>No WhatsApp messages yet</h5>
+      <p>When fees are collected or reminded, each message to a parent shows here.</p>
+    </div>
+  } @else {
+    <div class="table-card">
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th>When</th><th>To</th><th>About</th><th>Message</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            @for (m of list!.messages; track m.id) {
+              <tr>
+                <td class="text-nowrap">{{ (m.sentAt ?? m.createdAt) | date: 'd MMM, h:mm a' }}</td>
+                <td>{{ m.parentName }}<div class="cell-sub">{{ m.phone }}</div></td>
+                <td>{{ m.studentName }}<div class="cell-sub">{{ kindLabels[m.kind] }}{{ m.reference ? ' · ' + m.reference : '' }}</div></td>
+                <td><div class="wa-preview" [title]="m.preview">{{ m.preview }}</div>
+                  @if (m.withPdf) { <div class="cell-sub"><i class="bi bi-file-earmark-pdf"></i> with receipt PDF</div> }</td>
+                <td>
+                  <span class="tag" [ngClass]="tone(m.status)">{{ statusLabels[m.status] }}</span>
+                  @if (m.error && m.status !== 'Sent') { <div class="cell-sub text-danger">{{ m.error }}</div> }
+                  <div class="cell-sub">by {{ m.createdByName }}</div>
+                </td>
+                <td class="actions-cell">
+                  @if (m.status === 'Failed' || m.status === 'Skipped') {
+                    <button class="btn btn-sm btn-outline-primary" (click)="retry(m)" [disabled]="busyId === m.id">
+                      @if (busyId === m.id) { <span class="spinner-border spinner-border-sm"></span> } Send again
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+}

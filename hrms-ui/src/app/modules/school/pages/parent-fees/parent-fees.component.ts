@@ -254,6 +254,6 @@ export class ParentFeesComponent implements OnInit, OnDestroy {
   }
 
   toggle(id: number): void { this.open.has(id) ? this.open.delete(id) : this.open.add(id); }
-  pdf(id: number): void { this.school.openBlob(this.fees.invoicePdf(id)); }
-  receipt(id: number): void { this.school.openBlob(this.fees.receiptPdf(id)); }
+  pdf(id: number): void { this.school.openBlob(this.fees.invoicePdf(id), `Invoice-${id}.pdf`); }
+  receipt(id: number): void { this.school.openBlob(this.fees.receiptPdf(id), `Receipt-${id}.pdf`); }
 }

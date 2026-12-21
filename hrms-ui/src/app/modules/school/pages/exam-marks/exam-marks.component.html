@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
-      <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards, the date sheet and hall tickets.</p>
+      <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards and the date sheet. Empty marks lists for teachers are in their own tab.</p>
     </div>
   </div>
   }
@@ -26,6 +26,7 @@
       <div class="view-tabs" role="tablist">
         <button role="tab" [class.active]="tab === 'enter'" [attr.aria-selected]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
         <button role="tab" [class.active]="tab === 'results'" [attr.aria-selected]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
+        <button role="tab" [class.active]="tab === 'blank'" [attr.aria-selected]="tab === 'blank'" (click)="setTab('blank')"><i class="bi bi-file-earmark-ruled"></i> Empty marks list</button>
       </div>
       <div class="filters-row">
         <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" aria-label="Class">
@@ -36,6 +37,38 @@
           @empty { <option [ngValue]="null">No exam for this class</option> }
         </select>
       </div>
+
+      @if (tab === 'blank') {
+        @if (!examId || !classId) {
+          <div class="alert alert-info">Choose the class and the exam.</div>
+        } @else if (!blank) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        } @else if (!blank.subjects.length) {
+          <div class="alert alert-info">This class has no subjects yet.</div>
+        } @else {
+          <div class="table-card p-3 blank-card">
+            <p class="mb-3">An empty list of the class's children (roll no., admission no., name) with boxes for the marks,
+              for the teachers to fill in and give back. {{ blank.children }} {{ blank.children === 1 ? 'child' : 'children' }} in the class.</p>
+            <div class="blank-form">
+              <label for="bl-subject">Subject</label>
+              <select id="bl-subject" class="form-select" [(ngModel)]="blankSubject" aria-label="Subject">
+                <option [ngValue]="null">All subjects on one sheet</option>
+                @for (s of blank.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+              </select>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-primary" (click)="blankList('pdf')" [disabled]="busy !== ''">
+                  @if (busy === 'blank-pdf') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
+                  PDF to print
+                </button>
+                <button class="btn btn-outline-primary" (click)="blankList('xlsx')" [disabled]="busy !== ''">
+                  @if (busy === 'blank-xlsx') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-spreadsheet"></i> }
+                  Excel to share
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      }
 
       @if (tab === 'enter') {
         @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
@@ -158,7 +191,6 @@
               <button class="btn btn-sm btn-outline-primary" (click)="cards()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Year's progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="dateSheet()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Date sheet</button>
-              <button class="btn btn-sm btn-outline-primary" (click)="halls()" [disabled]="busy !== ''"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
               <button class="btn btn-sm btn-outline-primary" (click)="excel()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</button>
               @if (busy) { <span class="spinner-border spinner-border-sm text-primary"></span> }
             </div>
@@ -191,8 +223,7 @@
                     <td><input type="text" class="remark" [(ngModel)]="remarks[r.studentId]" (ngModelChange)="remarksDirty = true" maxlength="300"
                                placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" /></td>
                     <td class="nowrap">
-                      <button class="btn btn-sm btn-outline-primary me-1" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
-                      <button class="btn btn-sm btn-outline-secondary" (click)="halls(r.studentId, r.fullName)" title="Hall ticket" [attr.aria-label]="'Hall ticket of ' + r.fullName"><i class="bi bi-ticket-perforated"></i></button>
+                      <button class="btn btn-sm btn-outline-primary" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
                     </td>
                   </tr>
                 }

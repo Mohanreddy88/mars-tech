@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { saveBlob } from '../file-preview';
 
 export interface DepartmentPayrollSummary {
   year: number;
@@ -190,13 +191,8 @@ export class ReportsService {
     });
   }
 
-  // Helper method to download blob as file
+  // Helper method to download blob as file (opens the preview first)
   downloadFile(blob: Blob, fileName: string): void {
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    window.URL.revokeObjectURL(url);
+    saveBlob(blob, fileName);
   }
 }

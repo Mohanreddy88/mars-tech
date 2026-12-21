@@ -8,3 +8,17 @@
   label { display: inline-flex; align-items: center; gap: 4px; font-weight: normal; margin: 0; white-space: nowrap; }
 }
 td input[type="text"] { width: 100%; max-width: 360px; }
+
+.whole-school { border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 12px; padding: 12px 14px; margin-top: 6px; }
+.ws-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  strong { color: #1e3a8a; } }
+.ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; margin-top: 10px; }
+.ws-class { display: flex; align-items: center; gap: 6px; border: 1px solid #e0e7ff; background: #fff; border-radius: 8px; padding: 6px 10px;
+  font-size: 13px; text-align: left; cursor: pointer;
+  .ws-from { font-weight: 700; color: #111827; }
+  .bi { color: #6366f1; }
+  .ws-to { color: #374151; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ws-count { font-size: 12px; font-weight: 700; color: #6b7280; }
+  &:hover { border-color: #6366f1; }
+  &.done { background: #f0fdf4; border-color: #bbf7d0; .ws-count { color: #15803d; } }
+  &.stuck { background: #fffbeb; border-color: #fde68a; .ws-to { color: #b45309; font-style: italic; } } }

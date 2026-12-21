@@ -249,18 +249,25 @@ export class AdmissionService {
   promotion(classId: number): Observable<PromotionView> {
     return this.http.get<PromotionView>(`${this.api}/promotion`, { params: { classId } });
   }
+  promotionOverview(): Observable<PromotionOverview> {
+    return this.http.get<PromotionOverview>(`${this.api}/promotion/overview`);
+  }
+  /** "Promote whole school": every child with no decision yet goes to the next class. */
+  promoteAll(): Observable<{ promoted: number; classes: number; skipped: string[] }> {
+    return this.http.post<{ promoted: number; classes: number; skipped: string[] }>(`${this.api}/promotion/all`, {});
+  }
   promote(body: { classId: number; toClassId: number | null; rows: { studentId: number; action: PromotionAction; leavingReason?: string | null }[] }):
     Observable<{ promoted: number; detained: number; left: number }> {
     return this.http.post<{ promoted: number; detained: number; left: number }>(`${this.api}/promotion`, body);
   }
 }
 
-/** Saves a downloaded file in the browser. */
-export function saveBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Promotion overview: each class, where it goes next year, how many children have a decision. */
+export interface PromotionOverview {
+  currentYear: { id: number; name: string };
+  nextYear: { id: number; name: string };
+  classes: { id: number; name: string; children: number; decided: number; toClassId: number | null; toClassName: string | null }[];
 }
+
+/** Opens a downloaded file in the preview window (saved from there). Lives in core/file-preview.ts. */
+export { saveBlob } from '../file-preview';

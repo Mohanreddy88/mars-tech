@@ -9,6 +9,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { environment } from '../../../../../environments/environment';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { saveBlob } from '../../../../core/file-preview';
 
 @Component({
   selector: 'app-payroll-list',
@@ -122,12 +123,7 @@ export class PayrollListComponent implements OnInit {
     this.downloadingId = p.id;
     this.http.get(`${environment.apiUrl}/payroll/pdf/${p.id}`, { responseType: 'blob' }).subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Payslip_${p.employeeCode}_${p.year}-${String(p.month).padStart(2, '0')}.pdf`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        saveBlob(blob, `Payslip_${p.employeeCode}_${p.year}-${String(p.month).padStart(2, '0')}.pdf`);
         this.downloadingId = null;
       },
       error: () => {

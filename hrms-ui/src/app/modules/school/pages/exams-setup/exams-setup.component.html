@@ -14,6 +14,7 @@
     <button role="tab" [class.active]="tab === 'exams'" (click)="setTab('exams')"><i class="bi bi-journal-check"></i> Exams &amp; date sheets</button>
     <button role="tab" [class.active]="tab === 'grades'" (click)="setTab('grades')"><i class="bi bi-award"></i> Grade scale</button>
     <button role="tab" [class.active]="tab === 'signatures'" (click)="setTab('signatures')"><i class="bi bi-pen"></i> Signature &amp; seal</button>
+    <button role="tab" [class.active]="tab === 'halls'" (click)="setTab('halls')"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
   </div>
 
   @if (loading) {
@@ -176,6 +177,10 @@
             }
           </div>
         }
+      }
+
+      @case ('halls') {
+        <app-hall-tickets [exams]="data.exams" [classes]="data.classes"></app-hall-tickets>
       }
     }
   }

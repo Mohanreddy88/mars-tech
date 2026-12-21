@@ -33,11 +33,12 @@ public class FeesController : ControllerBase
     private static readonly CultureInfo Money = CultureInfo.InvariantCulture;
 
     private readonly IEmailQueue? _email;
+    private readonly WhatsAppNotices? _whatsApp;
 
     public FeesController(HrmsDbContext db, ICompanySettingsService settings, IChatNotifier live, IPushService push,
-        IAuditService audit, IEmailQueue? email = null)
+        IAuditService audit, IEmailQueue? email = null, WhatsAppNotices? whatsApp = null)
     {
-        _db = db; _settings = settings; _live = live; _push = push; _audit = audit; _email = email;
+        _db = db; _settings = settings; _live = live; _push = push; _audit = audit; _email = email; _whatsApp = whatsApp;
     }
 
     // ════════════════════════════ Fee items ════════════════════════════
@@ -439,6 +440,7 @@ public class FeesController : ControllerBase
 
         var company = await _settings.GetAsync();
         var emailed = 0;
+        var by = await StaffNameAsync();
         foreach (var inv in invoices)
         {
             await TellParentsAsync(inv.StudentId, $"Fees for {MonthName(inv)}: {inv.Student.FullName}",
@@ -446,6 +448,8 @@ public class FeesController : ControllerBase
                     ? $"Invoice {inv.InvoiceNo}: {Rm(inv.Total)}, already paid."
                     : $"Invoice {inv.InvoiceNo}: {Rm(inv.Balance)} due by {inv.DueDate:d MMM yyyy}.");
             emailed += await EmailInvoiceAsync(company, inv);
+            // India: WhatsApp to the parents when something is still due (when the school connected it)
+            if (_whatsApp != null) await _whatsApp.QueueInvoiceDueAsync(inv, by, reminder: false);
         }
         if (invoices.Count > 0)
             await Audit("Updated", "FeeInvoice", invoices.Count == 1 ? invoices[0].Id : 0,
@@ -505,9 +509,13 @@ public class FeesController : ControllerBase
             ? q.Where(i => req.InvoiceIds.Contains(i.Id))
             : q.Where(i => i.Year == req.Year && i.Month == req.Month && (req.ClassId == null || i.Student.ClassId == req.ClassId));
         var invoices = await q.ToListAsync();
+        var by = await StaffNameAsync();
         foreach (var inv in invoices)
+        {
             await TellParentsAsync(inv.StudentId, $"Reminder: fees for {inv.Student.FullName}",
                 $"Invoice {inv.InvoiceNo} ({MonthName(inv)}): {Rm(inv.Balance)} was due on {inv.DueDate:d MMM yyyy}. Please pay soon, or contact the office.");
+            if (_whatsApp != null) await _whatsApp.QueueInvoiceDueAsync(inv, by, reminder: true);
+        }
         if (invoices.Count > 0) await Audit("Updated", "FeeInvoice", 0, $"Sent {invoices.Count} fee reminder(s)");
         return Ok(new { reminded = invoices.Count });
     }
@@ -555,11 +563,15 @@ public class FeesController : ControllerBase
         return (payment, null);
     }
 
-    private Task TellPaymentAsync(FeeInvoice inv, FeePayment payment) =>
-        inv.SentAt == null ? Task.CompletedTask :
-        TellParentsAsync(inv.StudentId, $"Payment received: {inv.Student.FullName}",
+    private async Task TellPaymentAsync(FeeInvoice inv, FeePayment payment)
+    {
+        if (inv.SentAt == null) return;
+        await TellParentsAsync(inv.StudentId, $"Payment received: {inv.Student.FullName}",
             $"{Rm(payment.Amount)} for invoice {inv.InvoiceNo}, receipt {payment.ReceiptNo}." +
             (inv.Balance > 0 ? $" Balance {Rm(inv.Balance)}." : " Fully paid — thank you!"));
+        // India: WhatsApp to the parents too (when the school connected it)
+        if (_whatsApp != null) await _whatsApp.QueueInvoicePaymentAsync(inv, payment, payment.RecordedByName);
+    }
 
     // ════════════════════════════ "I've paid" (parents) → office confirms ════════════════════════════
 
@@ -685,6 +697,7 @@ public class FeesController : ControllerBase
         await _db.SaveChangesAsync();
         await TellParentsAsync(claim.Invoice.StudentId, $"Payment not confirmed: {claim.Invoice.Student.FullName}",
             $"Your payment of {Rm(claim.Amount)} for {claim.Invoice.InvoiceNo} could not be confirmed: {claim.RejectReason}");
+        if (_whatsApp != null) await _whatsApp.QueueNotConfirmedAsync(claim, claim.Invoice, claim.ReviewedByName ?? "Office");
         await Audit("Updated", "FeePaymentClaim", claim.Id, $"Rejected payment report for {claim.Invoice.InvoiceNo}: {claim.RejectReason}");
         return NoContent();
     }

@@ -95,6 +95,63 @@ public class ExamsTests
     }
 
     [Fact]
+    public async Task Hall_ticket_list_shows_whole_year_fees_and_given_children_leave_it()
+    {
+        var db = Setup();
+        db.FeeInvoices.AddRange(
+            new FeeInvoice { Id = 1, StudentId = 1, InvoiceNo = "I1", Total = 5000, AmountPaid = 5000, Status = FeeInvoice.Paid },
+            new FeeInvoice { Id = 2, StudentId = 2, InvoiceNo = "I2", Total = 5000, AmountPaid = 5000, Status = FeeInvoice.Paid },
+            new FeeInvoice { Id = 3, StudentId = 2, InvoiceNo = "I3", Total = 3000, AmountPaid = 1000, Status = FeeInvoice.Partial },
+            new FeeInvoice { Id = 4, StudentId = 2, InvoiceNo = "I4", Total = 900, Status = FeeInvoice.Void });
+        db.SaveChanges();
+
+        dynamic Row(IActionResult r, int id)
+        {
+            var list = (System.Collections.IEnumerable)((OkObjectResult)r).Value!.GetType().GetProperty("students")!.GetValue(((OkObjectResult)r).Value)!;
+            return list.Cast<object>().Single(x => (int)x.GetType().GetProperty("studentId")!.GetValue(x)! == id);
+        }
+        object? P(object row, string name) => row.GetType().GetProperty(name)!.GetValue(row);
+
+        var list = await Exams(db).HallTicketList(SA1, ClassA);
+        (P(Row(list, 1), "feesTotal"), P(Row(list, 1), "feesDue")).Should().Be((5000m, 0m));     // fully paid
+        (P(Row(list, 2), "feesTotal"), P(Row(list, 2), "feesDue")).Should().Be((8000m, 2000m));  // outstanding; void ignored
+        P(Row(list, 3), "feesTotal").Should().Be(0m);                                            // no fees set
+        P(Row(list, 1), "ticketCode").Should().BeNull();
+
+        // Give Anika her ticket: a PDF, and a code that stays the same on a reprint
+        var pdf = (FileContentResult)await Exams(db).IssueHallTickets(SA1, new IssueHallTicketsRequest { ClassId = ClassA, StudentIds = new() { 1 } });
+        pdf.ContentType.Should().Be("application/pdf");
+        var code = db.HallTicketIssues.Single().Code;
+        code.Should().MatchRegex("^[A-Z2-9]{6}$");
+        await Exams(db).IssueHallTickets(SA1, new IssueHallTicketsRequest { ClassId = ClassA, StudentIds = new() { 1, 2 } });
+        db.HallTicketIssues.Count().Should().Be(2);
+        db.HallTicketIssues.Single(x => x.StudentId == 1).Code.Should().Be(code);
+        P(Row(await Exams(db).HallTicketList(SA1, ClassA), 1), "ticketCode").Should().Be(code);
+
+        // Not in the class → refused; taken back → back on the list
+        Message(await Exams(db).IssueHallTickets(SA1, new IssueHallTicketsRequest { ClassId = ClassA, StudentIds = new() { 4 } })).Should().Contain("not in this class");
+        await Exams(db).CancelHallTicket(SA1, 1);
+        P(Row(await Exams(db).HallTicketList(SA1, ClassA), 1), "ticketCode").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Empty_marks_list_is_a_pdf_or_an_excel_sheet()
+    {
+        var db = Setup();
+        var pdf = (FileContentResult)await Exams(db).BlankMarks(SA1, ClassA, Maths, null);
+        pdf.ContentType.Should().Be("application/pdf");
+        pdf.FileDownloadName.Should().Contain("Mathematics");
+        var xlsx = (FileContentResult)await Exams(db).BlankMarks(SA1, ClassA, null, "xlsx");
+        using var wb = new ClosedXML.Excel.XLWorkbook(new MemoryStream(xlsx.FileContents));
+        var ws = wb.Worksheet(1);
+        ws.Cell(3, 4).GetString().Should().StartWith("Telugu");
+        ws.Cell(4, 3).GetString().Should().Be("Anika");
+        ws.Cell(4, 4).GetString().Should().BeEmpty();
+        // A class teacher of another class can't
+        (await Exams(db, userId: 2).BlankMarks(SA1, ClassB, null, null)).Should().BeOfType<ForbidResult>();
+    }
+
+    [Fact]
     public void Grades_follow_the_scale_boundaries()
     {
         var scale = ExamResults.TelanganaScale.Select(t => new GradeBand { Grade = t.grade, MinPercent = t.min, GradePoint = t.gp })

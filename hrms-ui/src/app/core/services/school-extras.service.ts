@@ -33,6 +33,13 @@ export interface TimetableWeek {
   className?: string | null;
 }
 
+/** "Teacher's classes": one teacher, the weekdays, and each class with its own time. */
+export interface TimetableAssign {
+  teacherEmployeeId: number;
+  days: number[];
+  rows: { classId: number; startTime: string; endTime: string; subject: string }[];
+}
+
 export interface TimetableSlotSave {
   classId: number;
   dayOfWeek: number;
@@ -124,6 +131,16 @@ export class SchoolExtrasService {
   }
   myTimetable(date?: string): Observable<TimetableWeek> {
     return this.http.get<TimetableWeek>(`${this.api}/timetable/mine`, { params: date ? { date } : {} });
+  }
+  /** Admin: one teacher's week across all their classes. */
+  teacherTimetable(employeeId: number, date?: string): Observable<TimetableWeek> {
+    let params = new HttpParams();
+    if (date) params = params.set('date', date);
+    return this.http.get<TimetableWeek>(`${this.api}/timetable/teacher/${employeeId}`, { params });
+  }
+  /** Admin: gives one teacher several classes at once, each with its own time, on the chosen days. */
+  assignTeacher(body: TimetableAssign): Observable<{ added: number }> {
+    return this.http.post<{ added: number }>(`${this.api}/timetable/assign`, body);
   }
   timetableTeachers(): Observable<{ id: number; name: string }[]> { return this.http.get<{ id: number; name: string }[]>(`${this.api}/timetable/teachers`); }
   createSlot(s: TimetableSlotSave): Observable<{ id: number }> { return this.http.post<{ id: number }>(`${this.api}/timetable/slots`, s); }

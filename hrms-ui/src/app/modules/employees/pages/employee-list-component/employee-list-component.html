@@ -2,7 +2,7 @@
 
   <div class="page-header">
     <div>
-      <h3>{{ isSchool ? 'Teachers & Staff' : 'Employees' }}</h3>
+      <h3>{{ isSchool ? 'Staff' : 'Employees' }}</h3>
       <p>{{ isSchool ? 'Manage teacher and staff information' : 'Manage employee information' }}</p>
     </div>
 
@@ -24,7 +24,7 @@
 
   <div class="text-center py-5">
     <div class="spinner-border text-primary" role="status"></div>
-    <p class="mt-2 text-muted">Loading {{ isSchool ? 'teachers & staff' : 'employees' }}...</p>
+    <p class="mt-2 text-muted">Loading {{ isSchool ? 'staff' : 'employees' }}...</p>
   </div>
 
   } @else {

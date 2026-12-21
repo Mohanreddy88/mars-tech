@@ -13,6 +13,7 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { SchoolService } from '../../../../core/services/school.service';
 import { BranchService } from '../../../../core/services/branch.service';
 import { SchoolDashboardComponent } from '../school-dashboard/school-dashboard.component';
+import { saveBlob } from '../../../../core/file-preview';
 
 /** One month in the payroll trend (from /analytics/payroll-trends). */
 interface PayrollTrendPoint { year: number; month: number; monthName: string; totalNet: number; totalGross: number; employeeCount: number; }
@@ -116,7 +117,7 @@ export class AdminDashboardComponent implements OnInit {
   extrasLoaded = false;
   downloading: 'payroll' | 'employees' | null = null;
   readonly photoUrl = photoUrl;
-  /** School features on: the school dashboard comes first and employees are "Teachers & Staff". */
+  /** School features on: the school dashboard comes first and employees are "Staff". */
   isSchool = false;
   /** School groups: a branch admin sees only the school dashboard of their branch (HR is the head office's). */
   branchAdmin = false;
@@ -214,10 +215,7 @@ export class AdminDashboardComponent implements OnInit {
     this.downloading = kind;
     req.subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = name; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        saveBlob(blob, name);
         this.downloading = null;
       },
       error: () => { this.downloading = null; this.toast.error('Download Failed', 'Could not create the file. Please try again.'); }

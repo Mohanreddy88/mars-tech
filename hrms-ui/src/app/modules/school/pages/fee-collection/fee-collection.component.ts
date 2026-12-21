@@ -16,6 +16,9 @@ import { schoolToday } from '../../../../core/services/school-day.service';
 import { SchoolClass } from '../../../../core/services/school.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import {
+  WHATSAPP_STATUS_LABELS, WhatsAppManual, WhatsAppMessageRow, WhatsAppService, WhatsAppStatus, queuedText
+} from '../../../../core/services/whatsapp.service';
 /**
  * What a counter payment is for (term-wise fees): 'All', 'Tuition', 'Transport', 'Other' (monthly
  * fees), or one admission fee on its own — 'item:Registration fee', 'item:Caution deposit'.
@@ -303,6 +306,91 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── WhatsApp to parents (India): automatic when the school connected it, else "Open in WhatsApp" ──
+  private wa = inject(WhatsAppService);
+  readonly waStatus = WHATSAPP_STATUS_LABELS;
+  /** Reminders go out automatically (connected, on, "fees pending" template set). */
+  waDueAuto = false;
+  reminding = false;
+  /** The receipt window's WhatsApp part. */
+  waReceipt: { loading: boolean; auto: boolean; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[]; sending: boolean } | null = null;
+  /** The reminder window for one student. */
+  waDue: { id: number; name: string; scope: 'due' | 'balance'; loading: boolean; auto: boolean; manual: WhatsAppManual[]; sending: boolean } | null = null;
+
+  private loadWhatsAppSettings(): void {
+    this.wa.settings().subscribe({
+      next: s => { this.waDueAuto = s.enabled && !!s.dueTemplate; this.cdr.markForCheck(); },
+      error: () => { this.waDueAuto = false; }   // not an Indian school
+    });
+  }
+
+  /** Loads what was sent for the receipt shown (again a moment later, once the background sender has gone). */
+  loadReceiptWhatsApp(again = true): void {
+    const r = this.receipt;
+    if (!r || r.status === 'Cancelled') { this.waReceipt = null; return; }
+    if (!this.waReceipt) this.waReceipt = { loading: true, auto: false, messages: [], manual: [], sending: false };
+    this.wa.receipt(r.id, r.familyReceiptNo ?? null).subscribe({
+      next: w => {
+        if (this.receipt?.id !== r.id || !this.waReceipt) return;
+        this.waReceipt = { ...this.waReceipt, loading: false, ...w };
+        if (again && w.auto && w.messages.some(m => m.status === 'Queued' || m.status === 'Sending'))
+          setTimeout(() => this.loadReceiptWhatsApp(false), 3000);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.waReceipt = null; this.cdr.markForCheck(); }
+    });
+  }
+
+  resendReceiptWhatsApp(): void {
+    const r = this.receipt, w = this.waReceipt;
+    if (!r || !w) return;
+    w.sending = true;
+    this.wa.sendReceipt(r.id, r.familyReceiptNo ?? null).subscribe({
+      next: q => { w.sending = false; this.toast.success('WhatsApp', queuedText(q)); setTimeout(() => this.loadReceiptWhatsApp(false), 2500); this.cdr.markForCheck(); },
+      error: err => { w.sending = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** From the student list: the reminder for one student — sent automatically, or opened in WhatsApp. */
+  openWhatsAppDue(s: { id: number; fullName: string; dueNow: number; balance: number }): void {
+    const scope: 'due' | 'balance' = s.dueNow > 0 && this.listPending !== 'balance' ? 'due' : 'balance';
+    this.waDue = { id: s.id, name: s.fullName, scope, loading: true, auto: false, manual: [], sending: false };
+    this.wa.due(s.id, scope).subscribe({
+      next: r => { if (this.waDue?.id === s.id) { this.waDue = { ...this.waDue, loading: false, ...r }; this.cdr.markForCheck(); } },
+      error: err => { this.waDue = null; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not prepare the message.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  sendWhatsAppDue(): void {
+    const w = this.waDue;
+    if (!w) return;
+    w.sending = true;
+    this.wa.remind({ studentIds: [w.id], scope: w.scope }).subscribe({
+      next: q => { this.waDue = null; (q.queued > 0 ? this.toast.success : this.toast.info).call(this.toast, 'WhatsApp reminder', queuedText(q)); this.cdr.markForCheck(); },
+      error: err => { w.sending = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** "WhatsApp reminders": every student shown with fees pending (the class picked, or the whole school). */
+  remindAll(): void {
+    const scope: 'due' | 'balance' = this.listPending === 'balance' ? 'balance' : 'due';
+    const cls = this.classes.find(c => c.id === this.listClassId)?.name;
+    const what = scope === 'due' ? 'fees due by today' : 'any balance this year';
+    if (!confirm(`Send a WhatsApp reminder to the parents of every student ${cls ? 'in ' + cls + ' ' : ''}with ${what}?\n\nParents reminded in the last 12 hours are skipped.`)) return;
+    this.reminding = true;
+    this.wa.remind({ classId: this.listClassId, scope }).subscribe({
+      next: q => {
+        this.reminding = false;
+        (q.queued > 0 ? this.toast.success : this.toast.info).call(this.toast, 'WhatsApp reminders',
+          (q.students > 0 ? `${q.students} ${q.students === 1 ? 'student' : 'students'} · ` : '') + queuedText(q));
+        this.cdr.markForCheck();
+      },
+      error: err => { this.reminding = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send the reminders.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  waTone(s: WhatsAppStatus): string { return s === 'Sent' ? 'ok' : s === 'Failed' ? 'bad' : s === 'Skipped' ? 'muted' : 'warn'; }
+
   // after collecting / viewing a receipt
   receipt: FeeReceiptView | null = null;
   cancelling: { id: number; receiptNo: string; reason: string; busy: boolean } | null = null;
@@ -320,6 +408,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.listSub = this.list$.pipe(debounceTime(300)).subscribe(() => this.loadBalances());
     this.loadBalances();
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
+    this.loadWhatsAppSettings();
   }
 
   private listSub?: Subscription;
@@ -460,6 +549,8 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         this.collecting = false;
         this.receipt = { ...r, studentId: s.student.id };
         this.duplicateCopy = false;
+        this.waReceipt = null;
+        this.loadReceiptWhatsApp();
         this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
         this.loadDay();
         this.refreshResults();
@@ -488,7 +579,8 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
    * "DUPLICATE" — the copy given right after collecting is the original.
    */
   print(id: number, format: ReceiptFormat, familyNo?: string | null, duplicate = false): void {
-    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format, duplicate) : this.api.receiptPdf(id, format, duplicate));
+    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format, duplicate) : this.api.receiptPdf(id, format, duplicate),
+      `Receipt-${familyNo ?? id}${duplicate ? '-duplicate' : ''}.pdf`);
   }
 
   /** The receipt dialog prints duplicates, except right after collecting. */
@@ -496,7 +588,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   viewReceipt(id: number, familyNo?: string | null): void {
     (familyNo ? this.api.familyReceipt(familyNo) : this.api.receipt(id)).subscribe({
-      next: r => { this.receipt = r; this.duplicateCopy = true; this.showDay = false; this.cdr.markForCheck(); },
+      next: r => { this.receipt = r; this.duplicateCopy = true; this.showDay = false; this.waReceipt = null; this.loadReceiptWhatsApp(false); this.cdr.markForCheck(); },
       error: err => this.toast.error('Receipt', err?.error?.message ?? 'Could not open the receipt.')
     });
   }

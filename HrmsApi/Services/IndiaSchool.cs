@@ -134,13 +134,26 @@ public static class IndiaSchool
     /// </summary>
     public static SchoolClass? SuggestNextClass(SchoolClass from, IReadOnlyCollection<SchoolClass> classes)
     {
-        var next = NextStandard(from.Standard);
+        // Classes typed by hand ("UKG-A") have no Standard saved: read it (and the section) from the name
+        var next = NextStandard(KnownStandard(from));
         if (next == null) return null;
-        var candidates = classes.Where(c => c.IsActive && c.Standard == next).ToList();
-        return candidates.FirstOrDefault(c => c.Section == from.Section && c.Medium == from.Medium)
-            ?? candidates.FirstOrDefault(c => c.Section == from.Section)
+        var candidates = classes.Where(c => c.IsActive && c.Id != from.Id && KnownStandard(c) == next).ToList();
+        var section = SectionOf(from);
+        return candidates.FirstOrDefault(c => SectionOf(c) == section && c.Medium == from.Medium)
+            ?? candidates.FirstOrDefault(c => SectionOf(c) == section)
             ?? (candidates.Count == 1 ? candidates[0] : null);
     }
+
+    /// <summary>The class's standard as written in <see cref="StandardClasses.India"/> ("ukg-a" → "UKG"), or null.</summary>
+    private static string? KnownStandard(SchoolClass c)
+    {
+        var s = StandardOf(c).Trim();
+        return StandardClasses.India.FirstOrDefault(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>"6th-B" → "B" (the saved section first).</summary>
+    private static string? SectionOf(SchoolClass c) =>
+        (c.Section ?? (c.Standard == null && c.Name.LastIndexOf('-') is > 0 and var i ? c.Name[(i + 1)..] : null))?.Trim().ToUpperInvariant();
 
     // ── Words (certificates) ────────────────────────────────────────
 

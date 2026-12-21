@@ -23,11 +23,6 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
           <h3>{{ isIndia ? 'Students' : 'Children' }}</h3>
           <p>All {{ isIndia ? 'students' : 'children' }} of the school. Click a name to see the full details and edit.</p>
         </div>
-        <div class="header-actions">
-          <a class="btn btn-primary" routerLink="/school/registrations/children" [queryParams]="{ new: 1 }">
-            <i class="bi bi-person-plus"></i> {{ isIndia ? 'New admission' : 'New registration' }}
-          </a>
-        </div>
       </div>
 
       <div class="stat-tiles">

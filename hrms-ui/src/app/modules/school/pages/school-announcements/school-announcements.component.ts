@@ -107,7 +107,7 @@ export class SchoolAnnouncementsComponent implements OnInit, OnDestroy {
   }
 
   openAttachment(a: Announcement): void {
-    this.school.openBlob(this.school.announcementAttachment(a.id));
+    this.school.openBlob(this.school.announcementAttachment(a.id), a.attachment?.name ?? 'attachment');
   }
 
   remove(): void {

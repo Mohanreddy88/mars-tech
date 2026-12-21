@@ -338,6 +338,44 @@ public class AdmissionTests
     }
 
     [Fact]
+    public async Task Promote_whole_school_moves_undecided_children_up_and_leaves_decided_ones()
+    {
+        var (db, ukg, first) = await SchoolWithChildren();
+        db.SchoolClasses.Add(new SchoolClass { Id = 12, Name = "10th-A", Standard = "10th", Section = "A" });
+        db.Students.Add(new Student { Id = 5, FullName = "Senior", Gender = "Girl", ClassId = 12 });
+        db.SaveChanges();
+        await Admission(db).CreateYear(new AcademicYearRequest { Name = "2027-28", StartDate = new(2027, 4, 1), EndDate = new(2028, 3, 31) });
+        var next = db.AcademicYears.Single(y => y.Name == "2027-28").Id;
+
+        // Charan is kept back by hand first
+        await Admission(db).Promote(new PromotionRequest { ClassId = ukg, Rows = new() { new PromotionRow { StudentId = 3, Action = "Detain" } } });
+
+        var r = (OkObjectResult)await Admission(db).PromoteAll();
+        r.Value!.GetType().GetProperty("promoted")!.GetValue(r.Value).Should().Be(2);          // Varun, Anika
+        ((List<string>)r.Value!.GetType().GetProperty("skipped")!.GetValue(r.Value)!).Should().Contain("10th-A");   // next is 11th: no class
+
+        db.StudentEnrolments.AsNoTracking().Where(e => e.AcademicYearId == next).ToDictionary(e => e.StudentId, e => e.ClassId)
+            .Should().BeEquivalentTo(new Dictionary<int, int?> { [1] = first, [2] = first, [3] = ukg });
+
+        // Nothing left to do: a second run changes nothing
+        var again = (OkObjectResult)await Admission(db).PromoteAll();
+        again.Value!.GetType().GetProperty("promoted")!.GetValue(again.Value).Should().Be(0);
+    }
+
+    [Fact]
+    public void Next_class_is_found_from_the_name_when_no_standard_is_saved()
+    {
+        var classes = new List<SchoolClass>
+        {
+            new() { Id = 1, Name = "LKG-B" }, new() { Id = 2, Name = "UKG-A" }, new() { Id = 3, Name = "ukg-b" },
+            new() { Id = 4, Name = "1st", Standard = "1st" }, new() { Id = 5, Name = "Sunflowers" }
+        };
+        IndiaSchool.SuggestNextClass(classes[0], classes)!.Id.Should().Be(3);   // LKG-B → UKG-B (same section)
+        IndiaSchool.SuggestNextClass(classes[1], classes)!.Id.Should().Be(4);   // UKG-A → the only 1st
+        IndiaSchool.SuggestNextClass(classes[4], classes).Should().BeNull();    // not a known standard
+    }
+
+    [Fact]
     public async Task Promotion_moves_children_when_the_next_year_becomes_current()
     {
         var (db, ukg, first) = await SchoolWithChildren();

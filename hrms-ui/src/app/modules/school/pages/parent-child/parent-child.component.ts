@@ -224,7 +224,7 @@ export class ParentChildComponent implements OnInit, OnDestroy {
 
   shift(n: number): void { this.go(addDays(this.date, n)); }
 
-  openPhoto(id: number): void { this.school.openBlob(this.dayApi.photo(id)); }
+  openPhoto(id: number): void { this.school.openBlob(this.dayApi.photo(id), `Photo-${id}`); }
 
   private clearPhotos(): void {
     this.photoUrls.forEach(u => URL.revokeObjectURL(u));
