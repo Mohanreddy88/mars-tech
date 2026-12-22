@@ -12,6 +12,7 @@ import { PhotoPickerComponent } from '../../../../shared/components/school-avata
 import { AdmissionFieldsComponent } from '../../components/admission-fields/admission-fields.component';
 import { AdmissionOptions, AdmissionService, emptyAdmission } from '../../../../core/services/admission.service';
 import { country } from '../../../../core/country';
+import { dobProblem, focusField } from '../../../../core/services/school-day.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
@@ -259,6 +260,9 @@ export class SchoolStudentsComponent implements OnInit {
   }
 
   /** India: admission numbers are given automatically (School → Admission → Settings). */
+  /** Date of birth problem shown under the box (India: at least 3 years old). */
+  get dobError(): string { return dobProblem(this.form.dateOfBirth, this.isIndia); }
+
   get autoAdmissionNo(): boolean { return this.isIndia && !!this.admissionOptions?.settings.auto; }
 
   /** The number a new child will get (preview; the server gives it on save). */
@@ -303,6 +307,8 @@ export class SchoolStudentsComponent implements OnInit {
 
   save(allowDuplicate = false): void {
     if (!this.form.fullName.trim()) { this.modalError = "Enter the child's name."; return; }
+    // Shown under the date box only (it goes away as soon as the date is right)
+    if (this.dobError) { this.modalError = ''; focusField('st-dob'); return; }
     const ph = splitPhone(this.form.emergencyContactPhone);
     const problem = phoneProblem(ph.country, ph.national);
     if (problem) { this.modalError = 'Emergency contact phone: ' + problem; return; }

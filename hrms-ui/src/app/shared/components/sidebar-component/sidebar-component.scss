@@ -1,3 +1,4 @@
+@use 'sass:list';
 // Navy menu: every item has a coloured icon chip (the colour of its area, see theme.scss);
 // the page you are on is a bright bar in its area's colour (--area from the layout).
 
@@ -126,7 +127,7 @@ $icon-colours: (
 @each $icon, $ct in $icon-colours {
   .menu-list li > i.bi-#{$icon}:first-child,
   .menu-parent-header > i.bi-#{$icon}:first-child {
-    --c: #{nth($ct, 1)}; --t: #{nth($ct, 2)};
+    --c: #{list.nth($ct, 1)}; --t: #{list.nth($ct, 2)};
   }
 }
 

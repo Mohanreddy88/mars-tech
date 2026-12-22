@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { BranchService } from '../../../../core/services/branch.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import {
@@ -16,7 +16,7 @@ import {
  *   • ⚙ settings (head office, once): connect the school's own WhatsApp Business number (Meta), the
  *     approved template names (with the wording to use), switch it on, send a test.
  * The app's own notifications don't change; WhatsApp comes on top. Not connected: the office sends each
- * message by hand from Fee Collection ("Open in WhatsApp"). The address keeps the screen (?tab=whatsapp&view=settings).
+ * message by hand from Fee Collection ("Open in WhatsApp"). Always opens on the daily screen; Settings only after a click on Settings.
  */
 @Component({
   selector: 'app-whatsapp',
@@ -30,7 +30,6 @@ export class WhatsAppComponent implements OnInit {
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private branches = inject(BranchService);
-  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
 
@@ -72,7 +71,6 @@ export class WhatsAppComponent implements OnInit {
   busyId: number | null = null;
 
   ngOnInit(): void {
-    if (this.route.snapshot.queryParamMap.get('view') === 'settings' && this.canSetUp) this.view = 'settings';
     this.loadSettings();
     this.loadList();
   }
@@ -81,7 +79,7 @@ export class WhatsAppComponent implements OnInit {
     this.view = view;
     if (view === 'settings' && this.settings) this.useSettings(this.settings);
     if (view === 'messages') this.loadList();
-    this.location.replaceState(this.router.url.split('?')[0], view === 'settings' ? 'tab=whatsapp&view=settings' : 'tab=whatsapp');
+    this.location.replaceState(this.router.url.split('?')[0], 'tab=whatsapp');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }
 

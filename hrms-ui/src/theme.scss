@@ -1,3 +1,4 @@
+@use 'sass:list';
 // ═══════════════════════════════════════════════════════════════════════════
 // Mars HRMS look: each area of the app has its own colour and icon (the layout sets
 // data-area from the page address, see core/theme-area.ts). The compact page header,
@@ -29,9 +30,9 @@ $areas: (
 }
 @each $name, $v in $areas {
   [data-area="#{$name}"] {
-    --area: #{nth($v, 1)};
-    --area-tint: #{nth($v, 2)};
-    --area-icon: "#{nth($v, 3)}";
+    --area: #{list.nth($v, 1)};
+    --area-tint: #{list.nth($v, 2)};
+    --area-icon: "#{list.nth($v, 3)}";
   }
 }
 

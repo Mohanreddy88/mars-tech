@@ -210,6 +210,8 @@ public class SchoolController : ControllerBase
         var me = await SchoolViewer.LoadAsync(_db, User);
         if (me == null || !me.IsStaff) return Forbid();
 
+        // Classes are listed by name: older classes with a hand-typed order are renumbered once
+        await ClassOrder.RenumberAsync(_db);
         var q = _db.SchoolClasses.AsQueryable();
         if (!me.IsAdmin) q = q.Where(c => me.TeacherClassIds.Contains(c.Id));
         return Ok(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
@@ -240,6 +242,7 @@ public class SchoolController : ControllerBase
         _db.SchoolClasses.Add(c);
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
+        await ClassOrder.RenumberAsync(_db);
         await Audit("Created", "SchoolClass", c.Id.ToString(), $"Created class {c.Name}");
         return Ok(new { c.Id });
     }
@@ -264,7 +267,6 @@ public class SchoolController : ControllerBase
         // Names already used in this branch (another branch may have the same classes)
         var existing = (await _db.SchoolClasses.IgnoreQueryFilters().Where(c => c.BranchId == branchId).Select(c => c.Name).ToListAsync())
             .Select(n => n.Trim().ToLowerInvariant()).ToHashSet();
-        var order = (await _db.SchoolClasses.MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1;
         var added = new List<string>();
         foreach (var name in names.Where(n => !existing.Contains(n.ToLowerInvariant())))
         {
@@ -273,13 +275,14 @@ public class SchoolController : ControllerBase
             var hasSection = dash > 0 && StandardClasses.Sections.Contains(name[(dash + 1)..]);
             _db.SchoolClasses.Add(new SchoolClass
             {
-                Name = name, SortOrder = order++, Medium = medium, BranchId = branchId,
+                Name = name, Medium = medium, BranchId = branchId,
                 Standard = hasSection ? name[..dash] : name,
                 Section  = hasSection ? name[(dash + 1)..] : null
             });
             added.Add(name);
         }
         await _db.SaveChangesAsync();
+        await ClassOrder.RenumberAsync(_db);
         if (added.Count > 0)
             await Audit("Created", "SchoolClass", "0", $"Set up {added.Count} standard class(es): {string.Join(", ", added.Take(20))}{(added.Count > 20 ? " …" : "")}");
         return Ok(new { added = added.Count, skipped = names.Count - added.Count });
@@ -305,6 +308,7 @@ public class SchoolController : ControllerBase
         }
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
+        await ClassOrder.RenumberAsync(_db);
         await Audit("Updated", "SchoolClass", c.Id.ToString(), $"Updated class {c.Name}");
         return Ok(new { c.Id });
     }
@@ -393,7 +397,6 @@ public class SchoolController : ControllerBase
         c.Name           = req.Name!.Trim();
         c.Description    = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
         c.ClassTeacherId = req.ClassTeacherId;
-        c.SortOrder      = req.SortOrder;
         c.IsActive       = req.IsActive;
         // Old clients don't send these: only changed when the request has a standard, or the India
         // form emptied it (ClearStandard)
@@ -600,8 +603,12 @@ public class SchoolController : ControllerBase
             return new { message = "Choose a class.", field = "classId" };
         if (!Student.SessionTypes.Contains(req.SessionType))
             return new { message = "Choose the session (half day, full day or daycare).", field = "sessionType" };
-        if (req.DateOfBirth != null && req.DateOfBirth > DateTime.Today)
+        if (req.DateOfBirth != null && req.DateOfBirth.Value.Date > SchoolClock.Today)
             return new { message = "Date of birth can't be in the future.", field = "dateOfBirth" };
+        // India: a child is admitted from 3 years old (web / mobile show the same message under the box)
+        if (req.DateOfBirth != null && SchoolClock.Country.Code == Countries.IndiaCode
+            && req.DateOfBirth.Value.Date > SchoolClock.Today.AddYears(-IndiaSchool.MinAdmissionAge))
+            return new { message = $"The child must be at least {IndiaSchool.MinAdmissionAge} years old (born on or before {SchoolClock.Today.AddYears(-IndiaSchool.MinAdmissionAge):dd-MM-yyyy}).", field = "dateOfBirth" };
         var adm = req.AdmissionNo?.Trim();
         if (!string.IsNullOrEmpty(adm) && await _db.Students.AnyAsync(s => s.Id != id && s.AdmissionNo == adm))
             return new { message = $"Admission no. {adm} is already used.", field = "admissionNo" };
@@ -783,6 +790,7 @@ public class SchoolClassRequest
     public int? ClassTeacherId { get; set; }
     /// <summary>Other teachers of the class (they see its children and answer its parents too); null = unchanged.</summary>
     public List<int>? TeacherIds { get; set; }
+    /// <summary>Ignored: classes are listed by name (ClassOrder).</summary>
     public int  SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>India: standard ("6th"), section ("B") and medium; empty name = "6th-B".</summary>

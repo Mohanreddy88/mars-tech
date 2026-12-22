@@ -47,7 +47,8 @@
           </div>
           <div class="form-group">
             <label for="rg-dob">Date of birth @if (fromTc('dateOfBirth')) { <span class="from-tc">from TC</span> }</label>
-            <app-date-input inputId="rg-dob" [(ngModel)]="child.dateOfBirth" />
+            <app-date-input inputId="rg-dob" [(ngModel)]="child.dateOfBirth" [class.is-invalid]="!!dobError" />
+            @if (dobError) { <div class="field-error"><i class="bi bi-exclamation-circle"></i> {{ dobError }}</div> }
           </div>
           <div class="form-group">
             <label for="rg-gender">Gender @if (fromTc('gender')) { <span class="from-tc">from TC</span> }</label>

@@ -220,7 +220,6 @@ export class SchoolClassesComponent implements OnInit {
   openCreate(): void {
     this.editId = null;
     this.form = this.blank();
-    this.form.sortOrder = (this.classes.reduce((m, c) => Math.max(m, c.sortOrder), 0) || 0) + 1;
     if (this.isIndia) this.form.medium = 'English';
     this.nameFollows = true;
     this.modalError = '';

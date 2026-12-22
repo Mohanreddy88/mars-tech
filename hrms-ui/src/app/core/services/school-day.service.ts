@@ -199,3 +199,29 @@ export class SchoolDayService {
     return this.http.post<{ published: number }>(`${this.api}/reports/publish`, { date, studentIds });
   }
 }
+
+/** Youngest age for admission (India). */
+export const MIN_ADMISSION_AGE = 3;
+
+/**
+ * Date of birth problem for the child forms ('' = fine): never in the future, and in India the
+ * child must be at least 3 years old today (school time).
+ */
+export function dobProblem(dob: string | null | undefined, india: boolean): string {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(dob)) return '';
+  const d = dob.substring(0, 10), today = schoolToday();
+  if (d > today) return 'The date of birth can\'t be in the future.';
+  if (!india) return '';
+  const [y, m, day] = today.split('-');
+  const by = +y - MIN_ADMISSION_AGE;   // born on or before this day = 3 years old
+  return d > `${by}-${m}-${day}`
+    ? `The child must be at least ${MIN_ADMISSION_AGE} years old (born on or before ${day}-${m}-${by}).`
+    : '';
+}
+
+/** Scrolls a form box into view and puts the cursor in it (e.g. the date of birth with a problem). */
+export function focusField(id: string): void {
+  const el = document.getElementById(id) as HTMLInputElement | null;
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el?.focus({ preventScroll: true });
+}

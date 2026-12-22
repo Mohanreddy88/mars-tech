@@ -33,11 +33,12 @@ type MarksTab = 'enter' | 'results' | 'blank';
  * sheet (PDF / Excel) for teachers. Hall tickets are under Exams & Subjects → Hall tickets.
  */
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
+import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 
 @Component({
   selector: 'app-exam-marks',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent, ConfirmModalComponent],
   templateUrl: './exam-marks.component.html',
   styleUrls: ['../../school-shared.scss', './exam-marks.component.scss']
 })
@@ -248,7 +249,25 @@ export class ExamMarksComponent implements OnInit {
   /** Column number of a box (for keyboard moves): internal and written of a subject are two columns. */
   col(subIndex: number, part: 'main' | 'internal'): number { return this.split ? subIndex * 2 + (part === 'internal' ? 0 : 1) : subIndex; }
 
-  saveGrid(): void {
+  /** "Save marks": check the boxes, then ask in the app's own pop-up before saving. */
+  confirmSave = false;
+  pendingCells: GridCellSave[] = [];
+  get saveMessage(): string {
+    const n = this.pendingCells.length, kids = new Set(this.pendingCells.map(c => c.studentId)).size;
+    return `Are you sure you want to save the marks? ${n} mark${n === 1 ? '' : 's'} for ${kids} child${kids === 1 ? '' : 'ren'} `
+      + `in ${this.exam?.name ?? 'this exam'} will be saved, and results and progress cards will use them.`;
+  }
+
+  cancelSave(): void { this.confirmSave = false; this.pendingCells = []; }
+
+  confirmSaveGrid(): void {
+    const cells = this.pendingCells;
+    this.confirmSave = false;
+    this.pendingCells = [];
+    if (cells.length) this.sendGrid(cells);
+  }
+
+  askSave(): void {
     const g = this.grid;
     if (!g || !this.classId) return;
     const bad = this.rows.some(r => g.subjects.some(sub => this.badMain(this.cell(r, sub), sub) || this.badInternal(this.cell(r, sub), sub)));
@@ -266,7 +285,14 @@ export class ExamMarksComponent implements OnInit {
         cells.push({ studentId: r.id, subjectId: c.subjectId, absent,
           marks: this.split ? null : main, written: this.split ? main : null, internal });
       }
-    if (cells.length === 0) { this.dirty = false; this.toast.success('Marks', 'No changes.'); return; }
+    if (cells.length === 0) { this.dirty = false; this.toast.info('Marks', 'No changes to save — type or change some marks first.'); return; }
+    this.pendingCells = cells;
+    this.confirmSave = true;
+  }
+
+  private sendGrid(cells: GridCellSave[]): void {
+    const g = this.grid;
+    if (!g || !this.classId) return;
     this.saving = true;
     this.api.saveGrid(g.exam.id, this.classId, cells).subscribe({
       next: res => {
