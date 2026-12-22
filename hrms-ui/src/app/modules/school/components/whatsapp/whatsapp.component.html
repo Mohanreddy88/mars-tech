@@ -104,7 +104,7 @@
         <div class="wa-template">
           <div class="form-group mb-1">
             <label [for]="'wa-t-' + k">{{ kindLabels[k] }} — template name</label>
-            <input [id]="'wa-t-' + k" type="text" [(ngModel)]="form[templateField(k)]" maxlength="100" [placeholder]="suggestedNames[k] + ' (empty = not sent)'" spellcheck="false" autocomplete="off" />
+            <input [id]="'wa-t-' + k" type="text" [(ngModel)]="form[templateField(k)]" maxlength="100" [placeholder]="'Type the approved name, e.g. ' + suggestedNames[k] + ' — empty = not sent'" spellcheck="false" autocomplete="off" />
           </div>
           @if (help(k); as h) {
             <details>

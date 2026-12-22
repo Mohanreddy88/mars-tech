@@ -12,6 +12,7 @@ import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.c
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { dobProblem, focusField } from '../../../../core/services/school-day.service';
 /** India: the fees chosen at admission (Fee Structure of the year). */
 interface FeesStep {
   /** Set the fees now (off = later, under Fee Collection). */
@@ -117,6 +118,9 @@ export class RegistrationWizardComponent implements OnInit {
       this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.refreshAdmissionNo(); this.cdr.markForCheck(); }, error: () => {} });
   }
 
+  /** Date of birth problem shown under the box: not in the future, and (India) at least 3 years old today. */
+  get dobError(): string { return dobProblem(this.child.dateOfBirth, this.isIndia); }
+
   get autoAdmissionNo(): boolean { return this.isIndia && !!this.admissionOptions?.settings.auto; }
 
   /** India, automatic numbers: the number the child will get (the class decides the branch in a school group). */
@@ -188,6 +192,8 @@ export class RegistrationWizardComponent implements OnInit {
     this.error = '';
     if (this.step === 1) {
       if (!this.child.fullName.trim()) { this.error = "Enter the child's name."; return; }
+      // Shown under the date box only (it goes away as soon as the date is right)
+      if (this.dobError) { focusField('rg-dob'); return; }
       const ph = splitPhone(this.child.emergencyContactPhone);
       const problem = phoneProblem(ph.country, ph.national);
       if (problem) { this.error = 'Emergency contact phone: ' + problem; return; }

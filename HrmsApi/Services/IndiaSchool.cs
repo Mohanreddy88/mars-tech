@@ -11,6 +11,9 @@ namespace HrmsApi.Services;
 /// </summary>
 public static class IndiaSchool
 {
+    /// <summary>Youngest age for admission (years, on the school's today). Web: MIN_ADMISSION_AGE.</summary>
+    public const int MinAdmissionAge = 3;
+
     /// <summary>Telangana's social categories (BC groups A–E as in Telangana / Andhra Pradesh).</summary>
     public static readonly string[] Categories = { "OC", "BC-A", "BC-B", "BC-C", "BC-D", "BC-E", "SC", "ST" };
 

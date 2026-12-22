@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { BranchService } from '../../../../core/services/branch.service';
 import { FormsModule } from '@angular/forms';
 import {
@@ -17,7 +17,7 @@ import { rm } from '../../../../core/services/school-fees.service';
  *     strip saying whether Razorpay is connected / test mode / on for parents;
  *   • ⚙ settings (head office, once): connect the school's own Razorpay account (its bank account is
  *     set in Razorpay), the webhook, and "Pay online" / part payments for parents.
- * Paid ones are ordinary receipts (Fee Collection). The address keeps the screen (?tab=online&view=settings).
+ * Paid ones are ordinary receipts (Fee Collection). Always opens on the daily screen; Settings only after a click on Settings.
  */
 @Component({
   selector: 'app-online-payments',
@@ -33,7 +33,6 @@ export class OnlinePaymentsComponent implements OnInit {
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private branches = inject(BranchService);
-  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
 
@@ -74,7 +73,6 @@ export class OnlinePaymentsComponent implements OnInit {
   refundError = '';
 
   ngOnInit(): void {
-    if (this.route.snapshot.queryParamMap.get('view') === 'settings' && this.canSetUp) this.view = 'settings';
     this.loadSettings();
     this.loadList();
   }
@@ -83,7 +81,7 @@ export class OnlinePaymentsComponent implements OnInit {
     this.view = view;
     if (view === 'settings' && this.settings) this.useSettings(this.settings);   // fresh form
     if (view === 'payments') this.loadList();
-    this.location.replaceState(this.router.url.split('?')[0], view === 'settings' ? 'tab=online&view=settings' : 'tab=online');
+    this.location.replaceState(this.router.url.split('?')[0], 'tab=online');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }
 

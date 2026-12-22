@@ -91,7 +91,7 @@
                   <option [ngValue]="null">All subjects</option>
                   @for (s of g.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }} only</option> }
                 </select>
-                <button class="btn btn-primary btn-sm" (click)="saveGrid()" [disabled]="saving || !dirty || locked">
+                <button class="btn btn-primary btn-sm" (click)="askSave()" [disabled]="saving || locked">
                   @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save marks
                 </button>
               </div>
@@ -241,3 +241,14 @@
     }
   }
 </div>
+
+<app-confirm-modal
+  [show]="confirmSave"
+  title="Save marks"
+  [message]="saveMessage"
+  confirmText="Yes, save marks"
+  cancelText="Cancel"
+  variant="info"
+  (confirmed)="confirmSaveGrid()"
+  (cancelled)="cancelSave()">
+</app-confirm-modal>

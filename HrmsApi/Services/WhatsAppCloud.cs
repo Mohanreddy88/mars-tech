@@ -145,6 +145,7 @@ public sealed class WhatsAppCloudApi : IWhatsAppApi
             10 or 200 => "The access token doesn't have permission to send from this number (give the system user whatsapp_business_messaging).",
             100 when (message ?? "").Contains("phone", StringComparison.OrdinalIgnoreCase) => "Check the Phone number ID (WhatsApp Manager → API setup).",
             131026 => "This number is not on WhatsApp (or can't receive messages).",
+            131030 => "Meta's test number can only send to numbers on its list: add this mobile in developers.facebook.com → your app → Try it out → To → Manage phone number list.",
             131047 => "More than 24 hours since the parent last wrote: only approved templates can be sent.",
             131051 => "This message type isn't supported.",
             132000 => "The template's number of {{ }} values doesn't match what was sent. Check the template in WhatsApp Manager.",
