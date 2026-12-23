@@ -223,10 +223,60 @@
                 <button class="btn btn-sm btn-link p-0" (click)="slip(c, 'a5')">Slip</button>
               </div>
             }
-            <div class="cell-sub mt-2">These fees still show as due below. Mark the cheque cleared or bounced under <a routerLink="/school/fees" [queryParams]="{ tab: 'cheques' }">Cheques</a>.</div>
+            <div class="cell-sub mt-2">These fees stay due until the bank clears it. Mark the cheque cleared or bounced under <a routerLink="/school/fees" [queryParams]="{ tab: 'cheques' }">Cheques</a>.</div>
           </div>
         }
 
+        <!-- Nothing to collect now: say so, so the same fees aren't taken twice -->
+        @if (!showPay && s.status; as st) {
+          <div class="table-card mt-3 p-3 counter-status" [class.ok]="st.state === 'Paid'" [class.wait]="st.state === 'ChequeWaiting'">
+            @switch (st.state) {
+              @case ('Paid') {
+                <h5><i class="bi bi-check-circle-fill"></i> All fees collected{{ st.year ? ' for ' + st.year : '' }}</h5>
+                <div>Total paid <strong>{{ st.paid | money }}</strong>
+                  @if (st.lastReceipt; as r) { · last receipt <strong>{{ r.familyReceiptNo || r.receiptNo }}</strong> on {{ r.paidOn | date: 'd MMM yyyy' }} }
+                </div>
+              }
+              @case ('NotDueYet') {
+                <h5><i class="bi bi-calendar-check"></i> Nothing due now</h5>
+                @if (st.next; as n) { <div>Next: {{ n.label }}, <strong>{{ n.balance | money }}</strong>, due {{ n.dueDate | date: 'd MMM yyyy' }}</div> }
+              }
+              @case ('ChequeWaiting') {
+                <h5><i class="bi bi-hourglass-split"></i> Cheque waiting for the bank</h5>
+                <div>It covers everything due now, so there is nothing to collect. The receipt is made when you mark it cleared.</div>
+              }
+              @case ('NoFees') {
+                <h5><i class="bi bi-tag"></i> No fees set yet</h5>
+                <div>This student has no fees. Set them first, then collect.</div>
+              }
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+              @if (st.lastReceipt && st.state !== 'NoFees') {
+                <button class="btn btn-sm btn-outline-success" (click)="print(st.lastReceipt.id, 'a4', st.lastReceipt.familyReceiptNo, true)"><i class="bi bi-printer"></i> Print receipt</button>
+              }
+              @if (st.invoices.length) {
+                <button class="btn btn-sm btn-outline-secondary" (click)="showInvoices = !showInvoices" [attr.aria-expanded]="showInvoices"><i class="bi bi-receipt"></i> {{ showInvoices ? 'Hide invoices' : 'View invoices' }}</button>
+              }
+              @switch (st.state) {
+                @case ('NotDueYet') { <button class="btn btn-sm btn-outline-primary" (click)="openPay()">Collect early</button> }
+                @case ('ChequeWaiting') { <button class="btn btn-sm btn-link" (click)="confirmPay = true">Take another payment</button> }
+                @case ('NoFees') { <button class="btn btn-sm btn-success" (click)="openSetFee()"><i class="bi bi-tag"></i> Set fee</button>
+                  <button class="btn btn-sm btn-link" (click)="openPay()">Take advance payment</button> }
+                @default { <button class="btn btn-sm btn-link" (click)="openPay()">Take advance payment</button> }
+              }
+            </div>
+            @if (showInvoices) {
+              <div class="mt-2">
+                @for (i of st.invoices; track i.id) {
+                  <div class="wa-line"><span>{{ i.label }}<span class="cell-sub d-block">{{ i.invoiceNo }}</span></span>
+                    <span><strong>{{ i.total | money }}</strong> <button class="btn btn-sm btn-link p-0 ms-2" (click)="invoicePdf(i)">Open</button></span></div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (showPay) {
         <!-- Months / terms -->
         <div class="table-card mt-3">
           @if (payForOptions.length > 0) {
@@ -257,7 +307,8 @@
                 @if (familyMode) {
                   <tr class="child-head"><td colspan="5"><i class="bi bi-person"></i> {{ c.student.fullName }}
                     <span class="cell-sub">{{ c.student.className }}</span>
-                    @if (c.months.length === 0) { <span class="cell-sub"> — nothing due</span> }</td></tr>
+                    @if (c.months.length === 0) { <span class="cell-sub"> — nothing due</span> }
+                    @if (c.status?.state === 'ChequeWaiting') { <span class="tag warn ms-1">Cheque waiting for the bank</span> }</td></tr>
                 }
                 @for (m of c.months; track m.id) { @if (payFor === 'All' || keyOf(m) === payFor) {
                   <tr (click)="toggle(m)" class="pick-row" [class.picked]="selected.has(m.id)">
@@ -360,6 +411,8 @@
             {{ collectLabel }}
           </button>
         </div>
+
+        }
 
         <!-- Recent receipts -->
         @if (s.receipts.length > 0) {
@@ -699,3 +752,14 @@
     </div>
   </div>
 }
+
+<app-confirm-modal
+  [show]="confirmPay"
+  title="A cheque is already waiting"
+  message="A cheque for these fees is with the bank. If you collect now and the cheque clears too, the extra is kept as advance. Take another payment?"
+  confirmText="Take another payment"
+  cancelText="Go back"
+  variant="warning"
+  (confirmed)="openPay()"
+  (cancelled)="confirmPay = false">
+</app-confirm-modal>

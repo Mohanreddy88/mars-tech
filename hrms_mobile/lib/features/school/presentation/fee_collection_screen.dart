@@ -9,6 +9,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/fee_collection.dart';
+import '../data/school_repository.dart';
 import 'fee_cheques_screen.dart';
 import 'school_avatar.dart';
 import 'school_widgets.dart';
@@ -198,6 +199,8 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
   late String _paidOn;
   bool _amountEdited = false;
   bool _saving = false;
+  /// The office chose to take money although nothing has to be collected now.
+  bool _payOpen = false;
 
   @override
   void initState() {
@@ -221,6 +224,7 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
       if (!mounted) return;
       setState(() {
         _s = s;
+        _payOpen = false;
         _paidOn = s.today;
         _amountEdited = false;
         _useAdvance = true;
@@ -268,6 +272,94 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
     if (_amountEdited) return;
     final v = _tickedDue - _advanceUsed;
     _amount.text = v <= 0 ? '' : (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2));
+  }
+
+  /// Take money although nothing is due now: an advance, a later term early, or besides a waiting cheque.
+  Future<void> _openPay(CounterStatus st) async {
+    if (st.state == 'ChequeWaiting') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('A cheque is already waiting'),
+          content: const Text('A cheque for these fees is with the bank. If you collect now and the cheque clears too, the extra is kept as advance.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Go back')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Take another payment')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() {
+      _payOpen = true;
+      // Monthly fees paid early: start with the next month
+      if (_ticked.isEmpty && _s!.due.isNotEmpty) _ticked.add(_s!.due.first.id);
+      _refreshAmount();
+    });
+  }
+
+  /// Nothing to collect now: say so, so the same fees aren't taken twice.
+  Widget _statusCard(CounterStatus st) {
+    final (icon, color, title, text) = switch (st.state) {
+      'Paid' => (Icons.check_circle, const Color(0xFF16A34A), 'All fees collected${st.year != null ? ' for ${st.year}' : ''}',
+          ['Total paid ${Fmt.money(st.paid)}', if (st.lastReceipt != null) 'last receipt ${st.lastReceipt!.no} on ${_date(st.lastReceipt!.paidOn)}'].join(' · ')),
+      'NotDueYet' => (Icons.event_available, const Color(0xFF475569), 'Nothing due now',
+          'Next: ${st.nextLabel ?? ''}, ${Fmt.money(st.nextBalance)}, due ${_date(st.nextDue)}'),
+      'ChequeWaiting' => (Icons.hourglass_bottom, const Color(0xFFB45309), 'Cheque waiting for the bank',
+          'It covers everything due now, so there is nothing to collect. The receipt is made when you mark it cleared.'),
+      _ => (Icons.sell_outlined, const Color(0xFF475569), 'No fees set yet', 'This student has no fees. Set them on the website, then collect.'),
+    };
+    final receipt = st.lastReceipt;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color))),
+          ]),
+          const SizedBox(height: 6),
+          Text(text),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            if (receipt != null && st.state != 'NoFees')
+              OutlinedButton.icon(
+                onPressed: () => openBytes(context, () => ref.read(feeCollectionRepositoryProvider).receiptPdf(receipt.id, duplicate: true),
+                    _receiptFile(receipt.no, duplicate: true)),
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Print receipt'),
+              ),
+            TextButton(
+              onPressed: () => _openPay(st),
+              child: Text(switch (st.state) {
+                'NotDueYet' => 'Collect early',
+                'ChequeWaiting' => 'Take another payment',
+                _ => 'Take advance payment',
+              }),
+            ),
+          ]),
+          if (st.invoices.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              title: const Text('View invoices'),
+              children: [
+                for (final i in st.invoices)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(i.label),
+                    subtitle: Text(i.no),
+                    trailing: Text(Fmt.money(i.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    onTap: () => openBytes(context, () => ref.read(schoolRepositoryProvider).invoicePdf(i.id), '${i.no}.pdf'),
+                  ),
+              ],
+            ),
+        ]),
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -393,6 +485,8 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final kinds = _kinds(s);
+    final st = s.status;
+    final showPay = _payOpen || st == null || st.state == 'Due';
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
       children: [
@@ -443,11 +537,13 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
               dense: true,
               leading: const Icon(Icons.hourglass_bottom),
               title: Text('Cheque ${c.chequeNo} · ${Fmt.money(c.amount)}'),
-              subtitle: Text('Received ${_date(c.receivedOn)}, waiting for the bank. These fees still show as due.'),
+              subtitle: Text('Received ${_date(c.receivedOn)}, waiting for the bank. The fees stay due until then.'),
             ),
           ),
         ],
         const SizedBox(height: 16),
+        if (!showPay) _statusCard(st),
+        if (showPay) ...[
         Text('Due', style: theme.textTheme.titleSmall),
         if (s.due.isEmpty)
           const Padding(padding: EdgeInsets.all(16), child: Text('Nothing is due. Money taken now is kept as advance.'))
@@ -585,6 +681,7 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
               : const Icon(Icons.receipt_long_outlined),
           label: Text(_method == 'Cheque' ? 'Save the cheque' : 'Collect and make receipt'),
         ),
+        ],
         if (s.receipts.isNotEmpty) ...[
           const SizedBox(height: 20),
           Text('Recent receipts', style: theme.textTheme.titleSmall),

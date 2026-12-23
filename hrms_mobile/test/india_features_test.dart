@@ -76,6 +76,19 @@ void main() {
     expect(s.parents.single.relationship, 'Father');
   });
 
+  test('fee collection: everything paid, and an older server without a status', () {
+    final s = FeeStudent.fromJson({
+      'student': {'id': 3, 'fullName': 'Ravi'}, 'today': '2026-12-17',
+      'status': {'state': 'Paid', 'year': '2026-27', 'billed': 26000, 'paid': 26000, 'next': null,
+        'lastReceipt': {'id': 9, 'receiptNo': 'RCT-9', 'familyReceiptNo': null, 'paidOn': '2026-12-15'},
+        'invoices': [{'id': 11, 'invoiceNo': 'INV-11', 'label': 'School fees 2026-27', 'total': 26000}]},
+    });
+    expect(s.status!.state, 'Paid');
+    expect(s.status!.lastReceipt!.no, 'RCT-9');
+    expect(s.status!.invoices.single.total, 26000);
+    expect(FeeStudent.fromJson({'student': {'id': 3}}).status, isNull);
+  });
+
   test('fee collection: only a cheque = no receipt yet, the cheque waits for the bank', () {
     final cheque = {'id': 7, 'slipNo': 'CHQ-202612-0001', 'studentName': 'Ravi', 'paidFor': 'Tuition fee', 'amount': 10000,
       'chequeNo': '123456', 'bankName': 'SBI', 'chequeDate': '2026-12-20', 'receivedOn': '2026-12-17'};
