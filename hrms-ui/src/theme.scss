@@ -255,6 +255,8 @@ main.page-content {
     font-size: 16px; color: #64748b; &:hover { background: rgba(15, 23, 42, .06); color: #0f172a; }
   }
   .modal-form, .modal-content > .modal-body { padding: 16px 20px !important; }
+  // A form part inside another form (admission details, fee plan): lined up with the fields around it
+  .modal-form.embedded { padding: 0 !important; }
   .modal-footer-row, .modal-content > .modal-footer {
     padding: 12px 20px !important; border-top: 1px solid #eef2f7 !important; background: #f8fafc; gap: 8px;
     border-radius: 0 0 18px 18px;

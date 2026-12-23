@@ -122,6 +122,12 @@ class _ParentInvoicesTabState extends ConsumerState<_ParentInvoicesTab> with Aut
                         color: Colors.white, size: 36),
                   ]),
                 ),
+                for (final c in f.cheques)
+                  _Banner(
+                    color: const Color(0xFFFFFBEB),
+                    text: 'The school received your cheque ${c.chequeNo} for ${Fmt.money(c.amount)} on ${_due(c.receivedOn)}. '
+                        'The fees show as due until the bank clears it; your receipt comes then.',
+                  ),
                 if (f.paymentInstructions != null && f.outstanding > 0) ...[
                   const SizedBox(height: 12),
                   Card(
@@ -358,6 +364,7 @@ class _PaymentSheet extends ConsumerStatefulWidget {
 class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
   late final _amount = TextEditingController(text: widget.invoice.balance.toStringAsFixed(2));
   final _ref = TextEditingController();
+  final _bank = TextEditingController();
   String _method = 'Cash';
   String _date = schoolToday();
   bool _saving = false;
@@ -367,6 +374,7 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
   void dispose() {
     _amount.dispose();
     _ref.dispose();
+    _bank.dispose();
     super.dispose();
   }
 
@@ -382,9 +390,13 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
     });
     try {
       final inv = await ref.read(schoolRepositoryProvider).addPayment(widget.invoice.id,
-          amount: amount, paidOn: _date, method: _method, reference: _ref.text.trim().isEmpty ? null : _ref.text.trim());
+          amount: amount, paidOn: _date, method: _method, reference: _ref.text.trim().isEmpty ? null : _ref.text.trim(),
+          bankName: _method == 'Cheque' && _bank.text.trim().isNotEmpty ? _bank.text.trim() : null);
       if (mounted) {
-        toast(context, 'Payment recorded. Receipt ${inv.payments.isEmpty ? '' : inv.payments.last.receiptNo}');
+        // India: a cheque is no payment until the bank clears it
+        toast(context, inv.payments.length > widget.invoice.payments.length || _method != 'Cheque'
+            ? 'Payment recorded. Receipt ${inv.payments.isEmpty ? '' : inv.payments.last.receiptNo}'
+            : 'Cheque saved. It waits for the bank under Fee collection → Cheques to clear.');
         Navigator.pop(context, inv);
       }
     } catch (e) {
@@ -429,7 +441,12 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
             if (d != null) setState(() => _date = dateToYmd(d));
           },
         ),
-        TextField(controller: _ref, maxLength: 100, decoration: const InputDecoration(labelText: 'Reference (optional)')),
+        TextField(
+            controller: _ref,
+            maxLength: 100,
+            decoration: InputDecoration(labelText: _method == 'Cheque' ? 'Cheque no.' : 'Reference (optional)')),
+        if (_method == 'Cheque')
+          TextField(controller: _bank, maxLength: 100, decoration: const InputDecoration(labelText: 'Bank (optional)')),
         FilledButton(
           onPressed: _saving ? null : _save,
           child: _saving

@@ -258,10 +258,10 @@ class SchoolRepository {
       });
 
   Future<Invoice> addPayment(int invoiceId, {required double amount, required String paidOn,
-          required String method, String? reference}) =>
+          required String method, String? reference, String? bankName}) =>
       _call(() async {
         final r = await _dio.post<Map<String, dynamic>>('school/fees/invoices/$invoiceId/payments',
-            data: {'amount': amount, 'paidOn': paidOn, 'method': method, 'reference': reference});
+            data: {'amount': amount, 'paidOn': paidOn, 'method': method, 'reference': reference, if (bankName != null) 'bankName': bankName});
         return Invoice.fromJson(r.data!);
       });
 

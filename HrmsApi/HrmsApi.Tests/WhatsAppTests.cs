@@ -16,6 +16,7 @@ namespace HrmsApi.Tests;
 ///   Lasya (1) and Arjun (2) share their mother Swathi (+91 98765 43210); Lasya's father Ravi has no phone.
 ///   Lasya: ₹2,000 overdue + ₹2,000 due next month. Arjun: ₹1,500 overdue.
 /// </summary>
+[Collection("Message sending")]   // one sender at a time (a shared lock), so never beside SmsTests
 public class WhatsAppTests
 {
     private const int Lasya = 1, Arjun = 2;

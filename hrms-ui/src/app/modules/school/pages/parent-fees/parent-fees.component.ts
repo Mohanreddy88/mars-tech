@@ -7,6 +7,7 @@ import { SchoolService } from '../../../../core/services/school.service';
 import { SchoolFeesService, InvoiceDetail, PaymentClaim, PAYMENT_METHODS, rm } from '../../../../core/services/school-fees.service';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { country } from '../../../../core/country';
+import { CHEQUE_ERROR, validChequeNo } from '../../../../shared/india-ids';
 import { ToastService } from '../../../../core/services/toast.service';
 import { PriceTermsComponent } from '../../components/price-terms/price-terms.component';
 import { OnlinePaymentsService, OnlinePaymentResult, OnlinePayOptions } from '../../../../core/services/online-payments.service';
@@ -52,6 +53,8 @@ export class ParentFeesComponent implements OnInit, OnDestroy {
 
   invoices: InvoiceDetail[] = [];
   outstanding = 0;
+  /** Cheques the school holds until the bank clears them. */
+  cheques: { chequeNo: string; amount: number; receivedOn: string }[] = [];
   instructions: string | null = null;
   loading = true;
 
@@ -111,6 +114,7 @@ export class ParentFeesComponent implements OnInit, OnDestroy {
         this.outstanding = r.outstanding;
         this.instructions = r.paymentInstructions;
         this.onlinePay = r.onlinePay;
+        this.cheques = r.cheques ?? [];
         this.loading = false;
         // Unpaid ones start opened
         if (!quiet) this.unpaid.forEach(i => this.open.add(i.id));
@@ -149,11 +153,15 @@ export class ParentFeesComponent implements OnInit, OnDestroy {
     this.payError = '';
   }
 
+  /** India: a cheque number has exactly 6 digits. */
+  get cheque(): boolean { return country().code === 'IN' && this.pay.method === 'Cheque'; }
+
   submitPay(): void {
     const i = this.paying;
     if (!i) return;
     if (!(this.pay.amount > 0)) { this.payError = 'Enter the amount you paid.'; return; }
     if (this.pay.amount > i.balance) { this.payError = 'That is more than the balance (' + rm(i.balance) + ').'; return; }
+    if (this.cheque && this.pay.reference.trim() && !validChequeNo(this.pay.reference)) { this.payError = CHEQUE_ERROR; return; }
     this.paySaving = true;
     this.payError = '';
     this.fees.createClaim(i.id, {

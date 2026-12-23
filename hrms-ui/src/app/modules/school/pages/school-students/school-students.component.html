@@ -233,6 +233,31 @@
             </div>
           }
 
+          <!-- India: the yearly fees — set here when they were left out at admission -->
+          @if (isIndia && isAdmin && editing) {
+            <div class="section-title">Fees</div>
+            <div class="span-2">
+              @if (plans == null) {
+                <div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span> Loading the fees…</div>
+              } @else {
+                @for (p of plans; track p.id) {
+                  <div class="fee-line">
+                    <span><strong>{{ p.yearName }}</strong>{{ p.className ? ' · ' + p.className : '' }} <span class="cell-sub">tuition {{ p.netTuition | money }}{{ p.transportFee ? ', transport ' + (p.transportFee | money) : '' }}</span></span>
+                    <span>{{ p.total | money }} · paid {{ p.paid | money }} · <strong>balance {{ p.balance | money }}</strong></span>
+                  </div>
+                } @empty {
+                  <div class="alert alert-warning py-2 mb-2">No fees are set for {{ editing.fullName }} yet.</div>
+                }
+                <button type="button" class="btn btn-sm mt-1" [class.btn-success]="!plans.length" [class.btn-outline-secondary]="plans.length" (click)="setFees = true">
+                  <i class="bi bi-cash-coin"></i> {{ plans.length ? 'Set fees for another year' : 'Set fees' }}
+                </button>
+                @if ((form.classId || null) !== (editing.classId || null)) {
+                  <div class="hint">You changed the class: press Save first, so the fees are taken from the new class.</div>
+                }
+              }
+            </div>
+          }
+
           <div class="section-title">Parents</div>
           <div class="hint span-2" style="margin-top:-4px">Mother and father are required. For a single parent, tick "No … on record".
             For brothers and sisters, choose the same parents.</div>
@@ -247,6 +272,10 @@
                     <input type="text" [(ngModel)]="quickName" placeholder="Full name" maxlength="150" />
                     <app-phone-input [inputId]="'qa-' + side.rel" [(ngModel)]="quickPhone" />
                     <input type="email" [(ngModel)]="quickEmail" placeholder="Email (for the parent app login, optional)" maxlength="150" />
+                    @if (isIndia) {
+                      <input type="text" [(ngModel)]="quickQualification" placeholder="Qualification (optional)" aria-label="Qualification" maxlength="100" />
+                      <input type="text" [(ngModel)]="quickOccupation" placeholder="Occupation (optional)" aria-label="Occupation" maxlength="100" />
+                    }
                     <div>
                       <button type="button" class="btn btn-sm btn-primary me-1" (click)="saveQuickParent(side.rel)" [disabled]="quickSaving || !quickName.trim()">
                         @if (quickSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Add {{ side.rel.toLowerCase() }}
@@ -335,3 +364,8 @@
   (confirmed)="remove()"
   (cancelled)="confirmDelete = null">
 </app-confirm-modal>
+
+@if (setFees && editing) {
+  <app-set-fees-dialog [studentId]="editing.id" [studentName]="editing.fullName" [classId]="editing.classId" [className]="editing.className ?? null"
+                       (closed)="feesClosed($event)" />
+}

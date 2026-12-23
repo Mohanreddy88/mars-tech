@@ -18,8 +18,9 @@ import { country } from '../../../../core/country';
 import { SchoolService } from '../../../../core/services/school.service';
 import { BranchService, Branch } from '../../../../core/services/branch.service';
 
+import { aadhaarProblem, formatAadhaar } from '../../../../shared/india-ids';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
-/** NRIC: exactly 12 digits. Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
+/** NRIC: exactly 12 digits. Aadhaar: 12 digits with a check digit (shared/india-ids.ts). Passport: 8–10 letters or digits. Mobile: see shared/phone.ts. */
 const NRIC_PATTERN     = /^\d{12}$/;
 const PASSPORT_PATTERN = /^[A-Za-z0-9]{8,10}$/;
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -121,11 +122,11 @@ export class EmployeeFormComponent implements OnInit {
       joinDate:       ['', [Validators.required]],
       salary:         [0,  [Validators.required, Validators.min(0)]],
       isActive:       [true],
-      idType:         [(country().code === 'IN' ? 'PAN' : 'NRIC') as IdType, [Validators.required]],
+      idType:         [(country().code === 'IN' ? 'Aadhaar' : 'NRIC') as IdType, [Validators.required]],
       icPassport:     [''],    // NRIC or passport number — rules set by applyIdType()
       idCountry:      [{ value: 'Malaysia', disabled: true }],
       dateOfBirth:    ['', [Validators.required, dobValidator]],
-      taxNumber:      [''],    // Tax Identification Number
+      taxNumber:      ['', country().code === 'IN' ? [Validators.pattern(PAN_PATTERN)] : []],    // Tax Identification Number
       bankId:         [null],  // FK to BankMaster
       accountNumber:  [''],    // Bank account number
       profilePicture: [''],    // Profile picture URL/path
@@ -220,6 +221,7 @@ export class EmployeeFormComponent implements OnInit {
           idType:         emp.idType || this.defaultIdType,
           mobile:         joinPhone(emp.phoneCountryCode, emp.phone)
         }, { emitEvent: false });
+        this.savedAadhaar = emp.idType === 'Aadhaar' ? emp.icPassport : null;
         this.applyIdType(emp.idType || this.defaultIdType);
         if (emp.idType === 'Passport') this.form.get('idCountry')!.setValue(emp.idCountry ?? '');
         // Set preview URL for existing profile picture
@@ -330,16 +332,37 @@ export class EmployeeFormComponent implements OnInit {
 
   /** India: PAN instead of NRIC, PF / ESI fields instead of the EPF rate overrides. */
   readonly isIndia = country().code === 'IN';
-  get defaultIdType(): IdType { return this.isIndia ? 'PAN' : 'NRIC'; }
+  get defaultIdType(): IdType { return this.isIndia ? 'Aadhaar' : 'NRIC'; }
+  get isAadhaar(): boolean { return this.form.get('idType')!.value === 'Aadhaar'; }
+  /** The masked Aadhaar number already saved ("XXXX XXXX 1234"): sent back as it is = not changed. */
+  savedAadhaar: string | null = null;
+
+  private aadhaarValidator = (c: AbstractControl): ValidationErrors | null => {
+    if (!c.value || c.value === this.savedAadhaar) return null;
+    const p = aadhaarProblem(c.value);
+    return p ? { aadhaar: p } : null;
+  };
+
+  /** Clicking into the masked number starts a new one; leaving it empty keeps the saved one. */
+  onIdFocus(): void { const c = this.form.get('icPassport')!; if (this.isAadhaar && this.savedAadhaar && c.value === this.savedAadhaar) c.setValue(''); }
+  onIdBlur(): void { const c = this.form.get('icPassport')!; if (this.isAadhaar && this.savedAadhaar && !c.value) c.setValue(this.savedAadhaar); }
 
   /**
+   * Aadhaar  → 12 digits with a check digit, country India (field disabled)
+   * PAN      → ABCDE1234F, country India
    * NRIC     → 12 digits, country fixed to Malaysia (field disabled)
    * Passport → 8–10 letters/digits, country dropdown enabled and required
    */
   applyIdType(type: IdType, userChanged = false): void {
     const id      = this.form.get('icPassport')!;
     const country = this.form.get('idCountry')!;
-    if (type === 'PAN') {
+    if (type === 'Aadhaar') {
+      id.setValidators([Validators.required, this.aadhaarValidator]);
+      country.clearValidators();
+      country.setValue('India');
+      country.disable({ emitEvent: false });
+      if (userChanged && this.savedAadhaar) id.setValue(this.savedAadhaar, { emitEvent: false });
+    } else if (type === 'PAN') {
       id.setValidators([Validators.required, Validators.pattern(PAN_PATTERN)]);
       country.clearValidators();
       country.setValue('India');
@@ -347,7 +370,7 @@ export class EmployeeFormComponent implements OnInit {
     } else if (type === 'Passport') {
       id.setValidators([Validators.required, Validators.pattern(PASSPORT_PATTERN)]);
       country.setValidators([Validators.required]);
-      if (userChanged || country.value === 'Malaysia') country.setValue('');
+      if (userChanged || country.value === 'Malaysia' || country.value === 'India') country.setValue('');
       country.enable({ emitEvent: false });
     } else {
       id.setValidators([Validators.required, Validators.pattern(NRIC_PATTERN)]);
@@ -363,6 +386,11 @@ export class EmployeeFormComponent implements OnInit {
   onIdInput(): void {
     const ctrl = this.form.get('icPassport')!;
     const v = String(ctrl.value ?? '');
+    if (this.isAadhaar) {
+      const text = formatAadhaar(v);
+      if (text !== v) ctrl.setValue(text);
+      return;
+    }
     const clean = this.isPassport || this.isPan
       ? v.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10)
       : v.replace(/\D/g, '').slice(0, 12);
@@ -398,12 +426,24 @@ export class EmployeeFormComponent implements OnInit {
     return c.errors['dob'] ?? 'Enter a valid date';
   }
 
+  get idLabel(): string { return this.isAadhaar ? 'Aadhaar number' : this.isPan ? 'PAN' : this.isPassport ? 'Passport number' : this.isIndia ? 'ID number' : 'NRIC / Passport No.'; }
+
+  /** PAN box for TDS: capitals, letters and digits only. */
+  onPanInput(): void {
+    if (!this.isIndia) return;
+    const c = this.form.get('taxNumber')!, v = String(c.value ?? '');
+    const clean = v.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
+    if (clean !== v) c.setValue(clean);
+  }
+
   /** Inline message under the ID number, or '' when it is valid. */
   get idError(): string {
     const c = this.form.get('icPassport')!;
     if (!c.errors) return '';
     if (c.errors['server']) return c.errors['server'];
-    if (c.errors['required']) return this.isPassport ? 'Passport number is required' : 'NRIC number is required';
+    if (c.errors['required']) return `${this.idLabel} is required`;
+    if (c.errors['aadhaar']) return c.errors['aadhaar'];
+    if (this.isPan) return 'PAN has 10 characters: 5 letters, 4 digits, 1 letter';
     const len = String(c.value ?? '').length;
     return this.isPassport
       ? `Passport number must be 8–10 letters or numbers (${len} entered)`

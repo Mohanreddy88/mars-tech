@@ -2,6 +2,7 @@ import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
+import { Observable } from 'rxjs';
 import { SchoolService, SchoolClass } from '../../../../core/services/school.service';
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -17,7 +18,12 @@ import { TeacherClassesComponent } from '../../components/teacher-classes/teache
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, TeacherClassesComponent],
   templateUrl: './school-classes.component.html',
-  styleUrls: ['../../school-shared.scss']
+  styleUrls: ['../../school-shared.scss'],
+  styles: [`
+    .order-col { width: 64px; white-space: nowrap; }
+    .btn-order { width: 24px; height: 24px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; color: var(--area, #1e3a8a); font-size: 12px;
+      &:hover:not(:disabled) { background: var(--area-tint, #eef2ff); } &:disabled { opacity: .35; } }
+  `]
 })
 export class SchoolClassesComponent implements OnInit {
   private school = inject(SchoolService);
@@ -75,6 +81,38 @@ export class SchoolClassesComponent implements OnInit {
   }
   get mediumsInUse(): string[] { return [...new Set(this.classes.map(c => c.medium).filter((m): m is string => !!m))].sort(); }
   get noTeacherCount(): number { return this.classes.filter(c => c.isActive && !c.classTeacherName).length; }
+
+  // ── Order ──
+  ordering = false;
+  /** The arrows show while every class is listed (no search or filter on). */
+  get canOrder(): boolean { return this.classes.length > 1 && this.shownClasses.length === this.classes.length; }
+  /** "After …" choices of the form: the other classes (of the class's branch). */
+  get placeChoices(): SchoolClass[] {
+    return this.classes.filter(c => c.id !== this.editId && (!this.pickBranch || this.form.branchId == null || c.branchId === this.form.branchId));
+  }
+
+  move(index: number, by: 1 | -1): void {
+    const list = [...this.classes];
+    const to = index + by;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+    this.classes = list;
+    this.saveOrder(this.school.orderClasses(list.map(c => c.id)));
+  }
+
+  autoOrder(): void { this.saveOrder(this.school.autoOrderClasses(), true); }
+
+  private saveOrder(req: Observable<void>, reload = false): void {
+    this.ordering = true;
+    req.subscribe({
+      next: () => {
+        this.ordering = false;
+        if (reload) { this.toast.success('Classes', 'The classes are in automatic order again.'); this.load(); }
+        this.cdr.markForCheck();
+      },
+      error: err => { this.ordering = false; this.toast.error('Classes', err?.error?.message ?? 'Could not save the order.'); this.load(); }
+    });
+  }
 
   clearFilters(): void {
     this.search = '';
@@ -165,7 +203,9 @@ export class SchoolClassesComponent implements OnInit {
       // India: standard + section + medium ("6th-B")
       standard: null as string | null, section: null as string | null, medium: null as string | null,
       // School groups: the class's branch (head office on "All branches")
-      branchId: null as number | null
+      branchId: null as number | null,
+      // Place in the lists: null = automatic / unchanged, 0 = first, else after that class
+      placeAfterId: null as number | null
     };
   }
 
@@ -229,7 +269,7 @@ export class SchoolClassesComponent implements OnInit {
   openEdit(c: SchoolClass): void {
     this.editId = c.id;
     this.form = { name: c.name, description: c.description ?? '', classTeacherId: c.classTeacherId, teacherIds: [...(c.teacherIds ?? [])], sortOrder: c.sortOrder, isActive: c.isActive,
-      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null, branchId: c.branchId ?? null };
+      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null, branchId: c.branchId ?? null, placeAfterId: null };
     this.nameFollows = false;
     this.onNameTyped();
     this.modalError = '';

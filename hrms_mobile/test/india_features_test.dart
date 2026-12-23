@@ -76,6 +76,18 @@ void main() {
     expect(s.parents.single.relationship, 'Father');
   });
 
+  test('fee collection: only a cheque = no receipt yet, the cheque waits for the bank', () {
+    final cheque = {'id': 7, 'slipNo': 'CHQ-202612-0001', 'studentName': 'Ravi', 'paidFor': 'Tuition fee', 'amount': 10000,
+      'chequeNo': '123456', 'bankName': 'SBI', 'chequeDate': '2026-12-20', 'receivedOn': '2026-12-17'};
+    final r = CollectedReceipt.fromJson({'id': 0, 'receiptNo': 'CHQ-202612-0001', 'amountReceived': 0, 'cheques': [cheque]});
+    expect(r.id, 0);
+    expect(r.cheques.single.chequeNo, '123456');
+    final l = ChequeList.fromJson({'today': '2026-12-17', 'pending': 1, 'pendingAmount': 10000, 'cheques': [cheque]});
+    expect(l.pendingAmount, 10000);
+    // An older server sends none
+    expect(CollectedReceipt.fromJson({'id': 3, 'receiptNo': 'RCT-1'}).cheques, isEmpty);
+  });
+
   test('a deposit whose invoice is unpaid shows "Not paid yet" and cannot be returned', () {
     final d = DepositRec.fromJson({
       'id': 1, 'childName': 'Ravi', 'description': 'Caution deposit', 'amount': 5000,

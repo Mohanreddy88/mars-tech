@@ -69,6 +69,12 @@ public class CompanySettings
     /// <summary>Classes, children, parents, announcements and parent messages (schools only).</summary>
     public bool SchoolFeaturesEnabled { get; set; }
 
+    /// <summary>
+    /// The school arranged its classes by hand (Classes → order). Off: automatic order — see
+    /// HrmsApi.Services.ClassOrder.
+    /// </summary>
+    public bool ClassOrderManual { get; set; }
+
     // School day timings ("HH:mm", school local time) — see HrmsApi.Services.SchoolTimes
     [MaxLength(5)] public string SchoolStart      { get; set; } = "08:30";
     /// <summary>Checked in after this = "Late"; parents of children not in yet are asked.</summary>

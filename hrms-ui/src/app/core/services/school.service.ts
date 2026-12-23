@@ -77,6 +77,8 @@ export interface SchoolClass {
   branchName?: string | null;
   /** India form: the standard was emptied (clear standard, section and medium). */
   clearStandard?: boolean;
+  /** Saving: list it right after this class (0 = first); omitted = its automatic / present place. */
+  placeAfterId?: number | null;
 }
 
 export interface StudentParentInfo {
@@ -493,6 +495,10 @@ export class SchoolService {
     return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections, medium: medium || null, branchId: branchId ?? null });
   }
   updateClass(id: number, c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/classes/${id}`, c); }
+  /** The order classes are listed in everywhere: every class shown, in the wanted order. */
+  orderClasses(ids: number[]): Observable<void> { return this.http.put<void>(`${this.api}/classes/order`, { ids }); }
+  /** Back to the automatic order (India: Play, Nursery, LKG … 12th; else by name). */
+  autoOrderClasses(): Observable<void> { return this.http.put<void>(`${this.api}/classes/order`, { automatic: true }); }
   deleteClass(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/classes/${id}`); }
 
   // ── Children ──

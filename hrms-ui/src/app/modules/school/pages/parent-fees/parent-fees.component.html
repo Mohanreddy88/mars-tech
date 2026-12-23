@@ -34,6 +34,13 @@
       <p class="cell-sub pay-methods"><i class="bi bi-shield-check"></i> Pay by UPI, card, net banking or wallet — your receipt comes straight away.</p>
     }
 
+    @for (c of cheques; track c.chequeNo) {
+      <div class="how-to-pay">
+        <p class="mb-0"><i class="bi bi-hourglass-split"></i> The school received your cheque {{ c.chequeNo }} for <strong>{{ rm(c.amount) }}</strong> on {{ c.receivedOn | date: 'd MMM yyyy' }}.
+          The fees show as due until the bank clears it; your receipt comes then.</p>
+      </div>
+    }
+
     @if (instructions && outstanding > 0) {
       <div class="how-to-pay">
         <h5><i class="bi bi-bank"></i> {{ onlinePay ? 'Other ways to pay' : 'How to pay' }}</h5>
@@ -156,8 +163,8 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="pp-ref">Reference (optional)</label>
-            <input id="pp-ref" type="text" [(ngModel)]="pay.reference" maxlength="100" placeholder="Bank reference no." />
+            <label for="pp-ref">{{ cheque ? 'Cheque no. (optional)' : 'Reference (optional)' }}</label>
+            <input id="pp-ref" type="text" [(ngModel)]="pay.reference" [attr.maxlength]="cheque ? 6 : 100" [placeholder]="cheque ? '6 digits on the cheque' : 'Bank reference no.'" />
           </div>
           <div class="form-group span-2">
             <label for="pp-slip">Transfer slip (photo or PDF, recommended)</label>

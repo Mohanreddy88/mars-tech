@@ -56,4 +56,4 @@ export interface EmployeeRequest {
 }
 
 /** Identification type: NRIC = 12 digits (country Malaysia), Passport = 8–10 letters/digits. */
-export type IdType = 'NRIC' | 'Passport' | 'PAN';
+export type IdType = 'NRIC' | 'Passport' | 'PAN' | 'Aadhaar';

@@ -206,4 +206,5 @@ table tbody tr td {
 
 .act-edit   { background: #f59e0b; color: #fff; }
 .act-mail   { background: #fff; color: #2563eb; border-color: #93c5fd; &:hover:not(:disabled) { background: #eff6ff; } }
+.act-card   { background: #fff; color: #0f766e; border-color: #99f6e4; &:hover:not(:disabled) { background: #f0fdfa; } }
 .act-delete { background: #dc2626; color: #fff; }

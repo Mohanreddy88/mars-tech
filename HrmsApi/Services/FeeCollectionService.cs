@@ -21,12 +21,17 @@ public static class FeeCollectionService
     /// <summary>Ways of paying at an Indian school counter.</summary>
     public static readonly string[] IndiaMethods = { "Cash", "UPI", "Card", "Cheque", "Bank transfer", "Online" };
 
+    /// <summary>India: a cheque needs its 6-digit number.</summary>
+    private static string? ChequeProblem(IEnumerable<CollectedMoney> money, CountryProfile country) =>
+        country.Code == Countries.IndiaCode && money.Any(m => m.Method == "Cheque" && !IndiaSchool.IsValidChequeNo(m.Reference))
+            ? IndiaSchool.ChequeNoError : null;
+
     public static async Task<decimal> CreditBalanceAsync(HrmsDbContext db, int studentId) =>
         await db.StudentCredits.Where(c => c.StudentId == studentId).SumAsync(c => (decimal?)c.Amount) ?? 0;
 
     public static async Task<(FeeReceipt? receipt, string? error)> CollectAsync(HrmsDbContext db, int studentId,
         IReadOnlyCollection<int> invoiceIds, IReadOnlyList<CollectedMoney> money, bool useAdvance, DateTime paidOn,
-        string byName, string? note, CountryProfile country)
+        string byName, string? note, CountryProfile country, FeeCheque? cheque = null)
     {
         var student = await db.Students.FirstOrDefaultAsync(s => s.Id == studentId);
         if (student == null) return (null, "Student not found.");
@@ -35,6 +40,7 @@ public static class FeeCollectionService
         if (given.Any(m => m.Amount < 0)) return (null, "Amounts can't be negative.");
         if (given.Any(m => !IndiaMethods.Contains(m.Method))) return (null, "Choose how each amount was paid.");
         if (given.Any(m => m.Method != "Cash" && m.Reference?.Length > 100)) return (null, "A reference can be at most 100 characters.");
+        if (ChequeProblem(given, country) is { } badCheque) return (null, badCheque);
 
         var invoices = await db.FeeInvoices.Include(i => i.Lines).Include(i => i.Payments)
             .Where(i => invoiceIds.Contains(i.Id)).ToListAsync();
@@ -97,6 +103,7 @@ public static class FeeCollectionService
         // Whatever cash / UPI is left over is kept as advance (unused advance simply stays in credit)
         receipt.AdvanceAdded = pools.Where(x => x.method != AdvanceMethod).Sum(x => x.left);
 
+        if (cheque != null) { cheque.FeeReceipt = receipt; cheque.ReceiptNo = receipt.ReceiptNo; }   // a cleared cheque: saved with its receipt
         db.FeeReceipts.Add(receipt);
         await db.SaveChangesAsync();
 
@@ -121,23 +128,21 @@ public static class FeeCollectionService
     /// </summary>
     public static async Task<(List<FeeReceipt> receipts, string? familyNo, string? error)> CollectFamilyAsync(HrmsDbContext db,
         IReadOnlyList<int> studentIds, IReadOnlyCollection<int> invoiceIds, IReadOnlyList<CollectedMoney> money, bool useAdvance,
-        int? advanceStudentId, DateTime paidOn, string byName, string? note, CountryProfile country)
+        int? advanceStudentId, DateTime paidOn, string byName, string? note, CountryProfile country, FeeCheque? cheque = null)
     {
         var ids = studentIds.Distinct().ToList();
         if (ids.Count < 2) return (new(), null, "Choose at least two children for a family payment.");
         var keeper = advanceStudentId != null && ids.Contains(advanceStudentId.Value) ? advanceStudentId.Value : ids[0];
 
         if (await db.Students.CountAsync(s => ids.Contains(s.Id)) != ids.Count) return (new(), null, "One of the children was not found. Reload the page.");
-        // Every child must share a mother, father or guardian with the first child
-        var links = await db.StudentParents.Where(sp => ids.Contains(sp.StudentId)).Select(sp => new { sp.StudentId, sp.ParentId }).ToListAsync();
-        var firstParents = links.Where(l => l.StudentId == ids[0]).Select(l => l.ParentId).ToHashSet();
-        if (ids.Skip(1).Any(id => !links.Any(l => l.StudentId == id && firstParents.Contains(l.ParentId))))
-            return (new(), null, "These children don't share a parent, so they can't be paid together. Collect them one by one.");
+        // (checked when a cheque was taken; its money must still be recorded if the family changed since)
+        if (cheque == null && await FamilyProblemAsync(db, ids) is { } family) return (new(), null, family);
 
         var given = money.Where(m => m.Amount != 0).Select(m => m with { Amount = Math.Round(m.Amount, 2) }).ToList();
         if (given.Any(m => m.Amount < 0)) return (new(), null, "Amounts can't be negative.");
         if (given.Any(m => !IndiaMethods.Contains(m.Method))) return (new(), null, "Choose how each amount was paid.");
         if (given.Any(m => m.Method != "Cash" && m.Reference?.Length > 100)) return (new(), null, "A reference can be at most 100 characters.");
+        if (ChequeProblem(given, country) is { } badCheque) return (new(), null, badCheque);
 
         var invoices = await db.FeeInvoices.Include(i => i.Lines).Include(i => i.Payments)
             .Where(i => invoiceIds.Contains(i.Id)).ToListAsync();
@@ -227,6 +232,7 @@ public static class FeeCollectionService
         if (receipts.Count == 0) return (new(), null, "Tick the months to pay.");
         foreach (var inv in invoices) inv.Recalculate();
 
+        if (cheque != null) { cheque.FeeReceipt = receipts[0]; cheque.ReceiptNo = familyNo; }
         db.FeeReceipts.AddRange(receipts);
         await db.SaveChangesAsync();
 
@@ -243,6 +249,16 @@ public static class FeeCollectionService
         return (receipts, familyNo, null);
     }
 
+    /// <summary>Paid together: every child must share a mother, father or guardian with the first child.</summary>
+    public static async Task<string?> FamilyProblemAsync(HrmsDbContext db, IReadOnlyList<int> ids)
+    {
+        if (ids.Count < 2) return null;
+        var links = await db.StudentParents.Where(sp => ids.Contains(sp.StudentId)).Select(sp => new { sp.StudentId, sp.ParentId }).ToListAsync();
+        var firstParents = links.Where(l => l.StudentId == ids[0]).Select(l => l.ParentId).ToHashSet();
+        return ids.Skip(1).Any(id => !links.Any(l => l.StudentId == id && firstParents.Contains(l.ParentId)))
+            ? "These children don't share a parent, so they can't be paid together. Collect them one by one." : null;
+    }
+
     /// <summary>
     /// Cancels a receipt (a mistake at the counter): its payments are removed from the months they
     /// paid, and the advance it used is given back / the advance it added is taken back. The receipt
@@ -255,6 +271,7 @@ public static class FeeCollectionService
         if (problem != null) return problem;
 
         foreach (var receipt in group) await UndoAsync(db, receipt, reason, byName);
+        await FeeCheques.ReopenAsync(db, group.Select(r => r.Id).ToList());   // paid by cheque: it waits for the bank again
         await db.SaveChangesAsync();
         return null;
     }
@@ -272,6 +289,11 @@ public static class FeeCollectionService
         var group = first.FamilyReceiptNo == null ? new List<FeeReceipt> { first }
             : await db.FeeReceipts.Include(r => r.Payments)
                 .Where(r => r.FamilyReceiptNo == first.FamilyReceiptNo && r.Status == FeeReceipt.Active).ToListAsync();
+        // Its cheque would wait for the bank again, but the same cheque was entered anew and waits already
+        var receiptIds = group.Select(r => r.Id).ToList();
+        if (await db.FeeCheques.AnyAsync(c => c.FeeReceiptId != null && receiptIds.Contains(c.FeeReceiptId.Value)
+                && db.FeeCheques.Any(o => o.Status == FeeCheque.Pending && o.StudentId == c.StudentId && o.ChequeNo == c.ChequeNo)))
+            return (group, "The same cheque is entered again and is waiting for the bank. Remove that one under Cheques first.");
         foreach (var r in group.Where(r => r.AdvanceAdded > 0))
             if (await CreditBalanceAsync(db, r.StudentId) < r.AdvanceAdded)
                 return (group, "The advance from this receipt was already used on a later receipt. Cancel that one first.");

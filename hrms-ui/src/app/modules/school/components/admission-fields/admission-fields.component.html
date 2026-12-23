@@ -1,6 +1,42 @@
 <!-- The shared form styles sit under .modal-form; the parent's .modal-form doesn't reach this component, so it carries its own. -->
 <div class="modal-form embedded">
 <div class="form-grid">
+  <div class="section-title">Identity numbers</div>
+  <div class="form-group span-2">
+    <label for="ad-aadhaar">Aadhaar number <span class="main-id">Main ID proof</span></label>
+    @if (!editingAadhaar) {
+      <div class="aadhaar-row">
+        <span class="aadhaar-value"><i class="bi bi-shield-lock"></i> {{ revealed ?? details.aadhaarMasked }}</span>
+        @if (!revealed && studentId) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showAadhaar()">Show</button> }
+        <button type="button" class="btn btn-sm btn-outline-primary" (click)="changeAadhaar()">Change</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAadhaar()">Remove</button>
+      </div>
+      <div class="hint">Kept encrypted. Lists and the register show only the last 4 digits; "Show" is recorded in the audit log.</div>
+    } @else {
+      <div class="aadhaar-row">
+        <input id="ad-aadhaar" type="text" appDigitsOnly inputmode="numeric" autocomplete="off" [ngModel]="aadhaarText" (ngModelChange)="onAadhaar($event)"
+               placeholder="1234 5678 9012" maxlength="14" [class.is-invalid]="aadhaarProblem" />
+        @if (details.hasAadhaar) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelAadhaar()">Keep the saved number</button> }
+      </div>
+      @if (aadhaarProblem) { <div class="field-error">{{ aadhaarProblem }}</div> }
+      @else { <div class="hint">12 digits from the child's Aadhaar card. Kept encrypted.</div> }
+    }
+  </div>
+  <div class="form-group">
+    <label for="ad-pen">PEN (UDISE+)</label>
+    <input id="ad-pen" type="text" appDigitsOnly inputmode="numeric" [ngModel]="details.pen" (ngModelChange)="details.pen = digits($event, 11)" maxlength="11" placeholder="11 digits" [class.is-invalid]="penProblem" />
+    @if (penProblem) { <div class="field-error">{{ penProblem }}</div> }
+  </div>
+  <div class="form-group">
+    <label for="ad-apaar">APAAR ID</label>
+    <input id="ad-apaar" type="text" appDigitsOnly inputmode="numeric" [ngModel]="details.apaarId" (ngModelChange)="details.apaarId = digits($event, 12)" maxlength="12" placeholder="12 digits" [class.is-invalid]="apaarProblem" />
+    @if (apaarProblem) { <div class="field-error">{{ apaarProblem }}</div> }
+  </div>
+  <div class="form-group">
+    <label for="ad-childinfo">Child Info ID (optional)</label>
+    <input id="ad-childinfo" type="text" [(ngModel)]="details.childInfoId" maxlength="20" />
+  </div>
+
   <div class="section-title">Personal details</div>
   <div class="form-group">
     <label for="ad-religion">Religion</label>
@@ -54,40 +90,6 @@
     <label for="ad-mark2">Identification mark 2</label>
     <input id="ad-mark2" type="text" [(ngModel)]="details.identificationMark2" maxlength="150" />
     <div class="hint">Printed on the Transfer Certificate.</div>
-  </div>
-
-  <div class="section-title">Identity numbers</div>
-  <div class="form-group span-2">
-    <label for="ad-aadhaar">Aadhaar number</label>
-    @if (!editingAadhaar) {
-      <div class="aadhaar-row">
-        <span class="aadhaar-value"><i class="bi bi-shield-lock"></i> {{ revealed ?? details.aadhaarMasked }}</span>
-        @if (!revealed && studentId) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showAadhaar()">Show</button> }
-        <button type="button" class="btn btn-sm btn-outline-primary" (click)="changeAadhaar()">Change</button>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeAadhaar()">Remove</button>
-      </div>
-      <div class="hint">Kept encrypted. Lists and the register show only the last 4 digits; "Show" is recorded in the audit log.</div>
-    } @else {
-      <div class="aadhaar-row">
-        <input id="ad-aadhaar" type="text" inputmode="numeric" autocomplete="off" [ngModel]="aadhaarText" (ngModelChange)="onAadhaar($event)"
-               placeholder="1234 5678 9012" maxlength="14" [class.is-invalid]="aadhaarProblem" />
-        @if (details.hasAadhaar) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelAadhaar()">Keep the saved number</button> }
-      </div>
-      @if (aadhaarProblem) { <div class="field-error">{{ aadhaarProblem }}</div> }
-      @else { <div class="hint">12 digits from the child's Aadhaar card. Kept encrypted.</div> }
-    }
-  </div>
-  <div class="form-group">
-    <label for="ad-pen">PEN (UDISE+)</label>
-    <input id="ad-pen" type="text" inputmode="numeric" [(ngModel)]="details.pen" maxlength="11" placeholder="11 digits" />
-  </div>
-  <div class="form-group">
-    <label for="ad-apaar">APAAR ID</label>
-    <input id="ad-apaar" type="text" inputmode="numeric" [(ngModel)]="details.apaarId" maxlength="12" placeholder="12 digits" />
-  </div>
-  <div class="form-group">
-    <label for="ad-childinfo">Child Info ID (optional)</label>
-    <input id="ad-childinfo" type="text" [(ngModel)]="details.childInfoId" maxlength="20" />
   </div>
 
   <div class="section-title">Admission and previous school</div>
@@ -144,7 +146,8 @@
   </div>
   <div class="form-group">
     <label for="ad-pin">PIN code</label>
-    <input id="ad-pin" type="text" inputmode="numeric" [(ngModel)]="details.pinCode" maxlength="6" placeholder="500001" />
+    <input id="ad-pin" type="text" appDigitsOnly inputmode="numeric" [ngModel]="details.pinCode" (ngModelChange)="details.pinCode = digits($event, 6)" maxlength="6" placeholder="500001" [class.is-invalid]="pinProblem" />
+    @if (pinProblem) { <div class="field-error">{{ pinProblem }}</div> }
   </div>
 
   @if (details.leftOn) {

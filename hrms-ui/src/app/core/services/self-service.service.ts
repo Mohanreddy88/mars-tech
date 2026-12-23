@@ -10,7 +10,7 @@ export interface EmployeeProfile {
   email: string;
   phone: string;
   phoneCountryCode?: string;
-  idType?: 'NRIC' | 'Passport';
+  idType?: 'NRIC' | 'Passport' | 'PAN' | 'Aadhaar';
   icPassport: string;
   idCountry?: string;
   dateOfBirth?: string | null;

@@ -1,0 +1,33 @@
+.modal-form.embedded { padding: 0; overflow: visible; }
+.label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+
+.mode-switch {
+  display: inline-flex; border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden;
+  button {
+    border: none; background: white; padding: 5px 10px; font-size: 12px; font-weight: 600; color: #374151; cursor: pointer;
+    & + button { border-left: 1px solid #d1d5db; }
+    &.active { background: #2563eb; color: white; }
+  }
+}
+
+.review {
+  border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;
+  .review-row {
+    display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #f3f4f6;
+    &:last-child { border-bottom: none; }
+    > span { color: #6b7280; font-size: 13px; }
+    strong { text-align: right; }
+  }
+}
+
+.static-value { padding: 10px 0; font-weight: 600; }
+.disc-row { display: flex; gap: 8px; align-items: center; input { flex: 1; } }
+.hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+.fee-summary {
+  margin-top: 4px;
+  .review-row.sub { padding-top: 4px; padding-bottom: 4px; padding-left: 28px; font-size: 13px; > span { color: #6b7280; } }
+  .review-row.total { background: #f0f9ff; strong { font-size: 16px; } }
+}
+.form-group .check { margin-bottom: 6px; font-weight: 400; }
+

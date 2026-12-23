@@ -11,6 +11,10 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
 import { PhotoPickerComponent } from '../../../../shared/components/school-avatar/photo-picker.component';
 import { AdmissionFieldsComponent } from '../../components/admission-fields/admission-fields.component';
 import { AdmissionOptions, AdmissionService, emptyAdmission } from '../../../../core/services/admission.service';
+import { FeePlan, FeeStructureService } from '../../../../core/services/fee-structure.service';
+import { SetFeesDialogComponent } from '../../components/set-fees-dialog/set-fees-dialog.component';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { admissionProblemField } from '../../../../shared/india-ids';
 import { country } from '../../../../core/country';
 import { dobProblem, focusField } from '../../../../core/services/school-day.service';
 
@@ -22,9 +26,10 @@ import { DateInputComponent } from '../../../../shared/components/date-input/dat
 @Component({
   selector: 'app-school-students',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent, AdmissionFieldsComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, PhoneInputComponent, SchoolAvatarComponent, PhotoPickerComponent, AdmissionFieldsComponent, SetFeesDialogComponent, MoneyPipe],
   templateUrl: './school-students.component.html',
-  styleUrls: ['../../school-shared.scss']
+  styleUrls: ['../../school-shared.scss'],
+  styles: [`.fee-line { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 6px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: 14px; }`]
 })
 export class SchoolStudentsComponent implements OnInit {
   /** Shown as a tab inside School → Registrations (no page title). */
@@ -32,6 +37,7 @@ export class SchoolStudentsComponent implements OnInit {
 
   private school = inject(SchoolService);
   private admissionApi = inject(AdmissionService);
+  private feeApi = inject(FeeStructureService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -113,6 +119,8 @@ export class SchoolStudentsComponent implements OnInit {
   quickName = '';
   quickPhone: string | null = null;
   quickEmail = '';
+  quickQualification = '';
+  quickOccupation = '';
   quickSaving = false;
 
   startQuickAdd(relationship: string): void {
@@ -120,6 +128,8 @@ export class SchoolStudentsComponent implements OnInit {
     this.quickName = '';
     this.quickPhone = null;
     this.quickEmail = '';
+    this.quickQualification = '';
+    this.quickOccupation = '';
   }
 
   saveQuickParent(relationship: string): void {
@@ -127,7 +137,8 @@ export class SchoolStudentsComponent implements OnInit {
     this.quickSaving = true;
     this.school.createParent({
       fullName: this.quickName.trim(), email, phone: this.quickPhone || null, relationship,
-      isActive: true, studentIds: null, createLogin: !!email
+      isActive: true, studentIds: null, createLogin: !!email,
+      ...(this.isIndia ? { details: { qualification: this.quickQualification.trim() || null, occupation: this.quickOccupation.trim() || null, annualIncome: null } } : {})
     }).subscribe({
       next: r => {
         this.quickSaving = false;
@@ -287,6 +298,8 @@ export class SchoolStudentsComponent implements OnInit {
     };
     this.setParentsFrom(s);
     this.admission = null;
+    this.setFees = false;
+    if (this.isIndia && this.isAdmin) this.loadPlans(s.id);
     if (this.isIndia && this.isAdmin)
       this.admissionApi.details(s.id).subscribe({
         next: d => { if (this.editing?.id === s.id) { this.admission = { ...d, aadhaar: null }; this.cdr.markForCheck(); } },
@@ -295,6 +308,24 @@ export class SchoolStudentsComponent implements OnInit {
     this.modalError = '';
     this.duplicateQuestion = '';
     this.showModal = true;
+  }
+
+  // ── India: the child's yearly fees ──
+  /** The open child's fees, newest year first; null while loading. */
+  plans: FeePlan[] | null = null;
+  setFees = false;
+
+  private loadPlans(id: number): void {
+    this.plans = null;
+    this.feeApi.plans(id).subscribe({
+      next: p => { if (this.editing?.id === id) { this.plans = p; this.cdr.markForCheck(); } },
+      error: () => { if (this.editing?.id === id) { this.plans = []; this.cdr.markForCheck(); } }
+    });
+  }
+
+  feesClosed(saved: boolean): void {
+    this.setFees = false;
+    if (saved && this.editing) this.loadPlans(this.editing.id);
   }
 
   /** New photo saved from the edit form: show it in the list straight away. */
@@ -314,6 +345,9 @@ export class SchoolStudentsComponent implements OnInit {
     const ph = splitPhone(this.form.emergencyContactPhone);
     const problem = phoneProblem(ph.country, ph.national);
     if (problem) { this.modalError = 'Emergency contact phone: ' + problem; return; }
+    // Aadhaar, PEN, APAAR, PIN: the problem is shown under the box
+    const wrong = this.isIndia && this.admission ? admissionProblemField(this.admission) : null;
+    if (wrong) { this.modalError = ''; focusField(wrong); return; }
     // Both parents, unless "No mother / father on record" is ticked (single parent)
     this.parentErrors = {};
     if (!this.motherId && !this.noMother) this.parentErrors['Mother'] = 'Choose the mother, or tick "No mother on record".';

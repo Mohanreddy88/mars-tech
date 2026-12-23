@@ -111,6 +111,7 @@
                   </td>
                   <td class="text-end">@if (s.dueNow > 0) { <span class="tag bad">{{ s.dueNow | money:0 }}</span> } @else { <span class="cell-sub">—</span> }</td>
                   <td class="actions-cell text-end">
+                    @if (s.chequeWaiting) { <span class="tag info me-1" title="A cheque is waiting for the bank">Cheque</span> }
                     @if (s.dueNow > 0 || s.balance > 0) {
                       <button class="btn btn-sm btn-outline-success me-1" (click)="openWhatsAppDue(s)" title="WhatsApp reminder to the parents" aria-label="WhatsApp reminder"><i class="bi bi-whatsapp"></i></button>
                     }
@@ -212,6 +213,20 @@
           </div>
         }
 
+        <!-- Cheques waiting for the bank: don't collect these fees twice -->
+        @if (s.cheques?.length) {
+          <div class="table-card mt-3 p-3">
+            <strong><i class="bi bi-hourglass-split"></i> Waiting for the bank</strong>
+            @for (c of s.cheques!; track c.id) {
+              <div class="wa-line">
+                <span>Cheque {{ c.chequeNo }} · <strong>{{ c.amount | money }}</strong><span class="cell-sub d-block">{{ c.bankName }}{{ c.bankName ? ' · ' : '' }}received {{ c.receivedOn | date: 'd MMM yyyy' }} · {{ c.paidFor }}</span></span>
+                <button class="btn btn-sm btn-link p-0" (click)="slip(c, 'a5')">Slip</button>
+              </div>
+            }
+            <div class="cell-sub mt-2">These fees still show as due below. Mark the cheque cleared or bounced under <a routerLink="/school/fees" [queryParams]="{ tab: 'cheques' }">Cheques</a>.</div>
+          </div>
+        }
+
         <!-- Months / terms -->
         <div class="table-card mt-3">
           @if (payForOptions.length > 0) {
@@ -289,18 +304,27 @@
           <div class="section-title mt-3">{{ termWise ? 'Amount the parent pays now' : 'Received' }}</div>
           @for (r of rows; track $index; let i = $index) {
             <div class="pay-row">
-              <select [(ngModel)]="r.method" [attr.aria-label]="'Way of paying ' + (i + 1)">
+              <select [(ngModel)]="r.method" (ngModelChange)="methodChanged(r)" [attr.aria-label]="'Way of paying ' + (i + 1)">
                 @for (m of s.methods; track m) { <option [value]="m">{{ m }}</option> }
               </select>
               <input type="number" min="0" step="0.01" [(ngModel)]="r.amount" (ngModelChange)="onAmountChange()" placeholder="Amount"
                      [attr.aria-label]="'Amount ' + (i + 1)">
-              @if (r.method !== 'Cash') {
+              @if (r.method === 'Cheque') {
+                <input type="text" appDigitsOnly inputmode="numeric" maxlength="6" [ngModel]="r.reference" (ngModelChange)="r.reference = chequeDigits($event)"
+                       placeholder="Cheque no. (6 digits)" aria-label="Cheque number, 6 digits" class="ref" [class.is-invalid]="r.reference && !validCheque(r.reference)">
+              } @else if (r.method !== 'Cash') {
                 <input type="text" maxlength="100" [(ngModel)]="r.reference" placeholder="Reference / UTR (optional)" class="ref">
               }
               @if (rows.length > 1) {
                 <button class="btn btn-sm btn-link text-danger" (click)="removeRow(i)" aria-label="Remove"><i class="bi bi-x-lg"></i></button>
               }
             </div>
+            @if (r.method === 'Cheque') {
+              <div class="cheque-row">
+                <label>Bank <input type="text" maxlength="100" [(ngModel)]="r.bank" placeholder="e.g. State Bank of India"></label>
+                <label>Date on the cheque <app-date-input [(ngModel)]="r.chequeDate" /></label>
+              </div>
+            }
           }
           <button class="btn btn-sm btn-outline-secondary mt-1" (click)="addRow()"><i class="bi bi-plus"></i> Split payment (add UPI, card…)</button>
 
@@ -322,13 +346,18 @@
             }
           </div>
 
+          @if (chequeAmount > 0) {
+            <div class="note mt-2"><i class="bi bi-hourglass-split"></i> The cheque waits for the bank: the parent gets a slip now, the fees stay due, and the receipt is made when you mark it cleared under
+              <a routerLink="/school/fees" [queryParams]="{ tab: 'cheques' }">Cheques</a>.</div>
+          }
+
           <div class="form-grid-2 mt-3">
             <label>Date <app-date-input [(ngModel)]="paidOn" [max]="s.today" /></label>
             <label>Note (optional) <input type="text" maxlength="300" [(ngModel)]="note" placeholder="e.g. Paid by grandfather"></label>
           </div>
 
           <button class="btn btn-primary btn-lg w-100 mt-3" (click)="collect()" [disabled]="collecting">
-            {{ collecting ? 'Saving…' : 'Collect ' + (received | money) }}
+            {{ collectLabel }}
           </button>
         </div>
 
@@ -431,7 +460,12 @@
 }
 
 <!-- Set fee: the student's tuition concession (given once, then shown locked) -->
-@if (setFeeOpen && current) {
+@if (setFeeOpen && current && !currentPlan) {
+  <!-- No fees yet (left out at admission): the same form as New admission → Fees -->
+  <app-set-fees-dialog [studentId]="current.student.id" [studentName]="current.student.fullName"
+                       [classId]="current.student.classId ?? null" [className]="current.student.className" (closed)="feesSet($event)" />
+}
+@if (setFeeOpen && current && currentPlan) {
   <div class="modal-overlay" (click)="setFeeOpen = false">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
@@ -467,8 +501,6 @@
               <div class="cell-sub mt-1">Terms already paid keep what was paid; the rest comes off the later terms. Given once — it can't be changed afterwards.</div>
             }
           }
-        } @else {
-          <p class="mb-0">{{ current.student.fullName }} has no tuition fees for this year yet. Fees are set in the <strong>New admission</strong> form.</p>
         }
       </div>
       <div class="modal-footer-row">
@@ -524,12 +556,12 @@
   <div class="modal-overlay" (click)="receipt = null">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
-        <h5>{{ r.familyReceiptNo ? 'Family receipt' : 'Receipt' }} {{ r.receiptNo }} @if (r.status === 'Cancelled') { <span class="tag bad">Cancelled</span> }</h5>
+        <h5>{{ r.id === 0 ? 'Cheque received' : r.familyReceiptNo ? 'Family receipt' : 'Receipt' }} {{ r.receiptNo }} @if (r.status === 'Cancelled') { <span class="tag bad">Cancelled</span> }</h5>
         <button class="btn-close-modal" (click)="receipt = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form">
         <p class="mb-2"><strong>{{ r.studentName }}</strong>{{ r.className ? ' · ' + r.className : '' }} · {{ r.paidOn | date: 'd MMM yyyy' }}</p>
-        @if (r.paidFor) { <p class="mb-2"><span class="tag info">Paid for</span> <strong>{{ r.paidFor }}</strong></p> }
+        @if (r.paidFor) { <p class="mb-2"><span class="tag info">{{ r.id === 0 ? 'For' : 'Paid for' }}</span> <strong>{{ r.paidFor }}</strong></p> }
         @if (r.children?.length) {
           <div class="cell-sub mb-2">Receipts: @for (c of r.children!; track c.id) { {{ c.receiptNo }} ({{ c.studentName }}){{ $last ? '' : ', ' }} }</div>
         }
@@ -544,6 +576,18 @@
             </tbody>
           </table>
         }
+        @for (c of r.cheques ?? []; track c.id) {
+          <div class="cheque-box">
+            <div class="sum-row"><span>Cheque {{ c.chequeNo }}{{ c.bankName ? ' · ' + c.bankName : '' }}</span><strong>{{ c.amount | money }}</strong></div>
+            <div class="cell-sub">Waiting for the bank. The fees stay due; the receipt is made when it clears.</div>
+            <div class="d-flex gap-2 flex-wrap mt-2">
+              <button class="btn btn-sm btn-outline-primary" (click)="slip(c, 'a4')"><i class="bi bi-printer"></i> Slip A4 (2 copies)</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="slip(c, 'a5')"><i class="bi bi-printer"></i> A5</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="slip(c, 'thermal')"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
+            </div>
+          </div>
+        }
+        @if (r.id > 0) {
         @if (r.advanceUsed > 0) { <div class="sum-row"><span>Paid from advance</span><span>{{ r.advanceUsed | money }}</span></div> }
         <div class="sum-row total"><span>Received</span><strong>{{ r.amountReceived | money }}</strong></div>
         @if (r.advanceAdded > 0) { <div class="sum-row"><span>Kept as advance</span><span>{{ r.advanceAdded | money }}</span></div> }
@@ -557,6 +601,7 @@
           <button class="btn btn-outline-primary" (click)="print(r.id, 'a5', r.familyReceiptNo, duplicateCopy)"><i class="bi bi-printer"></i> A5</button>
           <button class="btn btn-outline-primary" (click)="print(r.id, 'thermal', r.familyReceiptNo, duplicateCopy)"><i class="bi bi-receipt"></i> Thermal 80 mm</button>
         </div>
+        }
 
         <!-- WhatsApp to the parents: sent automatically, or opened in WhatsApp to send by hand -->
         @if (waReceipt; as w) {
@@ -589,7 +634,7 @@
         }
       </div>
       <div class="modal-footer-row">
-        @if (r.status !== 'Cancelled') {
+        @if (r.status !== 'Cancelled' && r.id > 0) {
           <button class="btn btn-outline-danger me-auto" (click)="askCancel(r)">Cancel receipt</button>
         }
         <button class="btn btn-primary" (click)="afterReceipt()">Done</button>

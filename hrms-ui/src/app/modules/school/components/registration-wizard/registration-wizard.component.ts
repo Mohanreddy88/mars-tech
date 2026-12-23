@@ -7,31 +7,16 @@ import { PhoneInputComponent } from '../../../../shared/components/phone-input/p
 import { splitPhone, phoneProblem } from '../../../../shared/phone';
 import { country } from '../../../../core/country';
 import { AdmissionService, AdmissionOptions, TcReadResult, emptyAdmission, shrinkPhoto } from '../../../../core/services/admission.service';
-import { FeeQuote, FeeStructureService, StructureItem, StructureTerm, splitByPercent } from '../../../../core/services/fee-structure.service';
+import { FeeStructureService } from '../../../../core/services/fee-structure.service';
+import { FeePlanState } from '../fee-plan-form/fee-plan';
+import { FeePlanFormComponent } from '../fee-plan-form/fee-plan-form.component';
+import { admissionProblemField } from '../../../../shared/india-ids';
 import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { WhatsAppManual, WhatsAppService } from '../../../../core/services/whatsapp.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { dobProblem, focusField } from '../../../../core/services/school-day.service';
-/** India: the fees chosen at admission (Fee Structure of the year). */
-interface FeesStep {
-  /** Set the fees now (off = later, under Fee Collection). */
-  enabled: boolean;
-  yearId: number | null;
-  /** Yearly tuition; prefilled from the class, the office may type another amount. */
-  tuition: number | null;
-  discountMode: 'amount' | 'percent';
-  discountValue: number | null;
-  discountReason: string;
-  transportItemId: number | null;
-  /** One-time fees and the deposit ticked to bill now. */
-  admissionItemIds: Set<number>;
-  sendNow: boolean;
-  /** Saved: the fees are already set, so a retry doesn't add them twice. */
-  done: boolean;
-}
-
 type Side = 'Mother' | 'Father';
 type Mode = 'existing' | 'new' | 'none';
 
@@ -42,6 +27,9 @@ interface ParentStep {
   fullName: string;
   email: string | null;
   phone: string | null;
+  /** India (admission form). */
+  qualification: string;
+  occupation: string;
   /** Create the parent-app login and email the "Set my password" link. */
   invite: boolean;
   /** Set once the new parent is saved, so a retry doesn't add them twice. */
@@ -64,7 +52,7 @@ interface ParentStep {
 @Component({
   selector: 'app-registration-wizard',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, FeePlanFormComponent, MoneyPipe],
   templateUrl: './registration-wizard.component.html',
   styleUrls: ['../../school-shared.scss', './registration-wizard.component.scss']
 })
@@ -98,18 +86,12 @@ export class RegistrationWizardComponent implements OnInit {
 
   // ── India: admission form and fees ──
   private admissionApi = inject(AdmissionService);
-  private feeApi = inject(FeeStructureService);
   admission: AdmissionDetails | null = this.isIndia ? emptyAdmission() : null;
   admissionOptions: AdmissionOptions | null = null;
-  showAdmissionForm = false;
   /** Saved child (India: kept so a failed fee step can be retried without adding the child twice). */
   childId: number | null = null;
-  quote: FeeQuote | null = null;
-  quoteLoading = false;
-  fees: FeesStep = {
-    enabled: true, yearId: null, tuition: null, discountMode: 'amount', discountValue: null, discountReason: '',
-    transportItemId: null, admissionItemIds: new Set<number>(), sendNow: true, done: false
-  };
+  /** The yearly fees (also used by "Set fees" later on). */
+  fees = new FeePlanState(inject(FeeStructureService), () => this.cdr.markForCheck());
   // ── India: "admission confirmed" on WhatsApp ──
   private wa = inject(WhatsAppService);
   notifyParents = true;
@@ -144,48 +126,8 @@ export class RegistrationWizardComponent implements OnInit {
     });
   }
 
-  /** The fee structure for the chosen year and class; tuition prefilled from the class. */
-  loadQuote(keepTuition = false): void {
-    this.quoteLoading = true;
-    this.feeApi.quote(this.fees.yearId, this.child.classId).subscribe({
-      next: q => {
-        const first = this.quote == null;
-        this.quote = q;
-        this.quoteLoading = false;
-        this.fees.yearId = q.yearId;
-        if (!keepTuition || this.fees.tuition == null) this.fees.tuition = q.tuition;
-        // At admission every one-time fee and deposit is ticked to start with
-        if (first || !keepTuition) this.fees.admissionItemIds = new Set(this.admissionItems.map(i => i.id!).filter(id => id != null));
-        if (this.fees.transportItemId && !this.transportItems.some(i => i.id === this.fees.transportItemId)) this.fees.transportItemId = null;
-        this.cdr.markForCheck();
-      },
-      error: err => { this.quoteLoading = false; this.error = err?.error?.message ?? 'Could not load the fee structure.'; this.cdr.markForCheck(); }
-    });
-  }
-
-  get transportItems(): StructureItem[] { return this.quote?.structure?.items.filter(i => i.kind === 'Transport') ?? []; }
-  get admissionItems(): StructureItem[] { return this.quote?.structure?.items.filter(i => i.kind !== 'Transport') ?? []; }
-  get tuitionTerms(): StructureTerm[] { return this.quote?.structure?.terms.filter(t => t.category === 'Tuition') ?? []; }
-  get transportTerms(): StructureTerm[] { return this.quote?.structure?.terms.filter(t => t.category === 'Transport') ?? []; }
-
-  toggleAdmissionItem(id: number, on: boolean): void { on ? this.fees.admissionItemIds.add(id) : this.fees.admissionItemIds.delete(id); }
-
-  get tuitionAmount(): number { return Math.max(0, Number(this.fees.tuition) || 0); }
-  get discountAmount(): number {
-    const v = Math.max(0, Number(this.fees.discountValue) || 0);
-    const d = this.fees.discountMode === 'percent' ? Math.round(this.tuitionAmount * Math.min(v, 100) / 100) : v;
-    return Math.min(d, this.tuitionAmount);
-  }
-  get netTuition(): number { return this.tuitionAmount - this.discountAmount; }
-  get transportAmount(): number { return this.transportItems.find(i => i.id === this.fees.transportItemId)?.amount ?? 0; }
-  get admissionAmount(): number { return this.admissionItems.filter(i => this.fees.admissionItemIds.has(i.id!)).reduce((a, i) => a + i.amount, 0); }
-  get yearTotal(): number { return this.netTuition + this.transportAmount + this.admissionAmount; }
-  get tuitionShares(): number[] { return splitByPercent(this.netTuition, this.tuitionTerms.map(t => t.percent)); }
-  get transportShares(): number[] { return splitByPercent(this.transportAmount, this.transportTerms.map(t => t.percent)); }
-  get yearName(): string { return this.quote?.years.find(y => y.id === this.fees.yearId)?.name ?? ''; }
-
   private blankParent(): ParentStep {
-    return { mode: 'new', existingId: null, search: '', fullName: '', email: null, phone: null, invite: true, createdId: null };
+    return { mode: 'new', existingId: null, search: '', fullName: '', email: null, phone: null, qualification: '', occupation: '', invite: true, createdId: null };
   }
 
   /** Existing parents with this relationship, filtered by the search box (name, phone, email, child). */
@@ -209,6 +151,9 @@ export class RegistrationWizardComponent implements OnInit {
       const ph = splitPhone(this.child.emergencyContactPhone);
       const problem = phoneProblem(ph.country, ph.national);
       if (problem) { this.error = 'Emergency contact phone: ' + problem; return; }
+      // Aadhaar, PEN, APAAR, PIN: the problem is shown under the box
+      const wrong = this.admission ? admissionProblemField(this.admission) : null;
+      if (wrong) { focusField(wrong); return; }
     }
     if (this.step === 2) {
       for (const s of this.sides) {
@@ -227,23 +172,13 @@ export class RegistrationWizardComponent implements OnInit {
       }
     }
     if (this.step === this.feesStep && this.fees.enabled && !this.fees.done) {
-      if (!this.quote?.structure) { this.error = 'There is no fee structure for this year. Untick "Set the fees now" to add them later.'; return; }
-      if (this.fees.tuition == null || this.fees.tuition < 0) { this.error = 'Enter the yearly tuition fee.'; return; }
-      if (this.fees.discountMode === 'percent' && (Number(this.fees.discountValue) || 0) > 100) { this.error = 'The discount can be at most 100%.'; return; }
-      if ((Number(this.fees.discountValue) || 0) > 0 && this.fees.discountMode === 'amount' && Number(this.fees.discountValue) > this.tuitionAmount) {
-        this.error = 'The discount can\'t be more than the tuition fee.'; return;
-      }
+      if (!this.fees.quote?.structure) { this.error = 'There is no fee structure for this year. Untick "Set the fees now" to add them later.'; return; }
+      if (this.fees.problem) { this.error = this.fees.problem; return; }
     }
     this.step++;
     // Entering the fees: (re)load the structure for the child's class
-    if (this.step === this.feesStep && !this.fees.done && (this.quote == null || this.quotedClassId !== this.child.classId)) {
-      const keep = this.quote != null && this.quotedClassId === this.child.classId;
-      this.quotedClassId = this.child.classId;
-      this.loadQuote(keep);
-    }
+    if (this.step === this.feesStep) this.fees.open(this.child.classId, this.className(this.child.classId));
   }
-
-  private quotedClassId: number | null | undefined = undefined;
 
   back(): void { this.error = ''; this.duplicateQuestion = ''; this.step--; }
 
@@ -262,7 +197,8 @@ export class RegistrationWizardComponent implements OnInit {
     if (p.mode !== 'new' || p.createdId != null) { this.saveParents(i + 1, allowDuplicate); return; }
     this.school.createParent({
       fullName: p.fullName.trim(), email: p.email?.trim() || null, phone: p.phone || null,
-      relationship: s, isActive: true, studentIds: null, createLogin: p.invite && !!p.email?.trim()
+      relationship: s, isActive: true, studentIds: null, createLogin: p.invite && !!p.email?.trim(),
+      ...(this.isIndia ? { details: { qualification: p.qualification.trim() || null, occupation: p.occupation.trim() || null, annualIncome: null } } : {})
     }).subscribe({
       next: r => { p.createdId = r.id; this.saveParents(i + 1, allowDuplicate); },
       error: err => this.fail(`${s}: ${err?.error?.message ?? 'could not be saved.'}`)
@@ -297,7 +233,7 @@ export class RegistrationWizardComponent implements OnInit {
         this.smsQueued = r.smsQueued ?? 0;
         this.saveTcDocument();
         this.givenAdmissionNo = (this.autoAdmissionNo || !this.child.admissionNo) && r.admissionNo ? r.admissionNo : null;
-        if (this.isIndia && this.fees.enabled && this.quote?.structure && !this.fees.done) { this.saveFees(); return; }
+        if (this.isIndia && this.fees.enabled && this.fees.quote?.structure && !this.fees.done) { this.saveFees(); return; }
         this.finish('');
       },
       error: err => {
@@ -383,8 +319,6 @@ export class RegistrationWizardComponent implements OnInit {
       for (const [key, label] of fields)
         put(key, label, r[key] as string | null, !(a as unknown as Record<string, unknown>)[key],
           () => (a as unknown as Record<string, unknown>)[key] = r[key]);
-      // The admission form opens, so the filled previous-school details are seen
-      if (fields.some(([k]) => this.tcKeys.has(k))) this.showAdmissionForm = true;
     }
     this.tcFilled = filled;
     const notes = [r.oldAdmissionNo ? `Admission no. there: ${r.oldAdmissionNo}.` : '',
@@ -405,25 +339,16 @@ export class RegistrationWizardComponent implements OnInit {
 
   /** India: the child's fee plan (term invoices), then optionally tell the parents. */
   private saveFees(): void {
-    const typedTuition = this.fees.tuition != null && this.fees.tuition !== this.quote?.tuition ? Number(this.fees.tuition) : null;
-    this.feeApi.createPlan({
-      studentId: this.childId!, academicYearId: this.fees.yearId!, classId: this.child.classId || null,
-      tuitionFee: typedTuition ?? (this.quote?.tuition == null ? Number(this.fees.tuition) || 0 : null),
-      discount: this.discountAmount,
-      discountReason: this.discountAmount > 0 ? (this.fees.discountReason.trim() || null) : null,
-      transportItemId: this.fees.transportItemId, transportFee: null, notes: null,
-      admissionItemIds: [...this.fees.admissionItemIds]
-    }).subscribe({
+    this.fees.save(this.childId!).subscribe({
       next: r => {
-        this.fees.done = true;
-        if (!this.fees.sendNow || r.invoiceIds.length === 0) { this.finish(' Fees set for ' + this.yearName + '.'); return; }
-        this.feeApi.sendInvoices(r.invoiceIds).subscribe({
-          next: s => this.finish(` Fees set for ${this.yearName}; ${s.sent} invoice${s.sent === 1 ? '' : 's'} sent to the parents.`),
-          error: () => this.finish(` Fees set for ${this.yearName}, but the invoices could not be sent — send them from Fee Invoices.`)
+        if (!this.fees.sendNow || r.invoiceIds.length === 0) { this.finish(' Fees set for ' + this.fees.yearName + '.'); return; }
+        this.fees.send(r.invoiceIds).subscribe({
+          next: sent => this.finish(` Fees set for ${this.fees.yearName}; ${sent} invoice${sent === 1 ? '' : 's'} sent to the parents.`),
+          error: () => this.finish(` Fees set for ${this.fees.yearName}, but the invoices could not be sent — send them from Fee Invoices.`)
         });
       },
       error: err => this.fail(`The child is saved, but the fees were not: ${err?.error?.message ?? 'please try again.'} ` +
-        'Fix this and press Save again, or untick "Set the fees now" and set them later under Fee Collection.')
+        'Fix this and press Save again, or untick "Set the fees now" and set them later (Edit the child → Fees).')
     });
   }
 
