@@ -167,6 +167,7 @@ public sealed class SchoolDayService : BackgroundService
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(2);
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<SchoolDayService> _logger;
+    private readonly HashSet<string> _ordered = new();
 
     public SchoolDayService(IServiceScopeFactory scopes, ILogger<SchoolDayService> logger)
     {
@@ -208,6 +209,12 @@ public sealed class SchoolDayService : BackgroundService
     private async Task RunForCurrentAsync(IServiceProvider sp, string company)
     {
         var db = sp.GetRequiredService<HrmsDbContext>();
+        // Once after each start: the classes' order numbers are up to date for every list, even before anyone opens Classes
+        if (_ordered.Add(company))
+        {
+            try { await ClassOrder.RenumberAsync(db); }
+            catch (Exception ex) { db.ChangeTracker.Clear(); _logger.LogWarning(ex, "Class order failed for {Company}", company); }
+        }
         await SchoolDayAutomation.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(),
             DateTime.UtcNow, _logger);
         // Fees Master (India): this month's automatic fees, once a day

@@ -55,7 +55,8 @@ export class SchoolClassesComponent implements OnInit {
 
   // ── Search and filters ──
   search = '';
-  filterStandard: string | null = null;
+  /** One class ("c:12"), or every section of a standard ("s:Nursery"). */
+  filterClass: string | null = null;
   filterMedium: string | null = null;
   filterBranchId: number | null = null;
   filterStatus: 'all' | 'active' | 'inactive' = 'all';
@@ -67,18 +68,40 @@ export class SchoolClassesComponent implements OnInit {
     return this.classes.filter(c =>
       (!q || c.name.toLowerCase().includes(q) || (c.description ?? '').toLowerCase().includes(q)
         || (c.classTeacherName ?? '').toLowerCase().includes(q) || (c.teacherNames ?? []).some(n => n.toLowerCase().includes(q)))
-      && (this.filterStandard == null || c.standard === this.filterStandard)
+      && (this.filterClass == null || this.filterClass === `c:${c.id}` || this.filterClass === `s:${this.standardOf(c)}`)
       && (this.filterMedium == null || c.medium === this.filterMedium)
       && (this.filterBranchId == null || c.branchId === this.filterBranchId)
       && (this.filterStatus === 'all' || c.isActive === (this.filterStatus === 'active'))
       && (!this.onlyNoTeacher || !c.classTeacherName));
   }
 
-  /** Standards and mediums the school has (in school order), for the filters. */
-  get standardsInUse(): string[] {
-    const used = new Set(this.classes.map(c => c.standard).filter((s): s is string => !!s));
-    return [...this.standardLevels.filter(s => used.has(s)), ...[...used].filter(s => !this.standardLevels.includes(s))];
+  /** The standard a class belongs to; "Nursery B" typed by name counts as Nursery too. */
+  private standardOf(c: SchoolClass): string | null {
+    const first = c.name.trim().split(/[ -]/)[0].toLowerCase();
+    return c.standard || (this.standardLevels.find(s => s.toLowerCase() === first) ?? null);
   }
+
+  /** The class filter: every class in the school's order; a standard with several sections also gets an "all sections" line before them. */
+  get classChoices(): { value: string; label: string }[] {
+    const list = this.classes.filter(c => this.filterBranchId == null || c.branchId === this.filterBranchId);
+    const count = new Map<string, number>();
+    for (const c of list) { const s = this.standardOf(c); if (s) count.set(s, (count.get(s) ?? 0) + 1); }
+    const seen = new Set<string>();
+    const out: { value: string; label: string }[] = [];
+    for (const c of list) {
+      const s = this.standardOf(c);
+      if (s && !seen.has(s) && count.get(s)! > 1) out.push({ value: `s:${s}`, label: `${s} (all sections)` });
+      if (s) seen.add(s);
+      const branch = this.pickBranch && this.filterBranchId == null && c.branchName ? ` · ${c.branchName}` : '';
+      out.push({ value: `c:${c.id}`, label: `${c.name}${branch}${c.isActive ? '' : ' (inactive)'}` });
+    }
+    return out;
+  }
+  /** Drops the class filter when its class is gone (deleted, or not in the branch picked). */
+  checkClassFilter(): void {
+    if (this.filterClass != null && !this.classChoices.some(o => o.value === this.filterClass)) this.filterClass = null;
+  }
+
   get mediumsInUse(): string[] { return [...new Set(this.classes.map(c => c.medium).filter((m): m is string => !!m))].sort(); }
   get noTeacherCount(): number { return this.classes.filter(c => c.isActive && !c.classTeacherName).length; }
 
@@ -116,7 +139,7 @@ export class SchoolClassesComponent implements OnInit {
 
   clearFilters(): void {
     this.search = '';
-    this.filterStandard = this.filterMedium = null;
+    this.filterClass = this.filterMedium = null;
     this.filterBranchId = null;
     this.filterStatus = 'all';
     this.onlyNoTeacher = false;
@@ -188,7 +211,7 @@ export class SchoolClassesComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.school.getClasses().subscribe({
-      next: c => { this.classes = c; this.loading = false; this.cdr.markForCheck(); },
+      next: c => { this.classes = c; this.checkClassFilter(); this.loading = false; this.cdr.markForCheck(); },
       error: err => {
         this.loading = false;
         this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.');

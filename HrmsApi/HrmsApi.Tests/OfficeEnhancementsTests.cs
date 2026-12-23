@@ -31,6 +31,13 @@ public class OfficeEnhancementsTests
     // ── Class order ─────────────────────────────────────────────────
 
     [Fact]
+    public void A_space_or_a_dash_before_the_section_makes_no_difference_to_the_order()
+    {
+        new[] { "10th-A", "Nursery-C", "Nursery B", "2nd A", "Nursery-A" }.OrderBy(n => n, ClassOrder.ByName)
+            .Should().Equal("2nd A", "10th-A", "Nursery-A", "Nursery B", "Nursery-C");
+    }
+
+    [Fact]
     public async Task Indian_classes_follow_the_standards_and_sections_stay_beside_them()
     {
         var db = Db("IN", "10th", "1st", "2nd", "LKG", "Nursery", "UKG", "Art club");

@@ -31,7 +31,7 @@ public static partial class ClassOrder
                 var pt = p.TrimStart('0'); var qt = q.TrimStart('0');
                 c = pt.Length != qt.Length ? pt.Length.CompareTo(qt.Length) : string.CompareOrdinal(pt, qt);
             }
-            else c = string.Compare(p.Trim(), q.Trim(), StringComparison.OrdinalIgnoreCase);
+            else c = string.Compare(p.Replace('-', ' ').Trim(), q.Replace('-', ' ').Trim(), StringComparison.OrdinalIgnoreCase);   // "Nursery B" = "Nursery-B"
             if (c != 0) return c;
         }
         return x.Count.CompareTo(y.Count);
