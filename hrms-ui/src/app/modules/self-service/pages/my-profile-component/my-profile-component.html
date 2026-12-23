@@ -12,7 +12,7 @@
           <img 
             [src]="getProfilePictureUrl()" 
             [alt]="profile.name"
-            (error)="$any($event.target).src='assets/img/default-avatar.svg'">
+            (error)="$any($event.target).src='/img/avatars/person.svg'">
         </div>
         <div class="profile-basic">
           <h2>{{ profile.name }}</h2>
@@ -70,7 +70,7 @@
         </div>
 
         <div class="info-item">
-          <label>{{ profile.idType === 'Passport' ? 'Passport No.' : 'NRIC No.' }}</label>
+          <label>{{ profile.idType === 'Passport' ? 'Passport No.' : profile.idType === 'Aadhaar' ? 'Aadhaar No.' : profile.idType === 'PAN' ? 'PAN' : 'NRIC No.' }}</label>
           <p>{{ profile.icPassport || 'N/A' }}{{ profile.idType === 'Passport' && profile.idCountry ? ' (' + profile.idCountry + ')' : '' }}</p>
         </div>
 

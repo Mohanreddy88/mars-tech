@@ -30,6 +30,7 @@ public class HrmsDbContext : DbContext
     public DbSet<StatutoryRateSet>      StatutoryRateSets     => Set<StatutoryRateSet>();
     public DbSet<IndiaStatutoryRateSet> IndiaStatutoryRateSets => Set<IndiaStatutoryRateSet>();
     public DbSet<LeaveAttachment>       LeaveAttachments      => Set<LeaveAttachment>();
+    public DbSet<UserSession>           UserSessions          => Set<UserSession>();
     public DbSet<DeviceToken>           DeviceTokens          => Set<DeviceToken>();
 
     // ── School features ──
@@ -49,8 +50,10 @@ public class HrmsDbContext : DbContext
     public DbSet<ExamClass>             ExamClasses           => Set<ExamClass>();
     public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
     public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
+    public DbSet<ExamAttendance>        ExamAttendances       => Set<ExamAttendance>();
     public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
     public DbSet<ExamSchedule>          ExamSchedules         => Set<ExamSchedule>();
+    public DbSet<HallTicketIssue>       HallTicketIssues      => Set<HallTicketIssue>();
     public DbSet<Announcement>          Announcements         => Set<Announcement>();
     public DbSet<AnnouncementRead>      AnnouncementReads     => Set<AnnouncementRead>();
     public DbSet<SchoolBanner>          SchoolBanners         => Set<SchoolBanner>();
@@ -74,7 +77,11 @@ public class HrmsDbContext : DbContext
     public DbSet<FeePriceCharge>        FeePriceCharges       => Set<FeePriceCharge>();
     public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
     public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
+    public DbSet<FeeCheque>             FeeCheques            => Set<FeeCheque>();
     public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
+    public DbSet<OnlinePayment>         OnlinePayments        => Set<OnlinePayment>();
+    public DbSet<WhatsAppMessage>       WhatsAppMessages      => Set<WhatsAppMessage>();
+    public DbSet<SmsMessage>            SmsMessages           => Set<SmsMessage>();
     public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<FeeStructure>          FeeStructures         => Set<FeeStructure>();
@@ -176,6 +183,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Salary).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployeeRateOverride).HasPrecision(6, 3);
             e.Property(x => x.Uan).HasMaxLength(12);
+            e.Property(x => x.AadhaarEncrypted).HasMaxLength(200);
             e.Property(x => x.EsiNumber).HasMaxLength(17);
             e.Property(x => x.PfBasicDa).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployerRateOverride).HasPrecision(6, 3);
@@ -426,7 +434,14 @@ public class HrmsDbContext : DbContext
              .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── User: current login session (one login at a time) ──
+        // ── Login sessions: one per signed-in browser / phone ──
+        modelBuilder.Entity<UserSession>(e =>
+        {
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.RefreshTokenHash).IsRequired().HasMaxLength(64);
+            e.HasIndex(x => x.RefreshTokenHash).IsUnique();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<User>().Property(x => x.CurrentSessionId).HasMaxLength(64);
         modelBuilder.Entity<User>().Property(x => x.RefreshTokenHash).HasMaxLength(64);
 
@@ -784,6 +799,8 @@ public class HrmsDbContext : DbContext
         {
             e.ToTable("ExamMarks");
             e.Property(x => x.Marks).HasPrecision(6, 2);
+            e.Property(x => x.Internal).HasPrecision(6, 2);
+            e.Property(x => x.Written).HasPrecision(6, 2);
             e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
             e.HasIndex(x => new { x.ExamId, x.StudentId, x.SubjectId }).IsUnique();
             e.HasIndex(x => x.StudentId);
@@ -798,6 +815,15 @@ public class HrmsDbContext : DbContext
             e.ToTable("ExamRemarks");
             e.HasKey(x => new { x.ExamId, x.StudentId });
             e.Property(x => x.Remark).IsRequired().HasMaxLength(300);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamAttendance>(e =>
+        {
+            e.ToTable("ExamAttendances");
+            e.HasKey(x => new { x.ExamId, x.StudentId });
+            e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -820,6 +846,17 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
             // Deleting a subject removes its date sheet rows first (ExamsController); no second cascade path for SQL Server
             e.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<HallTicketIssue>(e =>
+        {
+            e.ToTable("HallTicketIssues");
+            e.Property(x => x.Code).IsRequired().HasMaxLength(12);
+            e.Property(x => x.IssuedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.ExamId, x.StudentId }).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 
@@ -919,6 +956,9 @@ public class HrmsDbContext : DbContext
     private static void ConfigureSchoolFees(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CompanySettings>().Property(x => x.SiblingDiscountPercent).HasPrecision(5, 2);
+        modelBuilder.Entity<CompanySettings>().Property(x => x.OnlinePaymentMinAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<CompanySettings>().Property(x => x.WhatsAppLanguage).HasDefaultValue("en");
+        modelBuilder.Entity<CompanySettings>().Property(x => x.ExamPassPercent).HasPrecision(5, 2);
 
         // Price lists (one per academic year): sessions with hours and monthly fee, other charges
         modelBuilder.Entity<FeePriceList>(e =>
@@ -986,6 +1026,32 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Payments).WithOne().HasForeignKey(p => p.FeeReceiptId).OnDelete(DeleteBehavior.SetNull);
         });
+        // Cheques for fees, waiting for the bank (India)
+        modelBuilder.Entity<FeeCheque>(e =>
+        {
+            e.ToTable("FeeCheques");
+            e.Property(x => x.SlipNo).IsRequired().HasMaxLength(30);
+            e.HasIndex(x => x.SlipNo).IsUnique();
+            e.Property(x => x.StudentIds).IsRequired().HasMaxLength(200);
+            e.Property(x => x.InvoiceIds).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.ChequeNo).IsRequired().HasMaxLength(10);
+            e.Property(x => x.BankName).HasMaxLength(100);
+            e.Property(x => x.ChequeDate).HasColumnType("date");
+            e.Property(x => x.ReceivedOn).HasColumnType("date");
+            e.Property(x => x.DecidedOn).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20).IsConcurrencyToken();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReceiptNo).HasMaxLength(30);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.DecidedByName).HasMaxLength(150);
+            e.HasIndex(x => new { x.Status, x.ReceivedOn });
+            // The same cheque waits only once, also when it is saved twice at the same moment
+            e.HasIndex(x => new { x.StudentId, x.ChequeNo }).IsUnique().HasFilter("\"Status\" = 'Pending'");
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.FeeReceipt).WithMany().HasForeignKey(x => x.FeeReceiptId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<StudentCredit>(e =>
         {
             e.ToTable("StudentCredits");
@@ -994,6 +1060,85 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
             e.HasIndex(x => x.StudentId);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Online fee payments (India, Razorpay)
+        modelBuilder.Entity<OnlinePayment>(e =>
+        {
+            e.ToTable("OnlinePayments");
+            e.Property(x => x.StudentIds).IsRequired().HasMaxLength(200);
+            e.Property(x => x.InvoiceIds).IsRequired().HasMaxLength(1000);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Currency).IsRequired().HasMaxLength(3);
+            e.Property(x => x.Provider).IsRequired().HasMaxLength(20);
+            e.Property(x => x.OrderId).IsRequired().HasMaxLength(50);
+            e.Property(x => x.PaymentId).HasMaxLength(50);
+            e.Property(x => x.Method).HasMaxLength(20);
+            e.Property(x => x.MethodDetail).HasMaxLength(100);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.ReceiptNo).HasMaxLength(30);
+            e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.RefundId).HasMaxLength(50);
+            e.Property(x => x.RefundReason).HasMaxLength(300);
+            e.Property(x => x.RefundedByName).HasMaxLength(150);
+            e.Ignore(x => x.InvoiceIdList);
+            e.Ignore(x => x.StudentIdList);
+            e.HasIndex(x => x.OrderId).IsUnique();
+            // A Razorpay payment is recorded once only
+            e.HasIndex(x => x.PaymentId).IsUnique();
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // SMS to parents (India, MSG91): when WhatsApp can't deliver, or as well
+        modelBuilder.Entity<SmsMessage>(e =>
+        {
+            e.ToTable("SmsMessages");
+            e.Property(x => x.ParentName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.TemplateId).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Variables).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.Preview).IsRequired().HasMaxLength(1000);
+            e.Property(x => x.Reference).HasMaxLength(60);
+            e.Property(x => x.Why).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.ProviderRequestId).HasMaxLength(200);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.StudentId);
+            e.HasIndex(x => x.WhatsAppMessageId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // WhatsApp messages to parents (India)
+        modelBuilder.Entity<WhatsAppMessage>(e =>
+        {
+            e.ToTable("WhatsAppMessages");
+            e.Property(x => x.ParentName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Template).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Language).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Variables).IsRequired().HasMaxLength(4000);
+            e.Property(x => x.Preview).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.Property(x => x.FeeInvoiceIds).HasMaxLength(500);
+            e.Property(x => x.Reference).HasMaxLength(60);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.ProviderMessageId).HasMaxLength(200);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.StudentId);
+            e.HasIndex(x => x.Reference);   // a receipt's messages
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Fees Master (India)
@@ -1218,6 +1363,10 @@ public class HrmsDbContext : DbContext
         b.Entity<FeePayment>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeePaymentClaim>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<FeeCheque>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<OnlinePayment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<WhatsAppMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<SmsMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentCredit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentDeposit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentFeeAddOn>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
@@ -1226,7 +1375,9 @@ public class HrmsDbContext : DbContext
         b.Entity<StudentEnrolment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<TransferCertificate>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamMark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<HallTicketIssue>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamAttendance>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         // Everything kept per class
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);

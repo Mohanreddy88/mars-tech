@@ -4,9 +4,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrmsApi.Services;
 
-/// <summary>One subject on a result: marks (or absent), percentage, grade and grade point.</summary>
+/// <summary>
+/// One subject on a result: marks (or absent), percentage, grade and grade point; failed (below the pass
+/// mark, or absent — "*" on the card); not counted in the total ("#"); and, for one exam with internal
+/// assessment, its internal and written parts.
+/// </summary>
 public sealed record SubjectResult(int SubjectId, string Subject, decimal MaxMarks, decimal? Marks, bool Absent,
-    decimal? Percent, string? Grade, decimal? GradePoint);
+    decimal? Percent, string? Grade, decimal? GradePoint, bool Failed = false, bool CountsInTotal = true,
+    decimal? Internal = null, decimal? Written = null, decimal? InternalMax = null, decimal? WrittenMax = null);
 
 /// <summary>
 /// A child's result in one exam (or several exams added up): every subject, the total, percentage,
@@ -15,7 +20,7 @@ public sealed record SubjectResult(int SubjectId, string Subject, decimal MaxMar
 /// </summary>
 public sealed record StudentResult(int StudentId, string FullName, string? AdmissionNo, int? RollNo, string? Gender,
     List<SubjectResult> Subjects, decimal Total, decimal MaxTotal, decimal? Percent, string? Grade, decimal? Gpa,
-    bool Complete, int? Rank, string? Remark)
+    bool Complete, int? Rank, string? Remark, bool? Passed = null)
 {
     public int? Rank { get; set; } = Rank;
 }
@@ -36,7 +41,7 @@ public static class ExamResults
     public static readonly (string grade, decimal min, decimal gp, string remark)[] TelanganaScale =
     {
         ("A1", 91, 10, "Outstanding"), ("A2", 81, 9, "Excellent"), ("B1", 71, 8, "Very good"), ("B2", 61, 7, "Good"),
-        ("C1", 51, 6, "Above average"), ("C2", 41, 5, "Average"), ("D", 35, 4, "Pass"), ("E", 0, 3, "Needs improvement")
+        ("C1", 51, 6, "Above average"), ("C2", 41, 5, "Average"), ("D1", 35, 4, "Pass"), ("D2", 0, 3, "Needs improvement")
     };
 
     public static readonly string[] StandardSubjects =
@@ -59,6 +64,42 @@ public static class ExamResults
         return await db.GradeBands.AsNoTracking().OrderByDescending(b => b.MinPercent).ToListAsync();
     }
 
+    public const decimal DefaultPassPercent = 35;
+
+    /// <summary>
+    /// The internal (FA) marks suggested for a summative exam: the child's average percentage in the
+    /// formative exams since the previous summative (e.g. FA-1 and FA-2 for SA-1), scaled to the internal
+    /// part (e.g. 20% of 100 = 20). Null when the child has no FA marks in the subject.
+    /// </summary>
+    public static decimal? SuggestedInternal(Exam summative, Subject subject, IReadOnlyList<Exam> formatives, IEnumerable<ExamMark> marks, int studentId)
+    {
+        var internalMax = InternalMax(summative, subject);
+        if (internalMax <= 0) return null;
+        var percents = new List<decimal>();
+        foreach (var fa in formatives)
+        {
+            var max = subject.MaxIn(fa);
+            var m = marks.FirstOrDefault(x => x.ExamId == fa.Id && x.StudentId == studentId && x.SubjectId == subject.Id);
+            if (m == null || max <= 0) continue;
+            percents.Add(m.IsAbsent || m.Marks == null ? 0 : m.Marks.Value * 100 / max);
+        }
+        return percents.Count == 0 ? null : Math.Round(percents.Average() * internalMax / 100, 1);
+    }
+
+    /// <summary>The formative exams that feed a summative's internal marks: those after the previous summative, before this one.</summary>
+    public static List<Exam> FormativesFor(Exam summative, IReadOnlyList<Exam> examsOfYear)
+    {
+        var ordered = examsOfYear.OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToList();
+        var at = ordered.FindIndex(e => e.Id == summative.Id);
+        if (at < 0) return new();
+        var previous = at == 0 ? -1 : ordered.FindLastIndex(at - 1, e => e.Kind == Exam.Summative);
+        var from = previous + 1;
+        return ordered.Skip(from).Take(at - from).Where(e => e.Kind == Exam.Formative).ToList();
+    }
+
+    public static decimal InternalMax(Exam exam, Subject subject) =>
+        exam.InternalPercent <= 0 ? 0 : Math.Round(subject.MaxIn(exam) * exam.InternalPercent / 100m, 2);
+
     /// <summary>The band a percentage falls in (the scale is highest first).</summary>
     public static GradeBand? BandFor(IReadOnlyList<GradeBand> scale, decimal percent) =>
         scale.FirstOrDefault(b => percent >= b.MinPercent) ?? scale.LastOrDefault();
@@ -70,8 +111,10 @@ public static class ExamResults
     /// </summary>
     public static List<StudentResult> Calculate(IReadOnlyList<(int id, string name, string? admissionNo, int? roll, string? gender)> students,
         IReadOnlyList<Subject> subjects, IReadOnlyList<Exam> exams, IReadOnlyList<ExamMark> marks,
-        IReadOnlyList<GradeBand> scale, IReadOnlyDictionary<int, string>? remarks = null)
+        IReadOnlyList<GradeBand> scale, IReadOnlyDictionary<int, string>? remarks = null, decimal passPercent = DefaultPassPercent)
     {
+        // One exam with internal assessment: each subject's internal and written parts are shown too
+        var split = exams.Count == 1 && exams[0].InternalPercent > 0 ? exams[0] : null;
         var results = new List<StudentResult>();
         foreach (var s in students)
         {
@@ -82,7 +125,7 @@ public static class ExamResults
                 var entered = 0; var absent = 0;
                 foreach (var e in exams)
                 {
-                    max += e.MaxMarks;
+                    max += sub.MaxIn(e);
                     var m = marks.FirstOrDefault(x => x.ExamId == e.Id && x.StudentId == s.id && x.SubjectId == sub.Id);
                     if (m == null) continue;
                     if (m.IsAbsent) { absent++; entered++; }
@@ -92,17 +135,25 @@ public static class ExamResults
                 var allAbsent = absent == exams.Count && exams.Count > 0;
                 decimal? pct = complete && max > 0 ? Math.Round(got * 100 / max, 2) : null;
                 var band = pct == null ? null : BandFor(scale, pct.Value);
+                var one = split == null ? null : marks.FirstOrDefault(x => x.ExamId == split.Id && x.StudentId == s.id && x.SubjectId == sub.Id);
+                var internalMax = split == null ? (decimal?)null : InternalMax(split, sub);
                 rows.Add(new SubjectResult(sub.Id, sub.Name, max, complete ? got : (entered > 0 ? got : null), allAbsent,
-                    pct, allAbsent ? "AB" : band?.Grade, allAbsent ? 0 : band?.GradePoint));
+                    pct, allAbsent ? "AB" : band?.Grade, allAbsent ? 0 : band?.GradePoint,
+                    Failed: allAbsent || (pct != null && pct < passPercent), CountsInTotal: sub.CountsInTotal,
+                    Internal: one?.Internal, Written: one?.Written ?? (one?.Internal == null ? null : one?.Marks - one?.Internal),
+                    InternalMax: internalMax, WrittenMax: internalMax == null ? null : max - internalMax));
             }
-            var done = rows.Count > 0 && rows.All(r => r.Percent != null);
-            var total = rows.Sum(r => r.Marks ?? 0);
-            var maxTotal = rows.Sum(r => r.MaxMarks);
+            // "#" subjects are shown but not added to the total, percentage or GPA
+            var counted = rows.Where(r => r.CountsInTotal).ToList();
+            var done = counted.Count > 0 && counted.All(r => r.Percent != null);
+            var total = counted.Sum(r => r.Marks ?? 0);
+            var maxTotal = counted.Sum(r => r.MaxMarks);
             decimal? percent = done && maxTotal > 0 ? Math.Round(total * 100 / maxTotal, 2) : null;
-            decimal? gpa = done ? Math.Round(rows.Average(r => r.GradePoint ?? 0), 1) : null;
+            decimal? gpa = done ? Math.Round(counted.Average(r => r.GradePoint ?? 0), 1) : null;
             results.Add(new StudentResult(s.id, s.name, s.admissionNo, s.roll, s.gender, rows, total, maxTotal, percent,
                 percent == null ? null : BandFor(scale, percent.Value)?.Grade, gpa, done, null,
-                remarks != null && remarks.TryGetValue(s.id, out var r) ? r : null));
+                remarks != null && remarks.TryGetValue(s.id, out var r) ? r : null,
+                Passed: done ? !counted.Any(x => x.Failed) : null));
         }
 
         // Rank among complete results: equal percentages share a rank (1, 2, 2, 4)
@@ -149,5 +200,36 @@ public static class ExamResults
             .Where(a => studentIds.Contains(a.StudentId) && a.Date >= from && a.Date <= to && a.Status == StudentAttendance.Present)
             .GroupBy(a => a.StudentId).Select(g => new { g.Key, n = g.Count() }).ToListAsync();
         return studentIds.ToDictionary(id => id, id => new AttendanceSummary(working, present.FirstOrDefault(p => p.Key == id)?.n ?? 0));
+    }
+
+    /// <summary>
+    /// The register's attendance for an exam's card: from the start of the year to the end of the (last) exam, or today when it has no end date.
+    /// </summary>
+    public static Task<Dictionary<int, AttendanceSummary>> RegisterAttendanceAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds,
+        AcademicYear year, IReadOnlyList<Exam> exams)
+    {
+        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
+        return AttendanceAsync(db, studentIds, year.StartDate, until < year.EndDate ? until : year.EndDate);
+    }
+
+    /// <summary>
+    /// The attendance printed on the progress cards. One exam: what was typed on its marks sheet, else the register.
+    /// Annual card: the latest exam with typed attendance, unless the register covers more days.
+    /// </summary>
+    public static async Task<Dictionary<int, AttendanceSummary>> CardAttendanceAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds,
+        AcademicYear year, IReadOnlyList<Exam> exams)
+    {
+        var result = await RegisterAttendanceAsync(db, studentIds, year, exams);
+        var order = exams.Select((e, i) => (e.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var examIds = order.Keys.ToList();
+        var typed = await db.ExamAttendances.AsNoTracking()
+            .Where(a => examIds.Contains(a.ExamId) && studentIds.Contains(a.StudentId)).ToListAsync();
+        foreach (var g in typed.GroupBy(a => a.StudentId))
+        {
+            var last = g.MaxBy(a => order[a.ExamId])!;
+            if (exams.Count == 1 || last.WorkingDays >= result[g.Key].WorkingDays)
+                result[g.Key] = new AttendanceSummary(last.WorkingDays, last.PresentDays);
+        }
+        return result;
     }
 }

@@ -9,6 +9,7 @@ import '../data/school_admin.dart';
 import '../data/school_models.dart' show ymdToDate, schoolToday;
 import 'admin_setup_screens.dart' show ChildFormScreen;
 import 'setup_widgets.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 final _studentProvider = FutureProvider.autoDispose.family<ChildRecord, int>((ref, id) => ref.watch(schoolAdminProvider).child(id));
 
@@ -79,7 +80,7 @@ class _StudentScreenState extends ConsumerState<StudentScreen> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(children: [
-            CircleAvatar(radius: 28, child: Text(c.fullName.isEmpty ? '?' : c.fullName[0], style: const TextStyle(fontSize: 22))),
+            PersonAvatar(kind: AvatarKind.student, gender: c.gender, radius: 28),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

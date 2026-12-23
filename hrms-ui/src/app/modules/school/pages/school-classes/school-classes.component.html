@@ -2,13 +2,18 @@
 
   <div class="page-header">
     <div>
-      <h3>{{ isIndia ? 'Classes & Sections' : 'Classes' }}</h3>
+      <h3>Classes</h3>
       <p>Classes and their teachers. Every teacher of a class sees its children and answers its parents' messages; parents see the lead teacher.</p>
     </div>
     <div class="header-actions">
       @if (isIndia) {
         <button class="btn btn-outline-primary" (click)="openStandard()">
           <i class="bi bi-magic"></i> Set up standard classes
+        </button>
+      }
+      @if (activeClasses.length) {
+        <button class="btn btn-outline-primary" (click)="showAssign = true" title="Give one teacher several classes, each with its own time">
+          <i class="bi bi-person-video3"></i> Teacher's classes
         </button>
       }
       <button class="btn btn-primary" (click)="openCreate()">
@@ -35,10 +40,10 @@
         <i class="bi bi-search" aria-hidden="true"></i>
         <input type="search" [(ngModel)]="search" placeholder="Find a class or teacher" aria-label="Search classes" />
       </div>
-      @if (isIndia && standardsInUse.length > 1) {
-        <select [(ngModel)]="filterStandard" aria-label="Standard">
-          <option [ngValue]="null">All standards</option>
-          @for (s of standardsInUse; track s) { <option [ngValue]="s">{{ s }}</option> }
+      @if (isIndia && classes.length > 1) {
+        <select [(ngModel)]="filterClass" aria-label="Class">
+          <option [ngValue]="null">All classes</option>
+          @for (o of classChoices; track o.value) { <option [ngValue]="o.value">{{ o.label }}</option> }
         </select>
       }
       @if (isIndia && mediumsInUse.length > 1) {
@@ -48,7 +53,7 @@
         </select>
       }
       @if (pickBranch) {
-        <select [(ngModel)]="filterBranchId" aria-label="Branch">
+        <select [(ngModel)]="filterBranchId" (ngModelChange)="checkClassFilter()" aria-label="Branch">
           <option [ngValue]="null">All branches</option>
           @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
         </select>
@@ -62,13 +67,16 @@
         <label class="check"><input type="checkbox" [(ngModel)]="onlyNoTeacher" /> No teacher ({{ noTeacherCount }})</label>
       }
       <span class="cell-sub ms-auto">{{ shownClasses.length }} of {{ classes.length }} classes</span>
+      @if (classes.length > 1) {
+        <button class="btn btn-sm btn-outline-secondary" (click)="autoOrder()" [disabled]="ordering"
+                [title]="isIndia ? 'Play, Nursery, LKG, UKG, 1st … 12th, sections together' : 'By name'"><i class="bi bi-sort-down"></i> Automatic order</button>
+      }
     </div>
 
     <div class="table-card">
       <table class="table align-middle mb-0">
         <thead>
           <tr>
-            <th>Order</th>
             <th>Class</th>
             <th>Teachers</th>
             <th>Children</th>
@@ -79,7 +87,6 @@
         <tbody>
           @for (c of shownClasses; track c.id) {
             <tr>
-              <td class="text-muted">{{ c.sortOrder }}</td>
               <td>
                 <div class="cell-main">
                   <i class="bi bi-easel2 cell-icon"></i>
@@ -119,7 +126,7 @@
             </tr>
           }
           @empty {
-            <tr><td colspan="6" class="text-center text-muted py-4">No class matches the search.
+            <tr><td colspan="5" class="text-center text-muted py-4">No class matches the search.
               <button class="btn btn-link btn-sm" (click)="clearFilters()">Clear filters</button></td></tr>
           }
         </tbody>
@@ -179,9 +186,14 @@
             <input id="cls-name" type="text" [(ngModel)]="form.name" (ngModelChange)="onNameTyped()" maxlength="50" [placeholder]="isIndia ? 'e.g. 6th-B' : 'e.g. N2'" />
             @if (isIndia && form.standard) { <div class="hint">The class's standard is used for year-end promotion to the next class.</div> }
           </div>
-          <div class="form-group">
-            <label for="cls-order">Order in lists</label>
-            <input id="cls-order" type="number" [(ngModel)]="form.sortOrder" min="0" />
+          <div class="form-group span-2">
+            <label for="cls-place">Order (place in the lists)</label>
+            <select id="cls-place" [(ngModel)]="form.placeAfterId">
+              <option [ngValue]="null">{{ editId ? 'Keep its present place' : isIndia ? 'Automatic (beside the same class)' : 'Automatic' }}</option>
+              <option [ngValue]="0">First</option>
+              @for (o of placeChoices; track o.id) { <option [ngValue]="o.id">After {{ o.name }}</option> }
+            </select>
+            <div class="hint">Used everywhere classes are listed.</div>
           </div>
           <div class="form-group span-2">
             <label for="cls-teacher">Lead teacher</label>
@@ -326,4 +338,8 @@
       </div>
     </div>
   </div>
+}
+
+@if (showAssign) {
+  <app-teacher-classes [classes]="activeClasses" (closed)="showAssign = false" (saved)="assigned($event)"></app-teacher-classes>
 }

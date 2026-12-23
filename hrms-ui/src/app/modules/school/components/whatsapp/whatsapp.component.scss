@@ -1,0 +1,25 @@
+// School → Fees → WhatsApp (shares the Online payments layout)
+.wa-green { color: #16a34a; }
+
+.wa-howto {
+  padding: 12px 16px; margin-bottom: 14px;
+  ol { margin: 10px 0 8px; padding-left: 20px; font-size: 14px; color: #374151; li { margin-bottom: 4px; } }
+}
+
+.wa-template {
+  padding: 10px 0 8px; border-top: 1px solid #f1f5f9;
+  details { font-size: 13px; margin-bottom: 4px;
+    summary { cursor: pointer; color: var(--area, #2563eb); font-weight: 600; }
+  }
+  .copy-row { display: flex; align-items: flex-start; gap: 4px; margin: 6px 0;
+    code { font-size: 12.5px; white-space: normal; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; color: #1f2937; } }
+}
+
+.wa-preview {
+  max-width: 340px; font-size: 13px; color: #374151;
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* SMS (MSG91) card under the WhatsApp cards, full width */
+.sms-card { margin-top: 14px; }
+.sms-card ol { padding-left: 1.2rem; }

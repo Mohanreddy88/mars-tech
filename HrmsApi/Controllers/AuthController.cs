@@ -43,19 +43,17 @@ public class AuthController : ControllerBase
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             throw new UnauthorizedAccessException("Invalid username or password.");
 
-        // One login at a time: this login becomes the user's only valid session; a session open
-        // elsewhere is signed out on its next request.
-        user.CurrentSessionId = Guid.NewGuid().ToString("N");
-        // The refresh token belongs to this session: issuing it replaces any older device's token.
-        var (refreshToken, refreshExpiresAt) = _tokenService.IssueRefreshToken(user, IsMobileApp);
+        // Each browser / phone has its own session: the user's other ones stay signed in.
+        var session = await LoginSessions.StartAsync(_db, user.Id);
+        var (refreshToken, refreshExpiresAt) = _tokenService.IssueRefreshToken(session, IsMobileApp);
         await _db.SaveChangesAsync();
 
-        return Ok(await SessionResponseAsync(user, refreshToken, refreshExpiresAt));
+        return Ok(await SessionResponseAsync(user, session, refreshToken, refreshExpiresAt));
     }
 
     /// <summary>
     /// POST /api/auth/refresh — swap a valid refresh token for a new access token and a new refresh
-    /// token (the old one stops working). Same session: a login elsewhere makes this fail with 401.
+    /// token (the old one stops working). Same session; the user's other devices are not touched.
     /// </summary>
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
@@ -64,19 +62,18 @@ public class AuthController : ControllerBase
             throw new UnauthorizedAccessException("Your session has expired. Please sign in again.");
 
         var hash = TokenService.HashRefreshToken(request.RefreshToken);
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.RefreshTokenHash == hash);
-        if (user is null || !user.IsActive || user.RefreshTokenExpiresAt is null
-            || user.RefreshTokenExpiresAt <= DateTime.UtcNow)
+        var session = await _db.UserSessions.Include(s => s.User).FirstOrDefaultAsync(s => s.RefreshTokenHash == hash);
+        if (session is null || !session.User.IsActive || session.ExpiresAt <= DateTime.UtcNow)
             throw new UnauthorizedAccessException("Your session has expired. Please sign in again.");
 
-        var (refreshToken, refreshExpiresAt) = _tokenService.IssueRefreshToken(user, IsMobileApp);
+        var (refreshToken, refreshExpiresAt) = _tokenService.IssueRefreshToken(session, IsMobileApp);
         await _db.SaveChangesAsync();
 
-        return Ok(await SessionResponseAsync(user, refreshToken, refreshExpiresAt));
+        return Ok(await SessionResponseAsync(session.User, session, refreshToken, refreshExpiresAt));
     }
 
     /// <summary>
-    /// POST /api/auth/logout — revoke the refresh token and stop push notifications to this device.
+    /// POST /api/auth/logout — sign out this browser / phone only, and stop push notifications to it.
     /// </summary>
     [HttpPost("logout")]
     [Authorize]
@@ -84,12 +81,7 @@ public class AuthController : ControllerBase
     {
         if (int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
         {
-            var user = await _db.Users.FindAsync(userId);
-            if (user != null)
-            {
-                user.RefreshTokenHash      = null;
-                user.RefreshTokenExpiresAt = null;
-            }
+            await LoginSessions.EndAsync(_db, userId, User.FindFirst(TokenService.SessionClaim)?.Value);
             if (!string.IsNullOrWhiteSpace(request?.DeviceToken))
                 await _db.DeviceTokens.Where(d => d.UserId == userId && d.Token == request.DeviceToken)
                     .ExecuteDeleteAsync();
@@ -102,10 +94,10 @@ public class AuthController : ControllerBase
     private bool IsMobileApp =>
         string.Equals(Request.Headers["X-Client"].ToString(), "mobile", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Access token for the user's current session plus the login details the apps need.</summary>
-    private async Task<LoginResponse> SessionResponseAsync(User user, string refreshToken, DateTime refreshExpiresAt)
+    /// <summary>Access token for this session plus the login details the apps need.</summary>
+    private async Task<LoginResponse> SessionResponseAsync(User user, UserSession session, string refreshToken, DateTime refreshExpiresAt)
     {
-        var (token, expiresAt) = _tokenService.GenerateToken(user);
+        var (token, expiresAt) = _tokenService.GenerateToken(user, session);
 
         // Find associated employee record (for non-admin users)
         int? employeeId = null;
@@ -188,9 +180,8 @@ public class AuthController : ControllerBase
 
         user.PasswordHash             = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.PasswordResetToken       = null;
-        // A reset password ends every saved login: phones must sign in with the new password.
-        user.RefreshTokenHash         = null;
-        user.RefreshTokenExpiresAt    = null;
+        // A reset password signs out every browser and phone: they need the new password.
+        await LoginSessions.EndAllAsync(_db, user.Id);
         user.PasswordResetTokenExpiry = null;
         user.MustChangePassword       = false;
         await _db.SaveChangesAsync();

@@ -17,8 +17,9 @@ Marks & Results (`school/presentation/exams_screen.dart`), Fees → Fee collecti
 student page (`student_screen.dart`; new child's admission no. is a read-only preview from `admission/next-number`); set-up
 pages (fee structure, exams/date sheet, admission, TC) stay web-only. Never commit keystores,
 `key.properties` (upload key is in `%USERPROFILE%\.android-keys\`) or `google-services.json`.
-Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, hash on `Users`, revoked by
-a new login, password reset/admin password set, `/api/auth/logout`). Push: `DeviceTokens` + `PushService` (FCM), off
+Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, one `UserSessions` row per browser /
+phone, many at once; its id is the token's `sid`, checked on every request; logout ends only its own row, a password reset / set by an admin ends all,
+changing your own password ends the others — `Services/LoginSessions.cs`). Push: `DeviceTokens` + `PushService` (FCM), off
 until `FIREBASE_CREDENTIALS_JSON` is set in the server `.env` files.
 
 ## Branches and releases (the user's chosen process — keep it)
@@ -90,6 +91,9 @@ Shared theme in `src/theme.scss` (after styles.scss in angular.json): each secti
 the address (`core/theme-area.ts` → `data-area` on the layout → `--area`, `--area-tint`, `--area-icon`); the compact
 page header, tabs, main buttons, forms, pop-ups, tables and cards are styled there for every page (`main.page-content …`),
 so prefer the shared classes (`page-header`, `table-card`, `stat-tiles`, `grade-chip`, `modal-box`…) over page-only styles.
+Downloads: never save a file directly — call `saveBlob(blob, name)` (`core/file-preview.ts`) or `SchoolService.openBlob`; it opens the
+preview window (`<app-file-preview>` in the app root: PDF / picture / Excel / CSV shown) and the user saves from there.
+Row actions (`.actions-cell .btn-sm`): icon-only = 30px square, buttons with words grow (theme.scss).
 Dates and times: always `<app-date-input>` / `<app-time-input>` (`shared/components/date-input`, `time-input`; same "yyyy-MM-dd" /
 "HH:mm" values as the native inputs, dd-mm-yyyy typing, Material calendar with month/year drop-downs) — never `type="date"`/`"time"`.
 Navy sidebar + top bar (school crest, address, search → `?q=` on the children / staff lists). Signed-out pages use
@@ -128,10 +132,17 @@ Sidebar → Students (`school/student-list`, `school/student/:id`): list + one s
 (`registrations/children?edit=<id>&from=profile`, closing returns to the page).
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
+Attendance on the marks sheet (web grid; mobile: "Attendance" chip in Enter marks) (`ExamAttendances`: present / working days per exam × child, year start to that exam) prints on progress
+cards; empty = counted from the daily register (`ExamResults.CardAttendanceAsync`).
 Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; saved for several classes at once, no
 overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also
 have centre, reporting time and rules (one per line). Hall tickets (class or one child) and the date-sheet PDF use them;
 principal's signature + school seal (`CompanySettings.PrincipalSignatureData` / `SchoolSealData`) print on both and on progress cards.
+Hall tickets are issued from Exams & Subjects → Hall tickets (`HallTicketIssues`: one per exam × child with a 6-letter code; issued
+children leave the list, reprints keep the code; filter by whole-year fees = all non-void `FeeInvoice`s). Marks & Results → Empty marks
+list (`blank-marks`, PDF/Excel). Timetable: admins switch By class / By teacher; "Teacher's classes" (`timetable/assign`) adds one
+teacher's periods in several classes at once (teacher clashes refused). Promotion: "Promote whole school" (`promotion/all`) moves every
+undecided child to `SuggestNextClass` (standard + section, read from the name when not saved).
 India term-wise fees (`FeeStructuresController`, `Services/FeePlans.cs`, Fees Master → Fee Structure): a structure per academic
 year (tuition per class, transport slabs, one-time fees, caution deposit, terms by %); each child's `StudentFeePlan` (made in the
 New admission wizard; Fee Collection only gives the one-time concession) becomes ordinary `FeeInvoice`s per term (`Category`, `TermNo`, `Title`), so
@@ -139,6 +150,41 @@ collection/receipts/parent app are shared. Discount ("fee concession") is on tui
 then locked; counter: `plans/{id}/concession`); admission fees are one invoice each (`Admission` / `Deposit`); receipts print "Paid for".
 Re-spreading never drops a term below what was paid. Pending-fee call list: `FeeCallList` (Excel: chosen fees/terms, due by a date or whole year, both parents' phones,
 siblings together). India deposit invoices (`Deposit`) show "Not paid yet" on Deposits until paid; MY deposits unchanged.
+India online fee payments (Razorpay; `OnlinePaymentsController`, `Services/OnlineFeePayments.cs`, `Services/Razorpay.cs`; set-up: Master → Online
+Payments, results: Fees → Online payments — one component, route data `settings`): each school connects its OWN Razorpay keys (stored SecretBox-encrypted; its bank account is set in Razorpay, not here; test keys
+`rzp_test_` = no real money). The server works out / checks the amount (parts allowed from `OnlinePaymentMinAmount`), creates the order,
+and records a payment ONCE (checkout signature, webhook `POST /api/payments/razorpay/webhook` with the webhook secret, or the 2-minute
+background check in `SchoolDayService`) via `FeeCollectionService` — ordinary `FeeReceipt` (family receipt for siblings), method UPI/Card/Online,
+reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
+Class order (`Services/ClassOrder.cs`): automatic (India: standard then section; a new Nursery-C lands beside Nursery) until an admin moves a class
+("Order" box in Add/Edit class, `PUT classes/order`, `CompanySettings.ClassOrderManual`); "Automatic order" goes back.
+Fee structure: one tuition amount per standard covers all its sections, no per-section fees in the form (old differing ones are flagged on Edit; `FeePlans.TuitionAsync` gives a
+later section its class's fee). Children without fees: "Set fees" on Edit child and at the counter (`set-fees-dialog`, shared `fee-plan-form`).
+Combined invoice (`Services/CombinedInvoices.cs`): when one receipt pays a child's whole year, the separate `FeeInvoice`s are SHOWN as one (list,
+detail, PDF, export, parents) — nothing is merged in the database, so cancelling the receipt brings them back. Cheque numbers in India = 6 digits.
+India cheques (`FeeCheque`, `Services/FeeCheques.cs`, `FeeChequesController` `api/school/fee-cheques`, Fees → Cheques; mobile Fee collection →
+Cheques to clear): a cheque at the counter or on an invoice is saved as Pending with an acknowledgement slip only — no receipt, fees stay due. "Cleared" makes the
+ordinary receipt via `FeeCollectionService` (not before the cheque's date, not over 3 months old); "Bounced" needs a reason; "Removed" = entered by
+mistake. Cancelling a cleared cheque's receipt puts the cheque back to Pending. `Status` is a concurrency token + unique (StudentId, ChequeNo) while
+Pending, so double clicks save once. A parent's "I've paid" claim makes a receipt directly: confirm a cheque there only after it clears. MY cheques unchanged.
+Counter status (`Services/CounterStatus.cs`, `status` on `fee-collection/students/{id}`, India): Due / Paid / NotDueYet / ChequeWaiting / NoFees. Web and mobile
+show the payment boxes by themselves only for Due; otherwise a box ("All fees collected for 2026-27") with "Take advance payment" / "Collect early" to open them.
+Staff in India: identification types Aadhaar (first; `Employee.AadhaarEncrypted`, masked, `GET employees/{id}/aadhaar` is audited) / PAN / passport;
+staff ID cards, one or many (`POST employees/id-cards`, `StaffIdCardsPdf`). ID format rules on the web: `shared/india-ids.ts`; number-only boxes: `appDigitsOnly`.
+India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`; set-up: Master → WhatsApp & SMS, message log: Fees → WhatsApp & SMS): each school connects its OWN
+WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, SecretBox-encrypted) and types the names of its approved templates
+(payment received / fees pending / not confirmed / admission confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:
+Fee Collection Collect (+ family), online payments (not test ones), invoice payments / claim confirm or reject, invoice send / remind, and
+"WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child), and "admission confirmed" when a new child is saved
+(`SchoolController.CreateStudent`, `StudentRequest.NotifyParents`, null = yes; the wizard falls back to wa.me links via `GET whatsapp/admission/{id}`). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
+(kick) + the 2-minute school-day run, 3 tries; receipt PDF (`WhatsAppAttachReceipt`) / pending invoices as one PDF (`WhatsAppAttachInvoice`, `FeeInvoiceIds`) attached when the template has a document header. Not connected → "Send" on the receipt window and
+each student with fees (nothing pending = the latest receipt) opens that parent's chat with the text typed (`whatsAppChatUrl`); nothing is queued.
+India SMS to parents (MSG91; `SmsController` `api/school/sms`, `Services/SmsNotices.cs`, `Msg91.cs`, same two pages): each
+school's OWN MSG91 auth key (SecretBox) + MSG91 template IDs linked to DLT templates; mode `SmsMode` Off / Fallback (only when WhatsApp
+can't deliver: not connected, no WhatsApp template for that kind, failed for good, or skipped because switched off — one SMS per WhatsApp
+message via `SmsMessage.WhatsAppMessageId`) / Both. Queued in `SmsMessages`, sent by `WhatsAppSender` after WhatsApp + the 2-minute run.
+SMS values = WhatsApp values minus parent and school (DLT text has "Dear Parent" + school name), ≤30 chars, ₹ → Rs.; Indian mobiles only.
+The MSG91 v5 flow call (`/api/v5/flow`, var1… keys) wasn't verifiable from their docs — confirm with "Send a test SMS". The log merges both channels.
 India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
 Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
 so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.

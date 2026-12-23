@@ -109,7 +109,7 @@ public class CountryAndCompanyTypeTests
     {
         var admin = SchoolMenu.ForAdmin("IN");
         admin.Single(i => i.Key == "registrations").Label.Should().Be("Admission");
-        admin.Single(i => i.Key == "classes").Label.Should().Be("Classes & Sections");
+        admin.Single(i => i.Key == "classes").Label.Should().Be("Classes");
         admin.Should().NotContain(i => i.Key == "pickup-people");
         SchoolMenu.ForTeacher("IN").Should().Contain(i => i.Key == "my-class");
     }

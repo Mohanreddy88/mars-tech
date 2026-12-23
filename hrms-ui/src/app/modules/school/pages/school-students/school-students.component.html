@@ -73,7 +73,7 @@
               @if (isIndia) { <td class="text-muted">{{ s.rollNo ?? '—' }}</td> }
               <td>
                 <div class="cell-main">
-                  <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [size]="38" />
+                  <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [gender]="s.gender" [size]="38" />
                   <div>
                     <strong>{{ s.fullName }}</strong>
                     <div class="cell-sub">
@@ -100,7 +100,7 @@
                 @if (s.medicalNotes) {
                   <span class="medical-note" [title]="s.medicalNotes"><i class="bi bi-heart-pulse-fill"></i> {{ s.medicalNotes }}</span>
                 }
-                @if (s.emergencyContactName || s.emergencyContactPhone) {
+                @if (!isIndia && (s.emergencyContactName || s.emergencyContactPhone)) {
                   <div class="cell-sub">Emergency: {{ s.emergencyContactName }} {{ phone(s.emergencyContactPhone) }}</div>
                 }
               </td>
@@ -151,7 +151,7 @@
 
         @if (editing && isAdmin) {
           <div class="mb-3">
-            <app-photo-picker kind="students" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName"
+            <app-photo-picker kind="students" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName" [gender]="form.gender"
                               (changed)="photoChanged(editing.id, $event)" />
           </div>
         }
@@ -177,7 +177,8 @@
           }
           <div class="form-group">
             <label for="st-dob">Date of birth</label>
-            <app-date-input inputId="st-dob" [(ngModel)]="form.dateOfBirth" />
+            <app-date-input inputId="st-dob" [(ngModel)]="form.dateOfBirth" [class.is-invalid]="!!dobError" />
+            @if (dobError) { <div class="field-error"><i class="bi bi-exclamation-circle"></i> {{ dobError }}</div> }
           </div>
           <div class="form-group">
             <label for="st-gender">Gender</label>
@@ -202,12 +203,14 @@
             <app-date-input inputId="st-joined" [(ngModel)]="form.joinedOn" />
           </div>
 
-          <div class="section-title">Health and safety</div>
+          <div class="section-title">{{ isIndia ? 'Health' : 'Health and safety' }}</div>
           <div class="form-group span-2">
             <label for="st-med">Allergies / medical notes</label>
             <textarea id="st-med" [(ngModel)]="form.medicalNotes" maxlength="1000" rows="2" placeholder="e.g. Peanut allergy — EpiPen in office"></textarea>
             <div class="hint">Shown to the class teacher on their class list.</div>
           </div>
+          <!-- India: the parents' numbers are the contacts -->
+          @if (!isIndia) {
           <div class="form-group">
             <label for="st-ecn">Emergency contact name</label>
             <input id="st-ecn" type="text" [(ngModel)]="form.emergencyContactName" maxlength="150" />
@@ -216,6 +219,7 @@
             <label for="st-ecp">Emergency contact phone</label>
             <app-phone-input inputId="st-ecp" [(ngModel)]="form.emergencyContactPhone" />
           </div>
+          }
           <div class="form-group span-2">
             <label for="st-notes">Other notes (optional)</label>
             <textarea id="st-notes" [(ngModel)]="form.notes" maxlength="1000" rows="2"></textarea>
@@ -228,6 +232,31 @@
                                       [studentName]="editing?.fullName ?? ''" (tcIssued)="tcIssued()" />
               } @else {
                 <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the admission details…</div>
+              }
+            </div>
+          }
+
+          <!-- India: the yearly fees — set here when they were left out at admission -->
+          @if (isIndia && isAdmin && editing) {
+            <div class="section-title">Fees</div>
+            <div class="span-2">
+              @if (plans == null) {
+                <div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span> Loading the fees…</div>
+              } @else {
+                @for (p of plans; track p.id) {
+                  <div class="fee-line">
+                    <span><strong>{{ p.yearName }}</strong>{{ p.className ? ' · ' + p.className : '' }} <span class="cell-sub">tuition {{ p.netTuition | money }}{{ p.transportFee ? ', transport ' + (p.transportFee | money) : '' }}</span></span>
+                    <span>{{ p.total | money }} · paid {{ p.paid | money }} · <strong>balance {{ p.balance | money }}</strong></span>
+                  </div>
+                } @empty {
+                  <div class="alert alert-warning py-2 mb-2">No fees are set for {{ editing.fullName }} yet.</div>
+                }
+                <button type="button" class="btn btn-sm mt-1" [class.btn-success]="!plans.length" [class.btn-outline-secondary]="plans.length" (click)="setFees = true">
+                  <i class="bi bi-cash-coin"></i> {{ plans.length ? 'Set fees for another year' : 'Set fees' }}
+                </button>
+                @if ((form.classId || null) !== (editing.classId || null)) {
+                  <div class="hint">You changed the class: press Save first, so the fees are taken from the new class.</div>
+                }
               }
             </div>
           }
@@ -246,6 +275,10 @@
                     <input type="text" [(ngModel)]="quickName" placeholder="Full name" maxlength="150" />
                     <app-phone-input [inputId]="'qa-' + side.rel" [(ngModel)]="quickPhone" />
                     <input type="email" [(ngModel)]="quickEmail" placeholder="Email (for the parent app login, optional)" maxlength="150" />
+                    @if (isIndia) {
+                      <input type="text" [(ngModel)]="quickQualification" placeholder="Qualification (optional)" aria-label="Qualification" maxlength="100" />
+                      <input type="text" [(ngModel)]="quickOccupation" placeholder="Occupation (optional)" aria-label="Occupation" maxlength="100" />
+                    }
                     <div>
                       <button type="button" class="btn btn-sm btn-primary me-1" (click)="saveQuickParent(side.rel)" [disabled]="quickSaving || !quickName.trim()">
                         @if (quickSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Add {{ side.rel.toLowerCase() }}
@@ -302,6 +335,15 @@
               <span class="toggle-text">{{ form.isActive ? 'Active' : 'Inactive (left the school)' }}</span>
             </label>
           </div>
+          @if (isIndia && !editing) {
+            <div class="form-group span-2">
+              <label class="check">
+                <input type="checkbox" class="form-check-input" [(ngModel)]="form.notifyParents" />
+                Send "admission confirmed" to the parents (WhatsApp / SMS)
+              </label>
+              <small class="field-hint">Untick for a child who joined long ago. Sent only when WhatsApp or SMS is set up with an "admission confirmed" template (Master → WhatsApp &amp; SMS).</small>
+            </div>
+          }
         </div>
       </div>
 
@@ -325,3 +367,8 @@
   (confirmed)="remove()"
   (cancelled)="confirmDelete = null">
 </app-confirm-modal>
+
+@if (setFees && editing) {
+  <app-set-fees-dialog [studentId]="editing.id" [studentName]="editing.fullName" [classId]="editing.classId" [className]="editing.className ?? null"
+                       (closed)="feesClosed($event)" />
+}

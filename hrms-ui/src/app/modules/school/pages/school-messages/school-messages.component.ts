@@ -444,7 +444,7 @@ export class SchoolMessagesComponent implements OnInit, OnDestroy {
   }
 
   openAttachment(m: ChatMessage): void {
-    this.school.openBlob(this.school.attachment(m.id));
+    this.school.openBlob(this.school.attachment(m.id), m.attachment?.name ?? 'attachment');
   }
 
   private loadPreviews(list: ChatMessage[]): void {

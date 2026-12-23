@@ -45,6 +45,7 @@ class DashboardEmployee {
     this.designation,
     this.departmentName,
     this.joinDate,
+    this.gender,
   });
 
   final int id;
@@ -54,6 +55,8 @@ class DashboardEmployee {
   final String? designation;
   final String? departmentName;
   final DateTime? joinDate;
+  /// Male / Female: picks the default picture.
+  final String? gender;
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
@@ -66,6 +69,7 @@ class DashboardEmployee {
         designation: json['designation'] as String?,
         departmentName: json['departmentName'] as String?,
         joinDate: tryParseApiDate(json['joinDate']),
+        gender: json['gender'] as String?,
       );
 }
 

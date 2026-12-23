@@ -5,6 +5,7 @@ import { BehaviorSubject, Observable, Subject, of, catchError, map, tap, finaliz
 import type { HubConnection } from '@microsoft/signalr';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { saveBlob } from '../file-preview';
 
 /** School day timings (Company Settings → School features). */
 export interface SchoolTimesSetting {
@@ -46,6 +47,8 @@ export interface ChildSummary {
   id: number;
   fullName: string;
   dateOfBirth: string | null;
+  /** "Boy" / "Girl": picks the default picture when there is no photo. */
+  gender?: string | null;
   sessionType: string;
   classId: number | null;
   className: string | null;
@@ -74,6 +77,8 @@ export interface SchoolClass {
   branchName?: string | null;
   /** India form: the standard was emptied (clear standard, section and medium). */
   clearStandard?: boolean;
+  /** Saving: list it right after this class (0 = first); omitted = its automatic / present place. */
+  placeAfterId?: number | null;
 }
 
 export interface StudentParentInfo {
@@ -156,6 +161,8 @@ export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' 
   allowDuplicate?: boolean;
   /** India admission form details; omitted = unchanged. */
   admission?: AdmissionDetails | null;
+  /** New child (India): send "admission confirmed" on WhatsApp to the parents (omitted = yes). */
+  notifyParents?: boolean;
 };
 
 export interface ParentRecord {
@@ -488,6 +495,10 @@ export class SchoolService {
     return this.http.post<{ added: number; skipped: number }>(`${this.api}/classes/standard`, { from, to, sections, medium: medium || null, branchId: branchId ?? null });
   }
   updateClass(id: number, c: Partial<SchoolClass>): Observable<{ id: number }> { return this.http.put<{ id: number }>(`${this.api}/classes/${id}`, c); }
+  /** The order classes are listed in everywhere: every class shown, in the wanted order. */
+  orderClasses(ids: number[]): Observable<void> { return this.http.put<void>(`${this.api}/classes/order`, { ids }); }
+  /** Back to the automatic order (India: Play, Nursery, LKG … 12th; else by name). */
+  autoOrderClasses(): Observable<void> { return this.http.put<void>(`${this.api}/classes/order`, { automatic: true }); }
   deleteClass(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/classes/${id}`); }
 
   // ── Children ──
@@ -500,7 +511,10 @@ export class SchoolService {
   }
   /** One child (admin, their class teacher or their parent). */
   getStudent(id: number): Observable<Student> { return this.http.get<Student>(`${this.api}/students/${id}`); }
-  createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.post<{ id: number; admissionNo?: string | null }>(`${this.api}/students`, s); }
+  /** `whatsAppQueued` / `smsQueued`: India — "admission confirmed" messages on the way to the parents. */
+  createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null; whatsAppQueued?: number; smsQueued?: number }> {
+    return this.http.post<{ id: number; admissionNo?: string | null; whatsAppQueued?: number; smsQueued?: number }>(`${this.api}/students`, s);
+  }
   updateStudent(id: number, s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.put<{ id: number; admissionNo?: string | null }>(`${this.api}/students/${id}`, s); }
   deleteStudent(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/students/${id}`); }
 
@@ -591,16 +605,14 @@ export class SchoolService {
     return this.http.get(`${this.api}/attachments/${messageId}`, { responseType: 'blob' });
   }
 
-  /** Opens a protected file (needs the login token) in a new tab. */
-  openBlob(blob$: Observable<Blob>): void {
-    // Open the tab now (popup blockers allow it during the click), fill it when the file arrives
-    const tab = window.open('', '_blank');
-    blob$.pipe(map(b => URL.createObjectURL(b))).subscribe({
-      next: url => {
-        if (tab) tab.location.href = url; else window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      },
-      error: () => tab?.close()
+  /**
+   * Shows a protected file (needs the login token) in the preview window, with a Download button.
+   * <paramref name="name"/> is the file name it is saved under (the extension follows the file's type when left out).
+   */
+  openBlob(blob$: Observable<Blob>, name = 'document'): void {
+    blob$.subscribe({
+      next: b => saveBlob(b, /\.[a-z0-9]{2,5}$/i.test(name) ? name : name + extensionFor(b.type)),
+      error: () => {}
     });
   }
 }
@@ -670,4 +682,11 @@ export interface SchoolDashboard {
 export function utc(value: string | null | undefined): Date | null {
   if (!value) return null;
   return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : value + 'Z');
+}
+
+/** ".pdf" for a PDF, ".jpg" for a JPEG … (preview file names). */
+function extensionFor(type: string): string {
+  const t = type.toLowerCase();
+  return t.includes('pdf') ? '.pdf' : t.includes('png') ? '.png' : t.includes('jpeg') || t.includes('jpg') ? '.jpg'
+    : t.includes('webp') ? '.webp' : t.includes('spreadsheetml') ? '.xlsx' : t.includes('csv') ? '.csv' : '';
 }

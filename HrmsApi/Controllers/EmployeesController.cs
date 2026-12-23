@@ -25,10 +25,16 @@ public class EmployeesController : ControllerBase
     private readonly ICompanySettingsService _company;
     private readonly ITenantContext _tenant;
     private readonly IAccountService _accounts;
+    private readonly IWebHostEnvironment _env;
+    /// <summary>Server secret for the staff Aadhaar numbers (SecretBox).</summary>
+    private readonly string _secret;
 
     public EmployeesController(HrmsDbContext db, IAuditService audit, ILogger<EmployeesController> logger,
-        IEmailQueue emailQueue, ICompanySettingsService company, ITenantContext tenant, IAccountService accounts)
+        IEmailQueue emailQueue, ICompanySettingsService company, ITenantContext tenant, IAccountService accounts,
+        IWebHostEnvironment env, IConfiguration config)
     {
+        _env    = env;
+        _secret = config["Jwt:Key"] ?? "";
         _db     = db;
         _audit  = audit;
         _logger = logger;
@@ -250,9 +256,6 @@ public class EmployeesController : ControllerBase
             Email          = req.Email,
             Phone          = id.Phone,
             PhoneCountryCode = id.PhoneCountryCode,
-            IdType         = id.IdType,
-            IcPassport     = id.IdNumber,
-            IdCountry      = id.IdCountry,
             DateOfBirth    = id.DateOfBirth,
             TaxNumber      = req.TaxNumber?.Trim() ?? string.Empty,
             ProfilePicture = req.ProfilePicture ?? string.Empty,
@@ -272,6 +275,8 @@ public class EmployeesController : ControllerBase
             PfOptOut       = req.PfOptOut ?? false,
             BranchId       = req.BranchId is > 0 ? req.BranchId : null
         };
+
+        EmployeeIdentity.Apply(emp, id, _secret);
 
         _db.Employees.Add(emp);
         
@@ -398,12 +403,12 @@ public class EmployeesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Update(int id, [FromBody] EmployeeRequest req)
     {
-        var (ident, idField, idError) = EmployeeIdentity.Check(req);
-        if (ident == null) return BadRequest(new { message = idError, field = idField });
-        if (EpfOverrideError(req) is { } epfErr) return BadRequest(new { message = epfErr, field = "epf" });
-
         var emp = await FindInBranchAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
+
+        var (ident, idField, idError) = EmployeeIdentity.Check(req, emp);
+        if (ident == null) return BadRequest(new { message = idError, field = idField });
+        if (EpfOverrideError(req) is { } epfErr) return BadRequest(new { message = epfErr, field = "epf" });
 
         // Validate department if changed
         if (req.DepartmentId.HasValue)
@@ -443,9 +448,7 @@ public class EmployeesController : ControllerBase
         emp.Email          = newEmail;
         emp.Phone          = ident.Phone;
         emp.PhoneCountryCode = ident.PhoneCountryCode;
-        emp.IdType         = ident.IdType;
-        emp.IcPassport     = ident.IdNumber;
-        emp.IdCountry      = ident.IdCountry;
+        EmployeeIdentity.Apply(emp, ident, _secret);
         emp.DateOfBirth    = ident.DateOfBirth;
         emp.TaxNumber      = req.TaxNumber?.Trim() ?? string.Empty;
         emp.ProfilePicture = req.ProfilePicture ?? string.Empty;
@@ -493,6 +496,55 @@ public class EmployeesController : ControllerBase
         return Ok(new { message = "Employee updated", loginNote });
     }
 
+    /// <summary>GET /api/employees/{id}/aadhaar — the full Aadhaar number (each view is logged).</summary>
+    [HttpGet("{id:int}/aadhaar")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ShowAadhaar(int id)
+    {
+        var emp = await FindInBranchAsync(id) ?? throw new KeyNotFoundException($"Employee {id} not found.");
+        if (emp.AadhaarEncrypted == null) return NotFound(new { message = "No Aadhaar number is saved for this person." });
+        var plain = SecretBox.TryDecrypt(emp.AadhaarEncrypted, _secret, IndiaSchool.StaffAadhaarPurpose);
+        if (plain == null) return BadRequest(new { message = "The saved Aadhaar number can't be read (the server key changed). Enter it again." });
+        await _audit.LogAsync("Viewed", "EmployeeAadhaar", id.ToString(), $"Viewed the Aadhaar number of {emp.Name}",
+            CurrentUser(), CurrentUserId(), null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+        return Ok(new { aadhaar = IndiaSchool.FormatAadhaar(plain) });
+    }
+
+    /// <summary>
+    /// POST /api/employees/id-cards { ids } — staff ID cards as a PDF, 10 per A4 page: the people chosen
+    /// (one or many), or every active one when none are named.
+    /// </summary>
+    [HttpPost("id-cards")]
+    [Authorize(Roles = "Admin")]
+    [RequiresIndia]
+    public async Task<IActionResult> IdCards([FromBody] StaffIdCardsRequest req)
+    {
+        var q = InBranch(_db.Employees).AsNoTracking().Include(e => e.Department).AsQueryable();
+        q = req.Ids is { Count: > 0 } ? q.Where(e => req.Ids.Contains(e.Id)) : q.Where(e => e.IsActive);
+        var staff = await q.OrderBy(e => e.Name).ToListAsync();
+        if (staff.Count == 0) return BadRequest(new { message = "Choose at least one person." });
+
+        var company = await _company.GetAsync();
+        var pdf = StaffIdCardsPdf.Generate(company, staff.Select(e => new StaffCard(e, ReadPhoto(e.ProfilePicture))).ToList());
+        await _audit.LogAsync("Printed", "Employee", staff.Count == 1 ? staff[0].Id.ToString() : "0",
+            staff.Count == 1 ? $"Printed the ID card of {staff[0].Name}" : $"Printed {staff.Count} staff ID cards",
+            CurrentUser(), CurrentUserId(), null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+        return File(pdf, "application/pdf", staff.Count == 1 ? $"ID-Card-{staff[0].EmployeeCode}.pdf" : "Staff-ID-Cards.pdf");
+    }
+
+    /// <summary>The uploaded profile picture ("/uploads/…/profiles/x.jpg"), or null. Never reads outside the uploads folder.</summary>
+    private byte[]? ReadPhoto(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrEmpty(_env.WebRootPath)) return null;
+        try
+        {
+            var root = Path.GetFullPath(Path.Combine(_env.WebRootPath, "uploads")) + Path.DirectorySeparatorChar;
+            var file = Path.GetFullPath(Path.Combine(_env.WebRootPath, url.Split('?')[0].TrimStart('/')));
+            return file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(file) ? System.IO.File.ReadAllBytes(file) : null;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>
     /// DELETE /api/employees/{id}
     /// Deletes an employee and all related records (cascades).
@@ -524,4 +576,10 @@ public class EmployeesController : ControllerBase
 
         return NoContent();
     }
+}
+
+public class StaffIdCardsRequest
+{
+    /// <summary>The people to print; empty = every active one.</summary>
+    public List<int>? Ids { get; set; }
 }

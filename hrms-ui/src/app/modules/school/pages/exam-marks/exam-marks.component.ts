@@ -1,24 +1,49 @@
-import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, HostListener, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { ExamItem, ExamsService, MarksSheet, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
+import { ExamItem, ExamsService, GridAttendanceSave, GridCellSave, GridSubject, MarksGrid, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 
-interface MarkInput { id: number; name: string; admissionNo: string | null; roll: number | null; marks: number | null; absent: boolean; enteredBy: string | null; }
+/** One box pair of the marks sheet: what's typed ("AB" = absent) and what was saved. */
+interface GridInput {
+  subjectId: number;
+  /** One mark per subject (no internal assessment), or the written paper; "AB" = absent. */
+  main: string;
+  /** Exams with internal assessment: the internal (FA) part. */
+  internal: string;
+  /** Pre-filled from the term's FA exams (not typed by the teacher). */
+  suggested: boolean;
+  saved: string;
+}
+interface GridRow { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridInput[];
+  /** Attendance for the progress card, as typed; savedDays = "present|working" as saved. */
+  present: string; working: string; savedDays: string;
+  /** The daily register's count, printed while nothing is typed. */
+  registerPresent: number; registerWorking: number;
+}
+/** A row's live result while typing. */
+interface RowResult { total: number; max: number; gpa: number | null; complete: boolean; failed: Set<number>; }
+
+type MarksTab = 'enter' | 'results' | 'blank';
 
 /**
  * School → Marks & Results (India): admins and class teachers (their own classes). Choose the
- * exam and class; "Enter marks" one subject at a time, or see the class "Results" (totals,
+ * exam and class; "Enter marks" on one sheet — every child × every subject (internal + written in a
+ * summative with internal assessment, "AB" = absent, live total / GPA / fails) — or see the class "Results" (totals,
  * percentage, grade, GPA, rank), write each child's remark and download progress cards, the
- * year's progress cards, the class's date sheet, hall tickets (class or one child) and the result sheet.
+ * year's progress cards, the class's date sheet and the result sheet; "Empty marks list" prints a blank
+ * sheet (PDF / Excel) for teachers. Hall tickets are under Exams & Subjects → Hall tickets.
  */
+import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
+import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+
 @Component({
   selector: 'app-exam-marks',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent, ConfirmModalComponent],
   templateUrl: './exam-marks.component.html',
   styleUrls: ['../../school-shared.scss', './exam-marks.component.scss']
 })
@@ -31,13 +56,15 @@ export class ExamMarksComponent implements OnInit {
 
   mine: MyExams | null = null;
   loading = true;
-  tab: 'enter' | 'results' = 'enter';
+  tab: MarksTab = 'enter';
   classId: number | null = null;
   examId: number | null = null;
-  subjectId: number | null = null;
 
-  sheet: MarksSheet | null = null;
-  rows: MarkInput[] = [];
+  // Enter marks: the whole class on one sheet
+  grid: MarksGrid | null = null;
+  rows: GridRow[] = [];
+  /** Show one subject's column only (a subject teacher), or all (null). */
+  onlySubject: number | null = null;
   dirty = false;
   saving = false;
   sheetError = '';
@@ -61,20 +88,18 @@ export class ExamMarksComponent implements OnInit {
   }
 
   get exams(): ExamItem[] { return (this.mine?.exams ?? []).filter(e => this.classId != null && e.classIds.includes(this.classId)); }
-  get subjects() { return (this.mine?.subjects ?? []).filter(s => s.classId === this.classId); }
   get exam(): ExamItem | undefined { return this.exams.find(e => e.id === this.examId); }
 
   /** Keep the exam if the class sits it, else the first one; then load. */
   pickExam(): void {
     if (!this.exams.some(e => e.id === this.examId)) this.examId = this.exams[0]?.id ?? null;
-    if (!this.subjects.some(s => s.subjectId === this.subjectId)) this.subjectId = this.subjects[0]?.subjectId ?? null;
+    this.onlySubject = null;
     this.reload();
   }
 
   onClassChange(): void { if (this.confirmLeave()) this.pickExam(); }
   onExamChange(): void { if (this.confirmLeave()) this.reload(); }
-  onSubjectChange(): void { if (this.confirmLeave()) this.loadSheet(); }
-  setTab(t: 'enter' | 'results'): void { if (t !== this.tab && this.confirmLeave()) { this.tab = t; this.reload(); } }
+  setTab(t: MarksTab): void { if (t !== this.tab && this.confirmLeave()) { this.tab = t; this.reload(); } }
 
   private confirmLeave(): boolean {
     if (!this.dirty && !this.remarksDirty) return true;
@@ -83,44 +108,243 @@ export class ExamMarksComponent implements OnInit {
     return ok;
   }
 
-  reload(): void { this.tab === 'enter' ? this.loadSheet() : this.loadResults(); }
+  @HostListener('window:beforeunload', ['$event'])
+  unsaved(e: BeforeUnloadEvent): void { if (this.dirty || this.remarksDirty) e.preventDefault(); }
 
-  // ── Enter marks ──
+  reload(): void { this.tab === 'enter' ? this.loadGrid() : this.tab === 'results' ? this.loadResults() : this.loadBlank(); }
 
-  loadSheet(): void {
-    this.sheet = null; this.rows = []; this.sheetError = ''; this.dirty = false;
-    if (!this.examId || !this.classId || !this.subjectId) return;
-    this.api.marks(this.examId, this.classId, this.subjectId).subscribe({
-      next: s => { this.sheet = s; this.rows = s.students.map(x => ({ ...x })); this.cdr.markForCheck(); },
+  // ── Empty marks list (for teachers to fill in by hand) ──
+
+  blank: { subjects: { id: number; name: string }[]; children: number } | null = null;
+  blankSubject: number | null = null;
+
+  loadBlank(): void {
+    this.blank = null;
+    if (!this.examId || !this.classId) return;
+    this.api.grid(this.examId, this.classId).subscribe({
+      next: g => {
+        this.blank = { subjects: g.subjects.map(s => ({ id: s.id, name: s.name })), children: g.students.length };
+        if (this.blankSubject != null && !this.blank.subjects.some(s => s.id === this.blankSubject)) this.blankSubject = null;
+        this.cdr.markForCheck();
+      },
+      error: err => { this.toast.error('Marks list', err?.error?.message ?? 'Could not load the class.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  blankList(format: 'pdf' | 'xlsx'): void {
+    if (!this.examId || !this.classId) return;
+    const subject = this.blank?.subjects.find(s => s.id === this.blankSubject)?.name;
+    this.download('blank-' + format, this.api.blankMarks(this.examId, this.classId, this.blankSubject, format),
+      `Marks-List-${this.label}${subject ? '-' + subject : ''}.${format}`);
+  }
+
+  // ── Enter marks (whole class) ──
+
+  get split(): boolean { return (this.grid?.exam.internalPercent ?? 0) > 0; }
+  get locked(): boolean { return !!this.grid?.exam.isLocked; }
+  get shownSubjects(): GridSubject[] {
+    const all = this.grid?.subjects ?? [];
+    return this.onlySubject == null ? all : all.filter(s => s.id === this.onlySubject);
+  }
+
+  loadGrid(): void {
+    this.grid = null; this.rows = []; this.sheetError = ''; this.dirty = false; this.classDays = '';
+    if (!this.examId || !this.classId) return;
+    this.api.grid(this.examId, this.classId).subscribe({
+      next: g => {
+        this.grid = g;
+        const split = g.exam.internalPercent > 0;
+        this.rows = g.students.map(st => ({
+          id: st.id, name: st.name, admissionNo: st.admissionNo, roll: st.roll, gender: st.gender, photoUpdatedAt: st.photoUpdatedAt,
+          present: this.text(st.presentDays), working: this.text(st.workingDays), savedDays: this.text(st.presentDays) + '|' + this.text(st.workingDays),
+          registerPresent: st.registerPresentDays, registerWorking: st.registerWorkingDays,
+          cells: g.subjects.map(sub => {
+            const c = st.cells.find(x => x.subjectId === sub.id);
+            const main = c?.absent ? 'AB' : this.text(split ? c?.written : c?.marks);
+            const savedInternal = this.text(c?.internal);
+            // Internal not entered yet: pre-fill from the term's FA exams
+            const fill = split && !c?.absent && savedInternal === '' && c?.suggestedInternal != null;
+            const internal = fill ? this.text(c!.suggestedInternal) : savedInternal;
+            return { subjectId: sub.id, main, internal, suggested: fill, saved: main + '|' + savedInternal };
+          })
+        }));
+        if (this.onlySubject != null && !g.subjects.some(s => s.id === this.onlySubject)) this.onlySubject = null;
+        this.cdr.markForCheck();
+      },
       error: err => { this.sheetError = err?.error?.message ?? 'Could not load the marks.'; this.cdr.markForCheck(); }
     });
   }
 
-  get entered(): number { return this.rows.filter(r => r.absent || (r.marks != null && (r.marks as unknown) !== '')).length; }
+  // ── Attendance (present / working days) ──
 
-  invalid(r: MarkInput): boolean {
-    if (r.absent || r.marks == null || (r.marks as unknown) === '') return false;
-    const m = Number(r.marks);
-    return isNaN(m) || m < 0 || m > (this.sheet?.exam.maxMarks ?? 0);
+  /** "Working days" of the whole class, filled into every child's box. */
+  classDays = '';
+  /** Keyboard column of the "present" box, after the subjects. */
+  get dayCol(): number { return this.shownSubjects.length * (this.split ? 2 : 1); }
+
+  fillWorkingDays(): void {
+    const d = this.classDays.trim();
+    if (!/^\d+$/.test(d) || +d < 1 || +d > 366) { this.toast.error('Attendance', 'Working days is a number from 1 to 366.'); return; }
+    this.rows.forEach(r => r.working = String(+d));
+    this.dirty = true;
   }
 
-  changed(r: MarkInput): void { if (r.absent) r.marks = null; this.dirty = true; }
+  /** Not a whole number, more days present than working days, or working days over a year. Half-filled is only checked on Save. */
+  badDays(r: GridRow): boolean {
+    const p = r.present.trim(), w = r.working.trim();
+    if ((p && !/^\d+$/.test(p)) || (w && (!/^\d+$/.test(w) || +w < 1 || +w > 366))) return true;
+    return !!p && !!w && +p > +w;
+  }
 
-  /** Enter moves to the next child's box (fast typing down the list). */
-  next(event: Event, i: number): void {
+  private text(v: number | null | undefined): string { return v == null ? '' : String(v); }
+
+  cell(r: GridRow, sub: GridSubject): GridInput { return r.cells.find(c => c.subjectId === sub.id)!; }
+
+  isAbsent(c: GridInput): boolean { return c.main.trim().toUpperCase() === 'AB'; }
+
+  /** A box's number, null when empty, NaN when it's not a number. */
+  private num(v: string): number | null {
+    const t = v.trim();
+    if (t === '') return null;
+    return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+  }
+
+  /** The main box is wrong (not a number / AB, or above the maximum). */
+  badMain(c: GridInput, sub: GridSubject): boolean {
+    if (this.isAbsent(c)) return false;
+    const n = this.num(c.main);
+    return n != null && (isNaN(n) || n > (this.split ? sub.writtenMax : sub.maxMarks));
+  }
+  badInternal(c: GridInput, sub: GridSubject): boolean {
+    if (this.isAbsent(c)) return false;
+    const n = this.num(c.internal);
+    return n != null && (isNaN(n) || n > sub.internalMax);
+  }
+
+  /** The subject's marks as typed (internal + written), or null while not complete. */
+  private marksOf(c: GridInput): number | null {
+    if (this.isAbsent(c)) return 0;
+    const main = this.num(c.main);
+    if (main == null || isNaN(main)) return null;
+    if (!this.split) return main;
+    const i = this.num(c.internal);
+    return (i == null || isNaN(i) ? 0 : i) + main;
+  }
+
+  /** Live result of a row: total and GPA of the counted subjects, and which subjects fail. */
+  rowResult(r: GridRow): RowResult {
+    const g = this.grid!;
+    const bands = [...g.grades].sort((a, b) => b.minPercent - a.minPercent);
+    let total = 0, max = 0, points = 0, counted = 0, complete = true;
+    const failed = new Set<number>();
+    for (const sub of g.subjects) {
+      const c = this.cell(r, sub);
+      const m = this.marksOf(c);
+      if (m == null) { if (sub.countsInTotal) complete = false; continue; }
+      const pct = sub.maxMarks > 0 ? m * 100 / sub.maxMarks : 0;
+      if (this.isAbsent(c) || pct < g.passPercent) failed.add(sub.id);
+      if (!sub.countsInTotal) continue;
+      total += m; max += sub.maxMarks; counted++;
+      points += this.isAbsent(c) ? 0 : (bands.find(b => pct >= b.minPercent) ?? bands[bands.length - 1])?.gradePoint ?? 0;
+    }
+    return { total: Math.round(total * 100) / 100, max, complete: complete && counted > 0,
+             gpa: complete && counted > 0 ? Math.round(points / counted * 10) / 10 : null, failed };
+  }
+
+  /** Children with every counted subject entered. */
+  get completeRows(): number { return this.grid ? this.rows.filter(r => this.rowResult(r).complete).length : 0; }
+
+  changed(c: GridInput, part: 'main' | 'internal'): void {
+    if (part === 'internal') c.suggested = false;
+    if (part === 'main' && this.isAbsent(c)) c.internal = '';
+    this.dirty = true;
+  }
+
+  /**
+   * Keyboard: Enter / ↓ = the same box of the next child, ↑ = previous child (Tab moves across subjects).
+   * Box ids: g-{row}-{column}.
+   */
+  move(event: KeyboardEvent, row: number, col: number): void {
+    const down = event.key === 'Enter' || event.key === 'ArrowDown';
+    const up = event.key === 'ArrowUp';
+    if (!down && !up) return;
     event.preventDefault();
-    (document.getElementById(`mk-${i + 1}`) as HTMLInputElement | null)?.focus();
+    const el = document.getElementById(`g-${row + (down ? 1 : -1)}-${col}`) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
   }
 
-  saveMarks(): void {
-    if (!this.sheet || !this.classId || !this.subjectId) return;
-    if (this.rows.some(r => this.invalid(r))) { this.toast.error('Marks', `Marks must be between 0 and ${this.sheet.exam.maxMarks}.`); return; }
+  /** Column number of a box (for keyboard moves): internal and written of a subject are two columns. */
+  col(subIndex: number, part: 'main' | 'internal'): number { return this.split ? subIndex * 2 + (part === 'internal' ? 0 : 1) : subIndex; }
+
+  /** "Save marks": check the boxes, then ask in the app's own pop-up before saving. */
+  confirmSave = false;
+  pendingCells: GridCellSave[] = [];
+  pendingDays: GridAttendanceSave[] = [];
+  /** Only the working days are filled, and nothing was saved before. */
+  private noPresent(r: GridRow): boolean { return r.savedDays === '|' && !r.present.trim() && !!r.working.trim(); }
+  private days(r: GridRow): string { return r.present.trim() + '|' + r.working.trim(); }
+  get saveMessage(): string {
+    const d = this.pendingDays.length;
+    const without = this.rows.filter(r => this.noPresent(r)).length;
+    const attendance = (d ? ` The attendance of ${d} child${d === 1 ? '' : 'ren'} will be saved for the progress cards.` : '')
+      + (without ? ` ${without} child${without === 1 ? ' has' : 'ren have'} no days present entered, so their attendance is not saved.` : '');
+    if (!this.pendingCells.length) return `Are you sure you want to save?${attendance}`;
+    const n = this.pendingCells.length, kids = new Set(this.pendingCells.map(c => c.studentId)).size;
+    return `Are you sure you want to save the marks? ${n} mark${n === 1 ? '' : 's'} for ${kids} child${kids === 1 ? '' : 'ren'} `
+      + `in ${this.exam?.name ?? 'this exam'} will be saved, and results and progress cards will use them.${attendance}`;
+  }
+
+  cancelSave(): void { this.confirmSave = false; this.pendingCells = []; this.pendingDays = []; }
+
+  confirmSaveGrid(): void {
+    const cells = this.pendingCells, days = this.pendingDays;
+    this.cancelSave();
+    if (cells.length || days.length) this.sendGrid(cells, days);
+  }
+
+  askSave(): void {
+    const g = this.grid;
+    if (!g || !this.classId) return;
+    const bad = this.rows.some(r => g.subjects.some(sub => this.badMain(this.cell(r, sub), sub) || this.badInternal(this.cell(r, sub), sub)));
+    if (this.rows.some(r => this.badDays(r))) {
+      this.toast.error('Attendance', 'Some attendance boxes (in red) are not right: days present can\'t be more than the working days (up to 366).'); return;
+    }
+    // Working days filled for the class, present not known yet for a child: that child is just not saved (see noPresent)
+    const half = this.rows.find(r => this.days(r) !== r.savedDays && !this.noPresent(r) && !r.present.trim() !== !r.working.trim());
+    if (half) { this.toast.error('Attendance', `${half.name}: enter both the days present and the working days, or leave both empty.`); return; }
+    if (bad) { this.toast.error('Marks', 'Some boxes (in red) are not right: a number up to the maximum, or AB for absent.'); return; }
+    const cells: GridCellSave[] = [];
+    for (const r of this.rows)
+      for (const c of r.cells) {
+        const absent = this.isAbsent(c);
+        // A pre-filled (suggested) internal is only saved together with the written marks
+        const keepInternal = this.split && !absent && !(c.suggested && c.main.trim() === '');
+        const internal = keepInternal ? this.num(c.internal) : null;
+        const now = (absent ? 'AB' : c.main.trim()) + '|' + (internal == null ? '' : String(internal));
+        if (now === c.saved) continue;
+        const main = absent ? null : this.num(c.main);
+        cells.push({ studentId: r.id, subjectId: c.subjectId, absent,
+          marks: this.split ? null : main, written: this.split ? main : null, internal });
+      }
+    this.pendingDays = this.rows.filter(r => this.days(r) !== r.savedDays && !this.noPresent(r)).map(r => ({
+      studentId: r.id, presentDays: r.present.trim() ? +r.present : null, workingDays: r.working.trim() ? +r.working : null }));
+    if (cells.length === 0 && this.pendingDays.length === 0) { this.dirty = false; this.toast.info('Marks', this.rows.some(r => this.noPresent(r)) ? 'Enter the days present too — only the working days are filled.' : 'No changes to save — type or change some marks first.'); return; }
+    this.pendingCells = cells;
+    this.confirmSave = true;
+  }
+
+  private sendGrid(cells: GridCellSave[], days: GridAttendanceSave[]): void {
+    const g = this.grid;
+    if (!g || !this.classId) return;
     this.saving = true;
-    this.api.saveMarks(this.sheet.exam.id, {
-      classId: this.classId, subjectId: this.subjectId,
-      rows: this.rows.map(r => ({ studentId: r.id, absent: r.absent, marks: r.absent || r.marks == null || (r.marks as unknown) === '' ? null : Number(r.marks) }))
-    }).subscribe({
-      next: res => { this.saving = false; this.dirty = false; this.toast.success('Marks', res.changed ? `Saved (${res.changed} change${res.changed === 1 ? '' : 's'}).` : 'No changes.'); this.cdr.markForCheck(); },
+    this.api.saveGrid(g.exam.id, this.classId, cells, days).subscribe({
+      next: res => {
+        this.saving = false;
+        this.dirty = false;
+        this.toast.success('Marks', `Saved (${res.changed} change${res.changed === 1 ? '' : 's'}).`);
+        this.loadGrid();
+      },
       error: err => { this.saving = false; this.toast.error('Marks', err?.error?.message ?? 'Could not save.'); this.cdr.markForCheck(); }
     });
   }
@@ -193,10 +417,6 @@ export class ExamMarksComponent implements OnInit {
       this.download('cards' + (studentId ?? ''), this.api.progressCards(this.examId, this.classId, studentId), `Progress-${studentId ? name : this.label}.pdf`);
   }
   annual(): void { if (this.classId) this.download('annual', this.api.annualCards(this.classId), `Annual-Progress-${this.label}.pdf`); }
-  halls(studentId?: number, name?: string): void {
-    if (this.examId && this.classId)
-      this.download('halls' + (studentId ?? ''), this.api.hallTickets(this.examId, this.classId, studentId), `Hall-Ticket-${studentId ? name : this.label}.pdf`);
-  }
   dateSheet(): void { if (this.examId && this.classId) this.download('ds', this.api.dateSheet(this.examId, this.classId), `Date-Sheet-${this.label}.pdf`); }
   excel(): void { if (this.examId && this.classId) this.download('excel', this.api.resultsExcel(this.examId, this.classId), `Results-${this.label}.xlsx`); }
 }

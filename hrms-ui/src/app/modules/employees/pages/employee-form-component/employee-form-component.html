@@ -128,10 +128,10 @@
               <div class="form-group">
                 <label for="emp-idtype">Identification Type <span class="req">*</span></label>
                 <select id="emp-idtype" formControlName="idType">
-                  @if (isIndia) { <option value="PAN">PAN</option> } @else { <option value="NRIC">NRIC (MyKad)</option> }
+                  @if (isIndia) { <option value="Aadhaar">Aadhaar</option><option value="PAN">PAN</option> } @else { <option value="NRIC">NRIC (MyKad)</option> }
                   <option value="Passport">Passport</option>
                 </select>
-                <small class="field-hint">{{ isPan ? 'Indian employees: PAN (also used for TDS)' : isPassport ? (isIndia ? 'For foreign employees' : 'For non-Malaysian employees') : 'Malaysian citizens and PR' }}</small>
+                <small class="field-hint">{{ isAadhaar ? 'Main ID proof for Indian staff' : isPan ? 'Also used for TDS' : isPassport ? (isIndia ? 'For foreign employees' : 'For non-Malaysian employees') : 'Malaysian citizens and PR' }}</small>
               </div>
 
               <!-- Country of the ID -->
@@ -147,21 +147,22 @@
                 @if (f['idCountry'].invalid && f['idCountry'].touched) {
                   <span class="field-error">{{ f['idCountry'].errors?.['server'] || 'Select the passport\'s country' }}</span>
                 } @else {
-                  <small class="field-hint">{{ isPassport ? 'Country that issued the passport' : 'Fixed to Malaysia for NRIC' }}</small>
+                  <small class="field-hint">{{ isPassport ? 'Country that issued the passport' : isIndia ? 'India (Aadhaar and PAN are Indian IDs)' : 'Fixed to Malaysia for NRIC' }}</small>
                 }
               </div>
 
               <!-- NRIC / PAN / Passport number -->
               <div class="form-group">
-                <label for="emp-id">{{ isIndia ? 'PAN / Passport No.' : 'NRIC / Passport No.' }} <span class="req">*</span></label>
-                <input id="emp-id" type="text" formControlName="icPassport" (input)="onIdInput()"
+                <label for="emp-id">{{ idLabel }} <span class="req">*</span></label>
+                <input id="emp-id" type="text" formControlName="icPassport" (input)="onIdInput()" (focus)="onIdFocus()" (blur)="onIdBlur()" autocomplete="off"
+                  [attr.maxlength]="isAadhaar ? 14 : null"
                   [attr.inputmode]="isPassport || isPan ? 'text' : 'numeric'"
-                  [placeholder]="isPan ? 'e.g. ABCDE1234F' : isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
+                  [placeholder]="isAadhaar ? 'e.g. 1234 5678 9012' : isPan ? 'e.g. ABCDE1234F' : isPassport ? 'e.g. A12345678 (8–10 letters/numbers)' : 'e.g. 900101141234 (12 digits)'"
                   [class.is-invalid]="f['icPassport'].invalid && f['icPassport'].touched" />
                 @if (f['icPassport'].invalid && f['icPassport'].touched) {
                   <span class="field-error">{{ idError }}</span>
                 } @else {
-                  <small class="field-hint">{{ isPan ? 'PAN: 5 letters, 4 digits, 1 letter' : isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}</small>
+                  <small class="field-hint">{{ isAadhaar ? (savedAadhaar ? 'Kept encrypted; only the last 4 digits are shown. Click to type a new number' : 'Aadhaar: 12 digits. Kept encrypted') : isPan ? 'PAN: 5 letters, 4 digits, 1 letter' : isPassport ? 'Passport: 8–10 letters and numbers' : 'NRIC: 12 digits, numbers only' }}</small>
                 }
               </div>
 
@@ -172,7 +173,7 @@
                 @if (f['dateOfBirth'].invalid && f['dateOfBirth'].touched) {
                   <span class="field-error">{{ dobError }}</span>
                 } @else {
-                  <small class="field-hint">{{ isPassport || isPan ? 'As in the ID document' : 'Filled in from the NRIC — check it' }}</small>
+                  <small class="field-hint">{{ isIndia || isPassport ? 'As in the ID document' : 'Filled in from the NRIC — check it' }}</small>
                 }
               </div>
 
@@ -180,8 +181,10 @@
               <div class="form-group">
                 @if (isIndia) {
                   <label>PAN (for TDS)</label>
-                  <input type="text" formControlName="taxNumber" maxlength="10" placeholder="ABCDE1234F" />
-                  <small class="field-hint">Filled in from the PAN above; needed for TDS</small>
+                  <input type="text" formControlName="taxNumber" maxlength="10" placeholder="ABCDE1234F" (input)="onPanInput()"
+                    [class.is-invalid]="f['taxNumber'].invalid && f['taxNumber'].touched" aria-label="PAN (for TDS)" />
+                  @if (f['taxNumber'].invalid && f['taxNumber'].touched) { <span class="field-error">PAN has 10 characters: 5 letters, 4 digits, 1 letter</span> }
+                  @else { <small class="field-hint">10 characters. Needed for TDS{{ isPan ? '; filled in from the PAN above' : '' }}</small> }
                 } @else {
                   <label>Tax Identification No. (TIN)</label>
                   <input type="text" formControlName="taxNumber" placeholder="e.g. IG12345678090" />

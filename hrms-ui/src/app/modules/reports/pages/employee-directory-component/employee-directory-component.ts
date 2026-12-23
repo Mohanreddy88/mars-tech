@@ -1,4 +1,5 @@
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -97,9 +98,8 @@ export class EmployeeDirectoryComponent implements OnInit {
     return ['All', ...depts];
   }
 
-  getProfilePictureUrl(fileName: string | null): string {
-    if (!fileName) return 'assets/img/default-avatar.svg';
-    return photoUrl(fileName) ?? 'assets/img/default-avatar.svg';
+  getProfilePictureUrl(fileName: string | null, gender?: string | null): string {
+    return photoUrl(fileName) ?? defaultAvatar('staff', gender);
   }
 
   onIncludeInactiveChange(): void {

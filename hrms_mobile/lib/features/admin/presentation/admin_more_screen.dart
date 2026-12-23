@@ -9,6 +9,7 @@ import '../../../core/widgets/back_to_home.dart';
 import '../../../core/widgets/home_tiles.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../school/data/school_repository.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Admin "More" tab: every admin page as icon tiles, grouped (School, Attendance & leave,
 /// Reports, Master data), then the account actions (change password, sign out) as a list.
@@ -65,12 +66,7 @@ class AdminMoreScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
                 child: Row(children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-                    child: Text(username.isEmpty ? '?' : username[0].toUpperCase(),
-                        style: text.titleLarge?.copyWith(color: scheme.onPrimary)),
-                  ),
+                  const PersonAvatar(kind: AvatarKind.admin, radius: 24),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

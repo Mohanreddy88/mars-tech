@@ -57,7 +57,7 @@
             <tr>
               <td>
                 <div class="cell-main">
-                  <app-school-avatar kind="parents" [id]="p.id" [version]="p.photoUpdatedAt" [name]="p.fullName" [size]="38" />
+                  <app-school-avatar kind="parents" [id]="p.id" [version]="p.photoUpdatedAt" [name]="p.fullName" [gender]="p.relationship" [size]="38" />
                   <div><strong>{{ p.fullName }}</strong><div class="cell-sub">{{ p.relationship }}</div></div>
                 </div>
               </td>
@@ -114,7 +114,7 @@
 
         @if (editing) {
           <div class="mb-3">
-            <app-photo-picker kind="parents" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName"
+            <app-photo-picker kind="parents" [id]="editing.id" [version]="editing.photoUpdatedAt" [name]="editing.fullName" [gender]="form.relationship"
                               (changed)="photoChanged(editing.id, $event)" />
           </div>
         }

@@ -57,8 +57,21 @@ export const homeCode = (): string => companyCountry().phoneCode || MALAYSIA;
 /** Countries whose numbers drop a leading trunk 0 after the code (012… → +60 12…, 098… → +91 98…). */
 const dropsTrunk = (code: string) => code === MALAYSIA || code === INDIA;
 
-/** Most national digits a country's numbers have, so typing stops there (India: exactly 10). */
-export function maxNationalDigits(code: string): number { return code === INDIA || code === MALAYSIA ? 10 : 15; }
+/** Most national digits a country's numbers have, so typing stops there (India: 10, Singapore: 8). */
+export function maxNationalDigits(code: string, national = ''): number {
+  if (code === INDIA) return 10;
+  // 011… / 015… mobiles have one digit more than the others; landlines outside Kuala Lumpur have 8
+  if (code === MALAYSIA) return /^1[15]/.test(national) ? 10 : /^[13]/.test(national) || !national ? 9 : 8;
+  const max = MAX_DIGITS[code];
+  // Typed with the leading 0 used inside the country (07911…): that 0 doesn't count
+  return max ? max + (national.startsWith('0') ? 1 : 0) : 15 - code.length;
+}
+
+/** Longest national number of the common countries; any other: 15 digits with the country code (the world-wide limit). */
+const MAX_DIGITS: Record<string, number> = {
+  '65': 8, '62': 12, '880': 10, '977': 10, '95': 10, '63': 10, '92': 10, '84': 10, '66': 9, '86': 11, '94': 9, '855': 9,
+  '673': 7, '852': 8, '81': 10, '82': 10, '971': 9, '966': 9, '61': 9, '44': 10, '1': 10
+};
 
 /** Malaysian number without the leading 0 — same rule as the API. */
 export function isMalaysian(n: string): boolean {

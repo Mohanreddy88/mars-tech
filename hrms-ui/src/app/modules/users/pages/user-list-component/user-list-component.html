@@ -71,9 +71,7 @@
               <td>{{ i + 1 }}</td>
               <td>
                 <div class="user-cell">
-                  <div class="user-avatar" [class.admin-avatar]="u.role === 'Admin'">
-                    {{ u.username.charAt(0).toUpperCase() }}
-                  </div>
+                  <img class="user-avatar" [src]="u.role === 'Admin' ? '/img/avatars/admin.svg' : '/img/avatars/person.svg'" alt="" aria-hidden="true" />
                   <strong>{{ u.username }}</strong>
                 </div>
               </td>

@@ -23,11 +23,6 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
           <h3>{{ isIndia ? 'Students' : 'Children' }}</h3>
           <p>All {{ isIndia ? 'students' : 'children' }} of the school. Click a name to see the full details and edit.</p>
         </div>
-        <div class="header-actions">
-          <a class="btn btn-primary" routerLink="/school/registrations/children" [queryParams]="{ new: 1 }">
-            <i class="bi bi-person-plus"></i> {{ isIndia ? 'New admission' : 'New registration' }}
-          </a>
-        </div>
       </div>
 
       <div class="stat-tiles">
@@ -65,7 +60,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
                   <tr class="click-row" (click)="open(s)" (keydown.enter)="open(s)" tabindex="0" [attr.aria-label]="'Open ' + s.fullName">
                     <td>
                       <div class="who">
-                        <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [size]="36" />
+                        <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [gender]="s.gender" [size]="36" />
                         <div>
                           <a class="name" [routerLink]="['/school/student', s.id]" (click)="$event.stopPropagation()">{{ s.fullName }}</a>
                           <div class="cell-sub">{{ s.admissionNo ? 'Adm. no. ' + s.admissionNo : 'No admission no.' }}</div>

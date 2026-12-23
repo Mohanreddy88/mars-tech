@@ -139,6 +139,7 @@ class _ChildHeader extends ConsumerWidget {
           id: child.id,
           version: child.photoUpdatedAt,
           name: child.fullName,
+          gender: child.gender,
           radius: 30,
           onChanged: (_) => ref.invalidate(schoolMeProvider),
         ),
@@ -172,7 +173,7 @@ class _ChildHeader extends ConsumerWidget {
                   child: ListView(shrinkWrap: true, children: [
                     for (final c in all)
                       ListTile(
-                        leading: SchoolAvatar(kind: 'students', id: c.id, version: c.photoUpdatedAt, name: c.fullName),
+                        leading: SchoolAvatar(kind: 'students', id: c.id, version: c.photoUpdatedAt, name: c.fullName, gender: c.gender),
                         title: Text(c.fullName),
                         subtitle: Text(c.className == null ? 'No class yet' : 'Class ${c.className}'),
                         trailing: c.id == child.id ? Icon(Icons.check, color: scheme.primary) : null,

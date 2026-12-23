@@ -27,10 +27,11 @@ public class ExamsController : ControllerBase
     private readonly HrmsDbContext _db;
     private readonly ICompanySettingsService _settings;
     private readonly IAuditService _audit;
+    private readonly IMediaStore? _media;
 
-    public ExamsController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit)
+    public ExamsController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit, IMediaStore? media = null)
     {
-        _db = db; _settings = settings; _audit = audit;
+        _db = db; _settings = settings; _audit = audit; _media = media;
     }
 
     // ── Setup (admin) ───────────────────────────────────────────────
@@ -45,7 +46,9 @@ public class ExamsController : ControllerBase
         {
             currentYear = year == null ? null : new { year.Id, year.Name },
             subjects = await _db.Subjects.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
-                .Select(s => new { s.Id, s.Name, s.Code, s.SortOrder, s.IsActive, classIds = s.Classes.Select(c => c.ClassId).ToList() }).ToListAsync(),
+                .Select(s => new { s.Id, s.Name, s.Code, s.SortOrder, s.IsActive, s.MaxPercent, s.CountsInTotal,
+                    classIds = s.Classes.Select(c => c.ClassId).ToList() }).ToListAsync(),
+            passPercent = (await _settings.GetAsync()).ExamPassPercent,
             classes = await ClassListAsync(),
             exams = year == null ? new List<ExamDto>() : await ExamsOfYearAsync(year.Id),
             grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark }),
@@ -131,6 +134,18 @@ public class ExamsController : ControllerBase
         if (name.Length == 0) return new { message = "Enter the subject's name.", field = "name" };
         if (await _db.Subjects.AnyAsync(s => s.Id != (id ?? 0) && s.Name.ToLower() == name.ToLower()))
             return new { message = $"There is already a subject called {name}.", field = "name" };
+        if (req.MaxPercent is < 10 or > 100) return new { message = "A subject is marked out of 10% to 100% of the exam's maximum.", field = "maxPercent" };
+        if (id != null && req.MaxPercent != null)
+        {
+            // Making a subject a half paper must not leave marks above its new maximum
+            var current = await _db.Subjects.AsNoTracking().Where(s => s.Id == id).Select(s => s.MaxPercent).FirstAsync();
+            if (req.MaxPercent < current)
+            {
+                var over = await _db.ExamMarks.Where(m => m.SubjectId == id && m.Marks != null)
+                    .AnyAsync(m => m.Marks > m.Exam.MaxMarks * req.MaxPercent.Value / 100m);
+                if (over) return new { message = "Marks above the new maximum are already entered for this subject. Correct them first.", field = "maxPercent" };
+            }
+        }
         if (req.ClassIds is { Count: > 0 } && await _db.SchoolClasses.CountAsync(c => req.ClassIds.Contains(c.Id)) != req.ClassIds.Distinct().Count())
             return new { message = "One of the classes no longer exists. Reload the page.", field = "classIds" };
         return null;
@@ -141,6 +156,8 @@ public class ExamsController : ControllerBase
         s.Name = req.Name!.Trim();
         s.Code = string.IsNullOrWhiteSpace(req.Code) ? null : req.Code.Trim().ToUpperInvariant();
         s.IsActive = req.IsActive;
+        if (req.MaxPercent != null) s.MaxPercent = req.MaxPercent.Value;
+        if (req.CountsInTotal != null) s.CountsInTotal = req.CountsInTotal.Value;
     }
 
     /// <summary>The subject is taken by exactly these classes; null = unchanged.</summary>
@@ -185,9 +202,12 @@ public class ExamsController : ControllerBase
         var error = await ValidateExamAsync(req, id, e.AcademicYearId);
         if (error != null) return BadRequest(error);
         // Lowering the maximum below marks already entered would make them wrong
-        var highest = await _db.ExamMarks.Where(m => m.ExamId == id).MaxAsync(m => m.Marks);
-        if (highest != null && req.MaxMarks < highest)
-            return BadRequest(new { message = $"Marks up to {highest:0.##} are already entered. The maximum can't be lower.", field = "maxMarks" });
+        var over = await _db.ExamMarks.Where(m => m.ExamId == id && m.Marks != null)
+            .AnyAsync(m => m.Marks > req.MaxMarks * m.Subject.MaxPercent / 100m);
+        if (over)
+            return BadRequest(new { message = "Some marks already entered are above this maximum. The maximum can't be lower.", field = "maxMarks" });
+        if (await _db.ExamMarks.AnyAsync(m => m.ExamId == id && m.Internal != null) && (req.InternalPercent ?? e.InternalPercent) != e.InternalPercent)
+            return BadRequest(new { message = "Internal marks are already entered, so the internal % can't change.", field = "internalPercent" });
         ApplyExam(e, req);
         e.IsLocked = req.IsLocked;
         await _db.SaveChangesAsync();
@@ -226,7 +246,8 @@ public class ExamsController : ControllerBase
         var added = 0;
         foreach (var (name, kind, max) in ExamResults.StandardExams.Where(x => !existing.Contains(x.name)))
         {
-            var e = new Exam { AcademicYearId = year.Id, Name = name, Kind = kind, MaxMarks = max, SortOrder = order++ };
+            var e = new Exam { AcademicYearId = year.Id, Name = name, Kind = kind, MaxMarks = max, SortOrder = order++,
+                InternalPercent = kind == Exam.Summative ? 20 : 0 };
             foreach (var c in classIds) e.Classes.Add(new ExamClass { ClassId = c });
             _db.Exams.Add(e);
             added++;
@@ -244,6 +265,7 @@ public class ExamsController : ControllerBase
             return new { message = $"There is already an exam called {name} this year.", field = "name" };
         if (!Exam.Kinds.Contains(req.Kind)) return new { message = "Choose formative, summative or other.", field = "kind" };
         if (req.MaxMarks is <= 0 or > 1000) return new { message = "Maximum marks must be between 1 and 1000.", field = "maxMarks" };
+        if (req.InternalPercent is < 0 or > 50) return new { message = "Internal assessment is 0% to 50% of the marks (usually 20%).", field = "internalPercent" };
         if (req.StartDate != null && req.EndDate != null && req.EndDate < req.StartDate)
             return new { message = "The last day can't be before the first day.", field = "endDate" };
         if (req.ClassIds == null || req.ClassIds.Count == 0) return new { message = "Choose the classes that sit this exam.", field = "classIds" };
@@ -268,6 +290,8 @@ public class ExamsController : ControllerBase
         e.Name = req.Name!.Trim();
         e.Kind = req.Kind;
         e.MaxMarks = req.MaxMarks;
+        // Summative exams: 20% internal (FA) + 80% written unless the school says otherwise
+        e.InternalPercent = req.InternalPercent ?? (e.Id == 0 && req.Kind == Exam.Summative ? 20 : e.InternalPercent);
         e.StartDate = req.StartDate?.Date;
         e.EndDate = req.EndDate?.Date;
         e.Centre = string.IsNullOrWhiteSpace(req.Centre) ? null : req.Centre.Trim();
@@ -344,7 +368,7 @@ public class ExamsController : ControllerBase
             exams = year == null ? new List<ExamDto>() : (await ExamsOfYearAsync(year.Id)).Where(e => e.ClassIds.Any(ids.Contains)).ToList(),
             subjects = await _db.ClassSubjects.AsNoTracking().Where(cs => ids.Contains(cs.ClassId) && cs.Subject.IsActive)
                 .OrderBy(cs => cs.Subject.SortOrder).ThenBy(cs => cs.Subject.Name)
-                .Select(cs => new { cs.ClassId, cs.SubjectId, cs.Subject.Name, cs.Subject.Code }).ToListAsync()
+                .Select(cs => new { cs.ClassId, cs.SubjectId, cs.Subject.Name, cs.Subject.Code, cs.Subject.MaxPercent, cs.Subject.CountsInTotal }).ToListAsync()
         });
     }
 
@@ -359,13 +383,17 @@ public class ExamsController : ControllerBase
         var students = await StudentsOfClassAsync(classId);
         var ids = students.Select(s => s.id).ToList();
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => m.ExamId == examId && m.SubjectId == subjectId && ids.Contains(m.StudentId)).ToListAsync();
+        var subject = await _db.Subjects.AsNoTracking().FirstAsync(x => x.Id == subjectId);
+        var photoVersions = await PhotoVersionsAsync(ids);
         return Ok(new
         {
-            exam = new { exam!.Id, exam.Name, exam.MaxMarks, exam.IsLocked },
+            // maxMarks: this subject's maximum (a half paper is out of half the exam's)
+            exam = new { exam!.Id, exam.Name, MaxMarks = subject.MaxIn(exam), exam.IsLocked },
             students = students.Select(s =>
             {
                 var m = marks.FirstOrDefault(x => x.StudentId == s.id);
-                return new { s.id, s.name, s.admissionNo, s.roll, marks = m?.Marks, absent = m?.IsAbsent ?? false, enteredBy = m?.EnteredBy };
+                return new { s.id, s.name, s.admissionNo, s.roll, s.gender, photoUpdatedAt = photoVersions.GetValueOrDefault(s.id),
+                    marks = m?.Marks, absent = m?.IsAbsent ?? false, enteredBy = m?.EnteredBy };
             })
         });
     }
@@ -383,8 +411,9 @@ public class ExamsController : ControllerBase
         var rows = req.Rows ?? new();
         var classIds = (await StudentsOfClassAsync(req.ClassId)).Select(s => s.id).ToHashSet();
         if (rows.Any(r => !classIds.Contains(r.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
-        var bad = rows.FirstOrDefault(r => !r.Absent && r.Marks is { } m && (m < 0 || m > exam.MaxMarks || decimal.Round(m, 2) != m));
-        if (bad != null) return BadRequest(new { message = $"Marks must be between 0 and {exam.MaxMarks:0.##} (up to 2 decimals).", studentId = bad.StudentId });
+        var subjectMax = (await _db.Subjects.AsNoTracking().FirstAsync(x => x.Id == req.SubjectId)).MaxIn(exam);
+        var bad = rows.FirstOrDefault(r => !r.Absent && r.Marks is { } m && (m < 0 || m > subjectMax || decimal.Round(m, 2) != m));
+        if (bad != null) return BadRequest(new { message = $"Marks must be between 0 and {subjectMax:0.##} (up to 2 decimals).", studentId = bad.StudentId });
 
         var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "unknown";
         var existing = await _db.ExamMarks.Where(m => m.ExamId == examId && m.SubjectId == req.SubjectId && classIds.Contains(m.StudentId)).ToListAsync();
@@ -405,7 +434,9 @@ public class ExamsController : ControllerBase
             }
             else if (row.Marks != marks || row.IsAbsent != r.Absent)
             {
+                // A total typed here replaces the internal / written parts (entered on the whole-class sheet)
                 row.Marks = marks; row.IsAbsent = r.Absent; row.EnteredBy = by; row.UpdatedAt = DateTime.UtcNow;
+                row.Internal = null; row.Written = null;
                 changed++;
             }
         }
@@ -417,6 +448,191 @@ public class ExamsController : ControllerBase
             await Audit("Updated", "ExamMark", examId.ToString(), $"{exam.Name} {subject} marks of {cls}: {changed} change(s)");
         }
         return Ok(new { changed });
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/marks/grid?classId= — the whole class at once: every child with every
+    /// subject's marks (internal + written in a summative with internal assessment, and the internal marks
+    /// suggested from the term's FA exams), each subject's maximum, the pass mark and the grade scale.
+    /// </summary>
+    [HttpGet("{examId:int}/marks/grid")]
+    public async Task<IActionResult> GetGrid(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var subjects = await SubjectsOfClassAsync(classId);
+        var students = await StudentsOfClassAsync(classId);
+        var ids = students.Select(s => s.id).ToList();
+
+        // Summative with internal assessment: the FA exams of the term feed the suggested internal marks
+        var formatives = new List<Exam>();
+        if (exam!.InternalPercent > 0)
+        {
+            var year = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == exam.AcademicYearId && e.Classes.Any(c => c.ClassId == classId)).ToListAsync();
+            formatives = ExamResults.FormativesFor(exam, year);
+        }
+        var examIds = formatives.Select(f => f.Id).Append(examId).ToList();
+        var marks = await _db.ExamMarks.AsNoTracking().Where(m => examIds.Contains(m.ExamId) && ids.Contains(m.StudentId)).ToListAsync();
+
+        // Attendance for the progress card: what was typed, and the daily register's count (used while nothing is typed)
+        var attendance = await _db.ExamAttendances.AsNoTracking().Where(a => a.ExamId == examId && ids.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        var examYear = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == exam.AcademicYearId);
+        var register = examYear == null ? new() : await ExamResults.RegisterAttendanceAsync(_db, ids, examYear, new[] { exam });
+
+        var photoVersions = await PhotoVersionsAsync(students.Select(st => st.id).ToList());
+        return Ok(new
+        {
+            exam = new { exam.Id, exam.Name, exam.Kind, exam.MaxMarks, exam.IsLocked, exam.InternalPercent },
+            internalFrom = formatives.Select(f => f.Name),
+            passPercent = (await _settings.GetAsync()).ExamPassPercent,
+            subjects = subjects.Select(s => new
+            {
+                s.Id, s.Name, s.Code, s.CountsInTotal, maxMarks = s.MaxIn(exam),
+                internalMax = ExamResults.InternalMax(exam, s), writtenMax = s.MaxIn(exam) - ExamResults.InternalMax(exam, s)
+            }),
+            grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark }),
+            students = students.Select(st => new
+            {
+                st.id, st.name, st.admissionNo, st.roll, st.gender,
+                photoUpdatedAt = photoVersions.GetValueOrDefault(st.id),
+                workingDays = attendance.GetValueOrDefault(st.id)?.WorkingDays, presentDays = attendance.GetValueOrDefault(st.id)?.PresentDays,
+                registerWorkingDays = register.GetValueOrDefault(st.id)?.WorkingDays ?? 0, registerPresentDays = register.GetValueOrDefault(st.id)?.PresentDays ?? 0,
+                cells = subjects.Select(sub =>
+                {
+                    var m = marks.FirstOrDefault(x => x.ExamId == examId && x.StudentId == st.id && x.SubjectId == sub.Id);
+                    return new
+                    {
+                        subjectId = sub.Id, marks = m?.Marks, @internal = m?.Internal, written = m?.Written, absent = m?.IsAbsent ?? false,
+                        suggestedInternal = exam.InternalPercent > 0 ? ExamResults.SuggestedInternal(exam, sub, formatives, marks, st.id) : null
+                    };
+                })
+            })
+        });
+    }
+
+    /// <summary>
+    /// PUT /api/school/exams/{examId}/marks/grid { classId, cells } — saves the cells sent (any children, any
+    /// subjects of the class). A cell: marks, or internal + written in an exam with internal assessment, or
+    /// absent; nothing = not entered (removed). attendance: working days and days present per child, for the
+    /// progress card; both empty = removed (the card then counts from the daily register).
+    /// </summary>
+    [HttpPut("{examId:int}/marks/grid")]
+    public async Task<IActionResult> SaveGrid(int examId, [FromBody] GridMarksRequest req)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, req.ClassId);
+        if (problem != null) return problem;
+        if (exam!.IsLocked) return BadRequest(new { message = $"{exam.Name} is locked: results are final. Ask the office to unlock it." });
+        var cells = (req.Cells ?? new()).DistinctBy(c => (c.StudentId, c.SubjectId)).ToList();
+        if (cells.Count > 5000) return BadRequest(new { message = "Too many marks at once." });
+
+        var subjects = (await SubjectsOfClassAsync(req.ClassId)).ToDictionary(s => s.Id);
+        var classIds = (await StudentsOfClassAsync(req.ClassId)).Select(s => s.id).ToHashSet();
+        if (cells.Any(c => !classIds.Contains(c.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
+        var days = (req.Attendance ?? new()).DistinctBy(a => a.StudentId).ToList();
+        if (days.Any(a => !classIds.Contains(a.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
+        foreach (var a in days.Where(a => a.WorkingDays != null || a.PresentDays != null))
+        {
+            if (a.WorkingDays is not (>= 1 and <= ExamAttendance.MaxDays) || a.PresentDays is not >= 0)
+                return BadRequest(new { message = $"Attendance: enter both the working days (1 to {ExamAttendance.MaxDays}) and the days present.", a.StudentId });
+            if (a.PresentDays > a.WorkingDays)
+                return BadRequest(new { message = "Attendance: the days present can't be more than the working days.", a.StudentId });
+        }
+        if (cells.Any(c => !subjects.ContainsKey(c.SubjectId))) return BadRequest(new { message = "This class doesn't take one of the subjects. Reload the page." });
+
+        static bool Bad(decimal? v, decimal max) => v is { } x && (x < 0 || x > max || decimal.Round(x, 2) != x);
+        var split = exam.InternalPercent > 0;
+        foreach (var c in cells.Where(c => !c.Absent))
+        {
+            var sub = subjects[c.SubjectId];
+            var max = sub.MaxIn(exam);
+            if (split)
+            {
+                var im = ExamResults.InternalMax(exam, sub);
+                if (Bad(c.Internal, im)) return BadRequest(new { message = $"{sub.Name}: internal marks are 0 to {im:0.##}.", c.StudentId, c.SubjectId });
+                if (Bad(c.Written, max - im)) return BadRequest(new { message = $"{sub.Name}: written marks are 0 to {max - im:0.##}.", c.StudentId, c.SubjectId });
+            }
+            else if (Bad(c.Marks, max)) return BadRequest(new { message = $"{sub.Name}: marks are 0 to {max:0.##}.", c.StudentId, c.SubjectId });
+        }
+
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "unknown";
+        var studentIds = cells.Select(c => c.StudentId).Distinct().ToList();
+        var existing = await _db.ExamMarks.Where(m => m.ExamId == examId && studentIds.Contains(m.StudentId)).ToListAsync();
+        var changed = 0;
+        foreach (var c in cells)
+        {
+            var row = existing.FirstOrDefault(m => m.StudentId == c.StudentId && m.SubjectId == c.SubjectId);
+            decimal? internalPart = null, written = null, marks;
+            if (c.Absent) marks = null;
+            else if (split)
+            {
+                internalPart = c.Internal; written = c.Written;
+                // Complete once the written paper is in (a missing internal counts as 0)
+                marks = written == null ? null : (internalPart ?? 0) + written;
+            }
+            else marks = c.Marks;
+
+            if (!c.Absent && marks == null && internalPart == null)
+            {
+                if (row != null) { _db.ExamMarks.Remove(row); changed++; }
+                continue;
+            }
+            if (row == null)
+            {
+                _db.ExamMarks.Add(new ExamMark { ExamId = examId, StudentId = c.StudentId, SubjectId = c.SubjectId, Marks = marks,
+                    Internal = internalPart, Written = written, IsAbsent = c.Absent, EnteredBy = by });
+                changed++;
+            }
+            else if (row.Marks != marks || row.Internal != internalPart || row.Written != written || row.IsAbsent != c.Absent)
+            {
+                row.Marks = marks; row.Internal = internalPart; row.Written = written; row.IsAbsent = c.Absent;
+                row.EnteredBy = by; row.UpdatedAt = DateTime.UtcNow;
+                changed++;
+            }
+        }
+        var dayIds = days.Select(a => a.StudentId).ToList();
+        var savedDays = await _db.ExamAttendances.Where(a => a.ExamId == examId && dayIds.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        foreach (var a in days)
+        {
+            var row = savedDays.GetValueOrDefault(a.StudentId);
+            if (a.WorkingDays == null)
+            {
+                if (row != null) { _db.ExamAttendances.Remove(row); changed++; }
+            }
+            else if (row == null)
+            {
+                _db.ExamAttendances.Add(new ExamAttendance { ExamId = examId, StudentId = a.StudentId, WorkingDays = a.WorkingDays.Value,
+                    PresentDays = a.PresentDays!.Value, EnteredBy = by });
+                changed++;
+            }
+            else if (row.WorkingDays != a.WorkingDays || row.PresentDays != a.PresentDays)
+            {
+                row.WorkingDays = a.WorkingDays.Value; row.PresentDays = a.PresentDays!.Value;
+                row.EnteredBy = by; row.UpdatedAt = DateTime.UtcNow;
+                changed++;
+            }
+        }
+        await _db.SaveChangesAsync();
+        if (changed > 0)
+        {
+            var cls = await _db.SchoolClasses.Where(x => x.Id == req.ClassId).Select(x => x.Name).FirstAsync();
+            await Audit("Updated", "ExamMark", examId.ToString(), $"{exam.Name} marks / attendance of {cls}: {changed} change(s) (whole-class sheet)");
+        }
+        return Ok(new { changed });
+    }
+
+    /// <summary>PUT /api/school/exams/pass-mark { percent } — below this a subject is a fail ("*").</summary>
+    [HttpPut("pass-mark")]
+    [HeadOfficeOnly]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> SavePassMark([FromBody] PassMarkRequest req)
+    {
+        if (req.Percent is < 0 or > 100) return BadRequest(new { message = "The pass mark is a percentage from 0 to 100." });
+        var settings = await _db.CompanySettings.FirstAsync(c => c.Id == CompanySettings.SingletonId);
+        settings.ExamPassPercent = Math.Round(req.Percent, 2);
+        settings.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "GradeBand", "0", $"Exam pass mark: {settings.ExamPassPercent:0.##}%");
+        return Ok(new { passPercent = settings.ExamPassPercent });
     }
 
     // ── Results ─────────────────────────────────────────────────────
@@ -433,6 +649,8 @@ public class ExamsController : ControllerBase
             exam = new { exam.Id, exam.Name, exam.MaxMarks, exam.IsLocked },
             subjects = subjects.Select(s => new { s.Id, s.Name, s.Code }),
             results,
+            // Each child's photo version (null = no photo), for the picture beside the name
+            photos = await PhotoVersionsAsync(results.Select(r => r.StudentId).ToList()),
             grades = (await ExamResults.ScaleAsync(_db)).Select(b => new { b.Grade, b.MinPercent, b.GradePoint, b.Remark })
         });
     }
@@ -506,13 +724,172 @@ public class ExamsController : ControllerBase
         if (students.Count == 0) return BadRequest(new { message = studentId == null ? "No children in this class." : "The child is not in this class." });
         var ids = students.Select(s => s.id).ToList();
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
-            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var photos = await HallTicketPhotosAsync(ids);
+        var codes = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
+            .ToDictionaryAsync(x => x.StudentId, x => x.Code);
+        var births = await BirthDatesAsync(ids);
         var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
-            photos.GetValueOrDefault(s.id))).ToList();
-        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers);
+            photos.GetValueOrDefault(s.id) ?? DefaultAvatars.ForStudent(s.gender), codes.GetValueOrDefault(s.id), births.GetValueOrDefault(s.id))).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
         var who = studentId == null ? cls.Name : students[0].name;
         return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/hall-ticket-list?classId= — Exams &amp; Subjects → Hall tickets (admin):
+    /// the class's children with their whole-year fee position (everything billed, what is still due)
+    /// and the hall ticket already given for this exam (code, when), if any.
+    /// </summary>
+    [HttpGet("{examId:int}/hall-ticket-list")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> HallTicketList(int examId, [FromQuery] int classId)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var students = await StudentsOfClassAsync(classId);
+        var ids = students.Select(s => s.id).ToList();
+        var invoices = await _db.FeeInvoices.AsNoTracking()
+            .Where(i => ids.Contains(i.StudentId) && i.Status != FeeInvoice.Void)
+            .Select(i => new
+            {
+                i.StudentId, i.Total, i.AmountPaid, i.TermNo,
+                planYear = _db.StudentFeePlans.Where(p => p.Id == i.StudentFeePlanId).Select(p => (int?)p.AcademicYearId).FirstOrDefault()
+            }).ToListAsync();
+        var fees = invoices.GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => (total: g.Sum(i => i.Total), due: g.Sum(i => Math.Max(0, i.Total - i.AmountPaid))));
+        // Term-wise: what is still due in each term of the exam's year (tuition + transport of that term), and in the
+        // one-time fees (admission, deposit, monthly invoices) — "paid up to Term 2" = terms 1 and 2 and the one-time fees cleared
+        var termDues = invoices.Where(i => i.TermNo != null && i.planYear == exam!.AcademicYearId)
+            .GroupBy(i => i.StudentId)
+            .ToDictionary(g => g.Key, g => g.GroupBy(i => i.TermNo!.Value)
+                .Select(t => new TermDue(t.Key, t.Sum(i => Math.Max(0, i.Total - i.AmountPaid)))).OrderBy(t => t.TermNo).ToList());
+        var oneTimeDue = invoices.Where(i => i.TermNo == null && (i.planYear == null || i.planYear == exam!.AcademicYearId))
+            .GroupBy(i => i.StudentId).ToDictionary(g => g.Key, g => g.Sum(i => Math.Max(0, i.Total - i.AmountPaid)));
+        var terms = (await _db.FeeStructureTerms.AsNoTracking()
+                .Where(t => t.FeeStructure.AcademicYearId == exam!.AcademicYearId && t.Category == FeeCategory.Tuition)
+                .Select(t => new { t.TermNo, t.Name, t.DueDate }).ToListAsync())
+            .GroupBy(t => t.TermNo).OrderBy(g => g.Key)
+            .Select(g => new { termNo = g.Key, name = g.First().Name, dueDate = g.Min(t => t.DueDate) }).ToList();
+        // Any term number billed without a structure term (kept so the filter still works)
+        foreach (var n in termDues.Values.SelectMany(x => x).Select(x => x.TermNo).Distinct().Where(n => terms.All(t => t.termNo != n)).ToList())
+            terms.Add(new { termNo = n, name = $"Term {n}", dueDate = DateTime.MaxValue });
+        terms = terms.OrderBy(t => t.termNo).ToList();
+        var issued = await _db.HallTicketIssues.AsNoTracking().Where(x => x.ExamId == examId && ids.Contains(x.StudentId))
+            .ToDictionaryAsync(x => x.StudentId);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
+        var photoVersions = await PhotoVersionsAsync(ids);
+        return Ok(new
+        {
+            exam = new { exam!.Id, exam.Name, exam.StartDate },
+            terms = terms.Select(t => new { t.termNo, t.name, dueDate = t.dueDate == DateTime.MaxValue ? (DateTime?)null : t.dueDate }),
+            students = students.Select(s =>
+            {
+                var f = fees.GetValueOrDefault(s.id);
+                var t = issued.GetValueOrDefault(s.id);
+                return new
+                {
+                    studentId = s.id, fullName = s.name, s.admissionNo, rollNo = s.roll, s.gender,
+                    photoUpdatedAt = photoVersions.GetValueOrDefault(s.id),
+                    parentName = parents.GetValueOrDefault(s.id)?.Name,
+                    feesTotal = f.total, feesDue = f.due,
+                    termDues = termDues.GetValueOrDefault(s.id) ?? new List<TermDue>(),
+                    oneTimeDue = oneTimeDue.GetValueOrDefault(s.id),
+                    ticketCode = t?.Code, issuedAt = t?.IssuedAt, issuedBy = t?.IssuedByName
+                };
+            })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/exams/{examId}/hall-tickets/issue — the hall tickets of the chosen children of a class as
+    /// one PDF. A child getting a first ticket for this exam gets a ticket code and leaves the "to issue" list;
+    /// a child who already has one gets the same code again (a reprint).
+    /// </summary>
+    [HttpPost("{examId:int}/hall-tickets/issue")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> IssueHallTickets(int examId, [FromBody] IssueHallTicketsRequest req)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, req.ClassId);
+        if (problem != null) return problem;
+        var wanted = (req.StudentIds ?? new()).ToHashSet();
+        if (wanted.Count == 0) return BadRequest(new { message = "Tick the children who get a hall ticket." });
+        var students = (await StudentsOfClassAsync(req.ClassId)).Where(s => wanted.Contains(s.id)).ToList();
+        if (students.Count != wanted.Count) return BadRequest(new { message = "Some of the children are not in this class any more. Reload the list." });
+
+        var ids = students.Select(s => s.id).ToList();
+        var existing = await _db.HallTicketIssues.Where(x => x.ExamId == examId && ids.Contains(x.StudentId)).ToDictionaryAsync(x => x.StudentId);
+        var used = (await _db.HallTicketIssues.Where(x => x.ExamId == examId).Select(x => x.Code).ToListAsync()).ToHashSet();
+        var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "unknown";
+        var fresh = 0;
+        foreach (var s in students.Where(s => !existing.ContainsKey(s.id)))
+        {
+            string code;
+            do code = HallTicketCodes.New(); while (!used.Add(code));
+            var row = new HallTicketIssue { ExamId = examId, StudentId = s.id, Code = code, IssuedByName = by };
+            _db.HallTicketIssues.Add(row);
+            existing[s.id] = row;
+            fresh++;
+        }
+        if (fresh > 0)
+        {
+            await _db.SaveChangesAsync();
+            await Audit("Created", "HallTicket", examId.ToString(), $"Hall tickets of {exam!.Name}: {fresh} issued, {students.Count - fresh} reprinted");
+        }
+
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == req.ClassId);
+        var papers = await PapersAsync(examId, req.ClassId);
+        var parents = await ExamResults.CardParentsAsync(_db, ids);
+        var photos = await HallTicketPhotosAsync(ids);
+        var births = await BirthDatesAsync(ids);
+        var tickets = students.Select(s => new HallTicket(s.name, parents.GetValueOrDefault(s.id), s.admissionNo, cls.Name, s.roll,
+            photos.GetValueOrDefault(s.id) ?? DefaultAvatars.ForStudent(s.gender), existing[s.id].Code, births.GetValueOrDefault(s.id))).ToList();
+        var pdf = ExamsPdf.HallTickets(await _settings.GetAsync(), exam!, tickets, papers, await YearNameAsync(exam!));
+        var who = students.Count == 1 ? students[0].name : cls.Name;
+        return File(pdf, "application/pdf", $"Hall-Tickets-{Safe(exam!.Name)}-{Safe(who)}.pdf");
+    }
+
+    /// <summary>
+    /// DELETE /api/school/exams/{examId}/hall-tickets/{studentId} — takes back a hall ticket given by mistake:
+    /// the child returns to the "to issue" list and gets a new code next time.
+    /// </summary>
+    [HttpDelete("{examId:int}/hall-tickets/{studentId:int}")]
+    [Authorize(Roles = UserAccess.Admin)]
+    public async Task<IActionResult> CancelHallTicket(int examId, int studentId)
+    {
+        var row = await _db.HallTicketIssues.FirstOrDefaultAsync(x => x.ExamId == examId && x.StudentId == studentId)
+            ?? throw new KeyNotFoundException("This child has no hall ticket for the exam.");
+        _db.HallTicketIssues.Remove(row);
+        await _db.SaveChangesAsync();
+        await Audit("Deleted", "HallTicket", examId.ToString(), $"Hall ticket {row.Code} taken back (student {studentId})");
+        return Ok();
+    }
+
+    /// <summary>
+    /// GET /api/school/exams/{examId}/blank-marks?classId=&amp;subjectId=&amp;format=pdf|xlsx — the empty marks list a
+    /// teacher fills in by hand: roll no., admission no., name and empty marks boxes (one subject, or every
+    /// subject of the class side by side when no subject is chosen).
+    /// </summary>
+    [HttpGet("{examId:int}/blank-marks")]
+    public async Task<IActionResult> BlankMarks(int examId, [FromQuery] int classId, [FromQuery] int? subjectId, [FromQuery] string? format)
+    {
+        var (exam, problem) = await CheckAccessAsync(examId, classId);
+        if (problem != null) return problem;
+        var cls = await _db.SchoolClasses.AsNoTracking().FirstAsync(c => c.Id == classId);
+        var subjects = await SubjectsOfClassAsync(classId);
+        if (subjectId != null) subjects = subjects.Where(s => s.Id == subjectId).ToList();
+        if (subjects.Count == 0) return BadRequest(new { message = subjectId == null ? "This class has no subjects yet." : "The class doesn't take this subject." });
+        var students = await StudentsOfClassAsync(classId);
+        if (students.Count == 0) return BadRequest(new { message = "No children in this class." });
+        var teacher = await _db.SchoolClasses.Where(c => c.Id == classId).Select(c => c.ClassTeacher != null ? c.ClassTeacher.Name : null).FirstOrDefaultAsync();
+        var rows = students.Select(s => new BlankMarksRow(s.roll, s.admissionNo, s.name)).ToList();
+        var names = subjects.Select(s => (s.Name, s.MaxIn(exam!))).ToList();
+
+        var label = subjectId == null ? cls.Name : $"{cls.Name}-{subjects[0].Name}";
+        if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
+            return File(ExamsPdf.BlankMarksExcel(exam, cls.Name, teacher, names, rows),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Marks-List-{Safe(exam.Name)}-{Safe(label)}.xlsx");
+        return File(ExamsPdf.BlankMarks(await _settings.GetAsync(), exam, cls.Name, teacher, names, rows),
+            "application/pdf", $"Marks-List-{Safe(exam.Name)}-{Safe(label)}.pdf");
     }
 
     // ── Date sheet ──────────────────────────────────────────────────
@@ -785,6 +1162,42 @@ public class ExamsController : ControllerBase
 
     // ── helpers ─────────────────────────────────────────────────────
 
+    /// <summary>Each child's photo version (null = no photo uploaded).</summary>
+    private Task<Dictionary<int, DateTime?>> PhotoVersionsAsync(IReadOnlyCollection<int> ids) =>
+        _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.PhotoUpdatedAt);
+
+    /// <summary>
+    /// Hall tickets: each child's photo — the profile photo, else the newest admission document of type "Photo"
+    /// that is a picture (schools often upload the photo with the admission papers only).
+    /// </summary>
+    private async Task<Dictionary<int, byte[]>> HallTicketPhotosAsync(IReadOnlyCollection<int> ids)
+    {
+        var photos = await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value))
+            .ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data);
+        var missing = ids.Where(id => !photos.ContainsKey(id)).ToList();
+        if (_media == null || missing.Count == 0) return photos;
+        var docs = await _db.StudentDocuments.AsNoTracking()
+            .Where(d => missing.Contains(d.StudentId) && d.DocType == "Photo" && d.ContentType.StartsWith("image/"))
+            .OrderByDescending(d => d.UploadedAt).Select(d => new { d.StudentId, d.StoragePath }).ToListAsync();
+        foreach (var d in docs.DistinctBy(d => d.StudentId))
+        {
+            var full = _media.FullPath(d.StoragePath);
+            if (full != null) photos[d.StudentId] = await System.IO.File.ReadAllBytesAsync(full);
+        }
+        return photos;
+    }
+
+    /// <summary>Hall tickets: each child's date of birth.</summary>
+    private Task<Dictionary<int, DateTime?>> BirthDatesAsync(IReadOnlyCollection<int> ids) =>
+        _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.DateOfBirth);
+
+    /// <summary>"2026-27": the exam's academic year.</summary>
+    private Task<string?> YearNameAsync(Exam exam) =>
+        _db.AcademicYears.AsNoTracking().Where(y => y.Id == exam.AcademicYearId).Select(y => (string?)y.Name).FirstOrDefaultAsync();
+
+    /// <summary>Hall ticket list: what a child still owes in one fee term.</summary>
+    private sealed record TermDue(int TermNo, decimal Due);
+
     /// <summary>The exam, if it exists, the class sits it and this login may see the class (admin or its teacher).</summary>
     private async Task<(Exam? exam, IActionResult? problem)> CheckAccessAsync(int examId, int classId)
     {
@@ -821,7 +1234,8 @@ public class ExamsController : ControllerBase
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => examIds.Contains(m.ExamId) && ids.Contains(m.StudentId)).ToListAsync();
         var remarks = withRemarks == null ? null
             : await _db.ExamRemarks.AsNoTracking().Where(r => r.ExamId == withRemarks && ids.Contains(r.StudentId)).ToDictionaryAsync(r => r.StudentId, r => r.Remark);
-        return (subjects, ExamResults.Calculate(students, subjects, exams, marks, await ExamResults.ScaleAsync(_db), remarks));
+        return (subjects, ExamResults.Calculate(students, subjects, exams, marks, await ExamResults.ScaleAsync(_db), remarks,
+            (await _settings.GetAsync()).ExamPassPercent));
     }
 
     private async Task<IActionResult> CardsPdfAsync(IReadOnlyList<Exam> exams, int classId, int? studentId, List<Subject> subjects,
@@ -833,17 +1247,39 @@ public class ExamsController : ControllerBase
         var ids = chosen.Select(r => r.StudentId).ToList();
 
         var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
-        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
-        var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
+        var attendance = await ExamResults.CardAttendanceAsync(_db, ids, year, exams);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        // Per exam results for the annual card's columns
+        // The progress chart: every exam of the year up to this one (annual card: the card's exams), and
+        // per exam results for the annual card's columns
+        var chartExams = exams.ToList();
+        if (exams.Count == 1)
+        {
+            var ofYear = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == year.Id && e.Classes.Any(c => c.ClassId == classId))
+                .OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();
+            var at = ofYear.FindIndex(e => e.Id == exams[0].Id);
+            if (at >= 0) chartExams = ofYear.Take(at + 1).ToList();
+        }
         var perExam = new Dictionary<int, List<StudentResult>>();
-        if (exams.Count > 1)
-            foreach (var e in exams) perExam[e.Id] = (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
+        foreach (var e in chartExams)
+            perExam[e.Id] = exams.Count == 1 && e.Id == exams[0].Id ? results : (await ResultsAsync(new[] { e }, classId, withRemarks: null)).results;
 
-        var cards = chosen.Select(r => new ProgressCard(r, cls.Name, parents.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
-            exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null)).ToList();
-        var pdf = ExamsPdf.ProgressCards(await _settings.GetAsync(), title, year.Name, cards, await ExamResults.ScaleAsync(_db));
+        var kids = await _db.Students.AsNoTracking().Where(s => ids.Contains(s.Id))
+            .Select(s => new { s.Id, s.DateOfBirth, s.Gender }).ToDictionaryAsync(s => s.Id);
+        var addresses = await _db.StudentAdmissions.AsNoTracking().Where(a => ids.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        string? Address(int id) => addresses.TryGetValue(id, out var a)
+            ? string.Join(", ", new[] { a.AddressLine, a.Village, a.Mandal, a.District, a.State }.Where(x => !string.IsNullOrWhiteSpace(x)))
+              + (string.IsNullOrWhiteSpace(a.PinCode) ? "" : $" - {a.PinCode}")
+            : null;
+
+        var className = string.IsNullOrWhiteSpace(cls.Standard) ? cls.Name : cls.Standard;
+        var cards = chosen.Select(r => new ProgressCard(r, className, parents.GetValueOrDefault(r.StudentId), attendance[r.StudentId],
+            exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null,
+            kids.TryGetValue(r.StudentId, out var k) ? new CardChild(k.DateOfBirth, k.Gender, Address(r.StudentId)) : null,
+            chartExams.Select(e => perExam[e.Id].FirstOrDefault(x => x.StudentId == r.StudentId) is { } x
+                ? new ChartBar(e.Name, x.Gpa, x.Passed) : new ChartBar(e.Name, null, null)).ToList())).ToList();
+        var settings = await _settings.GetAsync();
+        var pdf = ExamsPdf.ProgressCards(settings, title, year.Name, cards, await ExamResults.ScaleAsync(_db),
+            exams.Count == 1 ? exams[0] : null, string.IsNullOrWhiteSpace(cls.Standard) ? null : cls.Section, settings.ExamPassPercent);
         var name = studentId == null ? cls.Name : chosen[0].FullName;
         await Audit("Printed", "Exam", exams[0].Id.ToString(), $"Printed {title} progress card(s): {name}");
         return File(pdf, "application/pdf", $"Progress-{Safe(title)}-{Safe(name)}.pdf");
@@ -855,13 +1291,13 @@ public class ExamsController : ControllerBase
 
     private async Task<List<ExamDto>> ExamsOfYearAsync(int yearId) =>
         (await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == yearId).OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
-            .Select(e => new { e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder,
+            .Select(e => new { e.Id, e.Name, e.Kind, e.MaxMarks, e.InternalPercent, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder,
                 e.Centre, e.ReportingTime, e.Instructions,
                 classIds = e.Classes.Select(c => c.ClassId).ToList(), marks = _db.ExamMarks.Count(m => m.ExamId == e.Id),
                 papers = _db.ExamSchedules.Count(x => x.ExamId == e.Id) })
             .ToListAsync())
         .Select(e => new ExamDto(e.Id, e.Name, e.Kind, e.MaxMarks, e.StartDate, e.EndDate, e.IsLocked, e.SortOrder, e.classIds, e.marks,
-            e.Centre, Hm(e.ReportingTime), e.Instructions, e.papers)).ToList();
+            e.Centre, Hm(e.ReportingTime), e.Instructions, e.papers, e.InternalPercent)).ToList();
 
     private static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
 
@@ -877,7 +1313,9 @@ public sealed record ExamDto(int Id, string Name, string Kind, decimal MaxMarks,
     bool IsLocked, int SortOrder, List<int> ClassIds, int Marks,
     string? Centre, string? ReportingTime, string? Instructions,
     /// <summary>Papers on the date sheet (all classes).</summary>
-    int Papers);
+    int Papers,
+    /// <summary>Summative: internal (FA) share of the marks, e.g. 20; 0 = one mark per subject.</summary>
+    int InternalPercent = 0);
 
 public class SubjectRequest
 {
@@ -885,6 +1323,10 @@ public class SubjectRequest
     [StringLength(10)] public string? Code { get; set; }
     public bool IsActive { get; set; } = true;
     public int? SortOrder { get; set; }
+    /// <summary>100 = full paper, 50 = half paper; null = unchanged (new subjects: 100).</summary>
+    public int? MaxPercent { get; set; }
+    /// <summary>False = not added to totals ("#"); null = unchanged.</summary>
+    public bool? CountsInTotal { get; set; }
     /// <summary>The classes that take the subject; null = unchanged.</summary>
     public List<int>? ClassIds { get; set; }
 }
@@ -899,6 +1341,8 @@ public class ExamRequest
     [StringLength(40)] public string? Name { get; set; }
     public string Kind { get; set; } = Exam.Formative;
     public decimal MaxMarks { get; set; } = 50;
+    /// <summary>Internal (FA) % of a summative's marks, e.g. 20; null = 20 for a new summative, else unchanged.</summary>
+    public int? InternalPercent { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
     public List<int>? ClassIds { get; set; }
@@ -928,6 +1372,12 @@ public class ScheduleRow
     public string? EndTime { get; set; }
 }
 
+public class IssueHallTicketsRequest
+{
+    public int ClassId { get; set; }
+    public List<int>? StudentIds { get; set; }
+}
+
 public class GradeBandRequest
 {
     public string? Grade { get; set; }
@@ -949,6 +1399,38 @@ public class MarkRow
     /// <summary>Null (and not absent) = not entered.</summary>
     public decimal? Marks { get; set; }
     public bool Absent { get; set; }
+}
+
+public class GridMarksRequest
+{
+    public int ClassId { get; set; }
+    public List<GridCell>? Cells { get; set; }
+    /// <summary>Attendance for the progress card, only the children changed.</summary>
+    public List<GridAttendance>? Attendance { get; set; }
+}
+
+public class GridAttendance
+{
+    public int StudentId { get; set; }
+    public int? WorkingDays { get; set; }
+    public int? PresentDays { get; set; }
+}
+
+public class GridCell
+{
+    public int StudentId { get; set; }
+    public int SubjectId { get; set; }
+    /// <summary>Exams without internal assessment; null (and not absent) = not entered.</summary>
+    public decimal? Marks { get; set; }
+    /// <summary>Exams with internal assessment: the internal (FA) part and the written paper.</summary>
+    public decimal? Internal { get; set; }
+    public decimal? Written { get; set; }
+    public bool Absent { get; set; }
+}
+
+public class PassMarkRequest
+{
+    public decimal Percent { get; set; } = 35;
 }
 
 public class RemarksRequest

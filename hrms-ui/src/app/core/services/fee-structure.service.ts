@@ -41,7 +41,7 @@ export interface YearOption { id: number; name: string; isCurrent: boolean; star
 export interface FeeStructuresData {
   years: YearOption[];
   yearId: number | null;
-  classes: { id: number; name: string; branchId: number | null; branchName: string | null }[];
+  classes: { id: number; name: string; branchId: number | null; branchName: string | null; /** "Nursery-A" → "Nursery": sections of one class share a fee. */ standard: string | null }[];
   /** School groups: set when the page is limited to one branch. */
   branchId: number | null;
   structures: FeeStructure[];
@@ -111,6 +111,9 @@ export interface StudentBalance {
   className: string | null;
   parent: string | null;
   phone: string | null;
+  /** "Boy" / "Girl" and the photo's version: the picture beside the name. */
+  gender?: string | null;
+  photoUpdatedAt?: string | null;
   tuition: Money3;
   transport: Money3;
   other: Money3;
@@ -119,6 +122,8 @@ export interface StudentBalance {
   balance: number;
   dueNow: number;
   advance: number;
+  /** A cheque from this student waits for the bank. */
+  chequeWaiting?: boolean;
 }
 
 export interface BalancesData {

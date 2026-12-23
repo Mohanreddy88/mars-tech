@@ -11,6 +11,9 @@ namespace HrmsApi.Services;
 /// </summary>
 public static class IndiaSchool
 {
+    /// <summary>Youngest age for admission (years, on the school's today). Web: MIN_ADMISSION_AGE.</summary>
+    public const int MinAdmissionAge = 3;
+
     /// <summary>Telangana's social categories (BC groups A–E as in Telangana / Andhra Pradesh).</summary>
     public static readonly string[] Categories = { "OC", "BC-A", "BC-B", "BC-C", "BC-D", "BC-E", "SC", "ST" };
 
@@ -99,6 +102,16 @@ public static class IndiaSchool
     /// <summary>The SecretBox purpose for Aadhaar numbers.</summary>
     public const string AadhaarPurpose = "student-aadhaar";
 
+    /// <summary>The SecretBox purpose for staff Aadhaar numbers.</summary>
+    public const string StaffAadhaarPurpose = "staff-aadhaar";
+
+    // ── Cheques ─────────────────────────────────────────────────────
+
+    /// <summary>The number printed on an Indian (CTS-2010) cheque has exactly 6 digits.</summary>
+    public static bool IsValidChequeNo(string? s) => s?.Trim() is { Length: 6 } n && n.All(c => c is >= '0' and <= '9');
+
+    public const string ChequeNoError = "Enter the cheque number: the 6 digits printed at the bottom left of the cheque.";
+
     // ── Academic years ──────────────────────────────────────────────
 
     /// <summary>"2026-27" for the year starting in 2026.</summary>
@@ -134,13 +147,26 @@ public static class IndiaSchool
     /// </summary>
     public static SchoolClass? SuggestNextClass(SchoolClass from, IReadOnlyCollection<SchoolClass> classes)
     {
-        var next = NextStandard(from.Standard);
+        // Classes typed by hand ("UKG-A") have no Standard saved: read it (and the section) from the name
+        var next = NextStandard(KnownStandard(from));
         if (next == null) return null;
-        var candidates = classes.Where(c => c.IsActive && c.Standard == next).ToList();
-        return candidates.FirstOrDefault(c => c.Section == from.Section && c.Medium == from.Medium)
-            ?? candidates.FirstOrDefault(c => c.Section == from.Section)
+        var candidates = classes.Where(c => c.IsActive && c.Id != from.Id && KnownStandard(c) == next).ToList();
+        var section = SectionOf(from);
+        return candidates.FirstOrDefault(c => SectionOf(c) == section && c.Medium == from.Medium)
+            ?? candidates.FirstOrDefault(c => SectionOf(c) == section)
             ?? (candidates.Count == 1 ? candidates[0] : null);
     }
+
+    /// <summary>The class's standard as written in <see cref="StandardClasses.India"/> ("ukg-a" → "UKG"), or null.</summary>
+    internal static string? KnownStandard(SchoolClass c)
+    {
+        var s = StandardOf(c).Trim();
+        return StandardClasses.India.FirstOrDefault(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>"6th-B" → "B" (the saved section first).</summary>
+    private static string? SectionOf(SchoolClass c) =>
+        (c.Section ?? (c.Standard == null && c.Name.LastIndexOf('-') is > 0 and var i ? c.Name[(i + 1)..] : null))?.Trim().ToUpperInvariant();
 
     // ── Words (certificates) ────────────────────────────────────────
 

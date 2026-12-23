@@ -48,6 +48,9 @@ export class EmployeeService {
     return this.http.put<{ message: string; loginNote: string | null }>(`${this.apiUrl}/${id}`, payload);
   }
 
+  /** India: staff ID cards (PDF, 10 per A4 page) for one or many people. */
+  idCards(ids: number[]): Observable<Blob> { return this.http.post(`${this.apiUrl}/id-cards`, { ids }, { responseType: 'blob' }); }
+
   delete(id: number): Observable<void> {
     return this.http.delete<void>(`${this.apiUrl}/${id}`);
   }

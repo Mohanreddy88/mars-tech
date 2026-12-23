@@ -159,6 +159,9 @@ const companyRoutes: Routes = [
       { path: 'master/company-settings', loadComponent: () => import('./modules/master/pages/company-settings-component/company-settings-component').then(m => m.CompanySettingsComponent),  canActivate: [adminGuard] },
       { path: 'master/statutory-rates',  loadComponent: () => import('./modules/master/pages/statutory-rates-component/statutory-rates-component').then(m => m.StatutoryRatesComponent),   canActivate: [adminGuard] },
       { path: 'master/branches',         loadComponent: () => import('./modules/master/pages/branches-component/branches.component').then(m => m.BranchesComponent), canActivate: [adminGuard] },
+      // India: the set-up screens; what was paid / sent is under Fees (same components, route data picks the screen)
+      { path: 'master/online-payments',  loadComponent: () => import('./modules/school/components/online-payments/online-payments.component').then(m => m.OnlinePaymentsComponent), canActivate: [adminGuard], data: { settings: true }, title: 'Online Payments' },
+      { path: 'master/whatsapp',         loadComponent: () => import('./modules/school/components/whatsapp/whatsapp.component').then(m => m.WhatsAppComponent), canActivate: [adminGuard], data: { settings: true }, title: 'WhatsApp & SMS' },
       { path: 'master/chatbot',          loadComponent: () => import('./modules/master/pages/chatbot-component/chatbot-component').then(m => m.ChatbotComponent),
                                          canActivate: [adminGuard], title: 'Chatbot' },
       

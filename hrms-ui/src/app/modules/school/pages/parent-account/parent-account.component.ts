@@ -6,6 +6,7 @@ import { SchoolService, ParentAccount, PickupPerson } from '../../../../core/ser
 import { SchoolDayService, ParentNoteInfo, NoteSave, dayLabel, schoolToday } from '../../../../core/services/school-day.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
+import { country } from '../../../../core/country';
 import { formatPhone, splitPhone, phoneProblem } from '../../../../shared/phone';
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 import { PhotoPickerComponent } from '../../../../shared/components/school-avatar/photo-picker.component';
@@ -34,6 +35,8 @@ export class ParentAccountComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   readonly phone = formatPhone;
+  /** India: the parents' own numbers are the contacts, no separate emergency contact. */
+  readonly isIndia = country().code === 'IN';
   readonly dayLabel = dayLabel;
 
   account: ParentAccount | null = null;

@@ -9,6 +9,9 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { Employee } from '../../../../core/models/employee.model';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
+import { country } from '../../../../core/country';
+import { saveBlob } from '../../../../core/file-preview';
 import { SchoolService } from '../../../../core/services/school.service';
 
 @Component({
@@ -44,6 +47,33 @@ export class EmployeeListComponent implements OnInit {
               .some(v => (v ?? '').toString().toLowerCase().includes(q))));
   }
 
+  // ── Staff ID cards (India): one person, the ticked ones, or everyone shown ──
+  readonly isIndia = country().code === 'IN';
+  get showCards(): boolean { return this.isIndia && this.isAdmin; }
+  picked = new Set<number>();
+  printing = false;
+
+  /** Who the header button prints: the ticked people, else every active one shown. */
+  get cardIds(): number[] {
+    const shown = this.filteredEmployees;
+    const ticked = shown.filter(e => this.picked.has(e.id));
+    return (ticked.length ? ticked : shown.filter(e => e.isActive)).map(e => e.id);
+  }
+  get pickedCount(): number { return this.filteredEmployees.filter(e => this.picked.has(e.id)).length; }
+  get allPicked(): boolean { return this.filteredEmployees.length > 0 && this.pickedCount === this.filteredEmployees.length; }
+
+  pick(id: number, on: boolean): void { on ? this.picked.add(id) : this.picked.delete(id); }
+  pickAll(on: boolean): void { this.filteredEmployees.forEach(e => this.pick(e.id, on)); }
+
+  idCards(ids: number[], name = 'Staff-ID-Cards'): void {
+    if (!ids.length) { this.toast.warning('ID cards', 'No active staff to print.'); return; }
+    this.printing = true;
+    this.employeeService.idCards(ids).subscribe({
+      next: b => { this.printing = false; saveBlob(b, `${name}.pdf`); this.cdr.detectChanges(); },
+      error: () => { this.printing = false; this.toast.error('ID cards', 'Could not make the ID cards.'); this.cdr.detectChanges(); }
+    });
+  }
+
   clearFilters(): void { this.search = ''; this.department = ''; this.status = ''; }
   loading = false;
   isAdmin = false;
@@ -57,7 +87,8 @@ export class EmployeeListComponent implements OnInit {
   pendingDeleteName = '';
   sendingId: number | null = null;   // employee whose login email is being sent
   readonly photoUrl = photoUrl;   // uploaded photo → browser address
-  /** School features on: the page is called "Teachers & Staff". */
+  readonly defaultAvatar = defaultAvatar;   // drawn picture when there is no photo
+  /** School features on: the page is called "Staff". */
   isSchool = false;
   /** One person: "Teacher/Staff" in a school, "Employee" elsewhere. */
   get noun(): string { return this.isSchool ? 'Teacher/Staff' : 'Employee'; }

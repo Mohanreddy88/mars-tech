@@ -86,11 +86,15 @@ class MyExams {
 
 /// One child's marks in a subject, edited on the phone.
 class MarkRow {
-  MarkRow({required this.studentId, required this.name, this.admissionNo, this.roll, this.marks, this.absent = false})
+  MarkRow({required this.studentId, required this.name, this.admissionNo, this.roll, this.marks, this.absent = false,
+      this.gender, this.photoUpdatedAt})
       : savedMarks = marks,
         savedAbsent = absent;
   final int studentId;
   final String name;
+  /// "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name.
+  final String? gender;
+  final String? photoUpdatedAt;
   final String? admissionNo;
   final int? roll;
   double? marks;
@@ -108,6 +112,8 @@ class MarkRow {
         roll: _iN(j['roll']),
         marks: _d(j['marks']),
         absent: j['absent'] == true,
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
       );
 }
 
@@ -129,28 +135,102 @@ class MarkSheet {
   }
 }
 
+/// One child's attendance for the exam's progress card: days present of the working days, edited on the phone.
+class AttendanceRow {
+  AttendanceRow({required this.studentId, required this.name, this.admissionNo, this.roll, this.gender, this.photoUpdatedAt,
+      this.present, this.working, this.registerPresent = 0, this.registerWorking = 0})
+      : savedPresent = present,
+        savedWorking = working;
+  /// Most working days the server accepts.
+  static const maxDays = 366;
+
+  final int studentId;
+  final String name;
+  final String? admissionNo;
+  final int? roll;
+  final String? gender;
+  final String? photoUpdatedAt;
+  int? present;
+  int? working;
+  int? savedPresent;
+  int? savedWorking;
+  /// Counted from the daily register: printed on the card while nothing is typed.
+  final int registerPresent;
+  final int registerWorking;
+
+  bool get entered => present != null && working != null;
+
+  /// Only the working days are filled ("Fill for all") and nothing was saved before: not saved yet.
+  bool get waitingForPresent => present == null && working != null && savedPresent == null && savedWorking == null;
+  bool get changed => (present != savedPresent || working != savedWorking) && !waitingForPresent;
+
+  /// What is wrong with the boxes, or null.
+  String? get problem {
+    final p = present, w = working;
+    if (w != null && (w < 1 || w > maxDays)) return 'Working days: 1 to $maxDays';
+    if (p != null && w != null && p > w) return "Present can't be more than working days";
+    if (changed && (p == null) != (w == null)) return 'Enter both boxes, or leave both empty';
+    return null;
+  }
+
+  factory AttendanceRow.fromJson(Map<String, dynamic> j) => AttendanceRow(
+        studentId: _i(j['id']),
+        name: j['name'] as String? ?? '',
+        admissionNo: _s(j['admissionNo']),
+        roll: _iN(j['roll']),
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
+        present: _iN(j['presentDays']),
+        working: _iN(j['workingDays']),
+        registerPresent: _i(j['registerPresentDays']),
+        registerWorking: _i(j['registerWorkingDays']),
+      );
+}
+
+class AttendanceSheet {
+  const AttendanceSheet({required this.isLocked, required this.rows});
+  final bool isLocked;
+  final List<AttendanceRow> rows;
+
+  /// From the whole-class marks sheet (GET exams/{id}/marks/grid).
+  factory AttendanceSheet.fromJson(Map<String, dynamic> j) => AttendanceSheet(
+        isLocked: (j['exam'] as Map?)?['isLocked'] == true,
+        rows: _list(j['students'], AttendanceRow.fromJson),
+      );
+}
+
 class SubjectResult {
-  const SubjectResult({required this.subjectId, required this.subject, this.marks, required this.absent, this.grade});
+  const SubjectResult({required this.subjectId, required this.subject, this.marks, required this.absent, this.grade,
+      this.failed = false, this.countsInTotal = true});
   final int subjectId;
   final String subject;
   final double? marks;
   final bool absent;
   final String? grade;
+  /// Below the school's pass mark, or absent ("*").
+  final bool failed;
+  /// False = "#": shown but not added to the total / GPA.
+  final bool countsInTotal;
   factory SubjectResult.fromJson(Map<String, dynamic> j) => SubjectResult(
         subjectId: _i(j['subjectId']),
         subject: j['subject'] as String? ?? '',
         marks: _d(j['marks']),
         absent: j['absent'] == true,
         grade: _s(j['grade']),
+        failed: j['failed'] == true,
+        countsInTotal: j['countsInTotal'] != false,
       );
 }
 
 class StudentResult {
   const StudentResult({required this.studentId, required this.fullName, this.rollNo, required this.subjects,
       required this.total, required this.maxTotal, this.percent, this.grade, this.gpa, required this.complete,
-      this.rank, this.remark});
+      this.rank, this.remark, this.gender, this.photoUpdatedAt});
   final int studentId;
   final String fullName;
+  final String? gender;
+  /// From the results' "photos" map (null = no photo).
+  final String? photoUpdatedAt;
   final int? rollNo;
   final List<SubjectResult> subjects;
   final double total;
@@ -175,6 +255,8 @@ class StudentResult {
         complete: j['complete'] == true,
         rank: _iN(j['rank']),
         remark: _s(j['remark']),
+        gender: _s(j['gender']),
+        photoUpdatedAt: _s(j['photoUpdatedAt']),
       );
 }
 
@@ -200,7 +282,9 @@ class ExamResults {
     return ExamResults(
       examName: e['name'] as String? ?? '',
       isLocked: e['isLocked'] == true,
-      results: _list(j['results'], StudentResult.fromJson),
+      // Each result gets its photo version from the "photos" map (student id → version)
+      results: _list(j['results'], (Map<String, dynamic> r) =>
+          StudentResult.fromJson({...r, 'photoUpdatedAt': (j['photos'] as Map?)?['${r['studentId']}']})),
       grades: grades,
     );
   }
@@ -236,6 +320,23 @@ class ExamsRepository {
           'subjectId': subjectId,
           'rows': [
             for (final r in rows) {'studentId': r.studentId, 'marks': r.absent ? null : r.marks, 'absent': r.absent},
+          ],
+        },
+      );
+
+  Future<AttendanceSheet> attendance(int examId, int classId) async {
+    final r = await _dio.get<Map<String, dynamic>>('$_base/$examId/marks/grid', queryParameters: {'classId': classId});
+    return AttendanceSheet.fromJson(r.data ?? const {});
+  }
+
+  /// Saves only the attendance of these children (no marks are sent, so none change).
+  Future<void> saveAttendance(int examId, int classId, List<AttendanceRow> rows) => _dio.put<void>(
+        '$_base/$examId/marks/grid',
+        data: {
+          'classId': classId,
+          'cells': const <Object>[],
+          'attendance': [
+            for (final r in rows) {'studentId': r.studentId, 'workingDays': r.working, 'presentDays': r.present},
           ],
         },
       );

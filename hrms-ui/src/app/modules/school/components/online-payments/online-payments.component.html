@@ -1,0 +1,225 @@
+@if (loadingSettings) {
+  <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+} @else if (settings && settingsPage) {
+  <div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Online Payments</h3>
+      <p>Connect the school's Razorpay account and choose what parents can do. Done once; change it any time.</p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline-primary" routerLink="/school/fees" [queryParams]="{ tab: 'online' }"><i class="bi bi-list-ul"></i> See the payments</a>
+    </div>
+  </div>
+  @if (!canSetUp) {
+    <div class="alert alert-info">Only the head office can change these settings.</div>
+  } @else {
+  <div class="op-grid">
+    <!-- ── Razorpay account ── -->
+    <section class="table-card op-card">
+      <div class="op-card-head">
+        <h5><i class="bi bi-plug"></i> Razorpay account</h5>
+        @if (settings.connected) {
+          <span class="mode-badge" [class.test]="settings.mode === 'test'" [class.live]="settings.mode === 'live'">
+            {{ settings.mode === 'test' ? 'TEST MODE' : 'LIVE' }}
+          </span>
+        }
+      </div>
+
+      @if (settings.keysUnreadable) {
+        <div class="alert alert-warning py-2">The saved keys can't be read any more (the server's secret changed). Connect them again.</div>
+      }
+
+      @if (!editingKeys && settings.connected) {
+        <dl class="op-facts">
+          <dt>Key ID</dt><dd><code>{{ settings.keyId }}</code></dd>
+          <dt>Connected</dt><dd>{{ settings.connectedAt | date: 'd MMM yyyy, h:mm a' }}</dd>
+          <dt>Webhook secret</dt>
+          <dd>
+            @if (settings.hasWebhookSecret) { <span class="tag ok">Set</span> }
+            @else { <span class="tag warn">Not set</span> <span class="cell-sub">payments are still found within ~15 minutes, but instantly with it</span> }
+          </dd>
+        </dl>
+        @if (settings.mode === 'test') {
+          <p class="cell-sub"><i class="bi bi-info-circle"></i> Test mode: parents' payments are pretend — no real money moves. Before going live, the school connects its own <strong>live</strong> keys here.</p>
+        } @else {
+          <p class="cell-sub"><i class="bi bi-bank"></i> Live: payments go to the bank account set in this Razorpay account (Razorpay pays it out, usually in 1–2 working days, minus its charges).</p>
+        }
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-sm btn-outline-primary" (click)="editingKeys = true"><i class="bi bi-key"></i> Change keys</button>
+          <button class="btn btn-sm btn-outline-danger" (click)="disconnect()"><i class="bi bi-x-circle"></i> Disconnect</button>
+        </div>
+      } @else {
+        <p class="cell-sub mb-2">From Razorpay → <strong>Account &amp; Settings → API Keys</strong>. Test keys (<code>rzp_test_…</code>) need no KYC; live keys (<code>rzp_live_…</code>) take real money.</p>
+        @if (keysError) { <div class="alert alert-danger py-2">{{ keysError }}</div> }
+        <div class="form-grid">
+          <div class="form-group span-2">
+            <label for="op-key">Key ID</label>
+            <input id="op-key" type="text" [(ngModel)]="keys.keyId" maxlength="50" placeholder="rzp_test_…" autocomplete="off" spellcheck="false" />
+            @if (keys.keyId && isTestKey) { <div class="hint">Test key: no real money.</div> }
+          </div>
+          <div class="form-group span-2">
+            <label for="op-secret">Key Secret</label>
+            <input id="op-secret" type="password" [(ngModel)]="keys.keySecret" maxlength="100" autocomplete="new-password"
+                   [placeholder]="settings.connected ? 'Leave empty to keep the saved secret' : 'Shown once in Razorpay when the key is made'" />
+            <div class="hint">Checked with Razorpay, then stored encrypted. It's never shown again.</div>
+          </div>
+          <div class="form-group span-2">
+            <label for="op-wh">Webhook secret (recommended)</label>
+            <input id="op-wh" type="password" [(ngModel)]="keys.webhookSecret" maxlength="100" autocomplete="new-password"
+                   [placeholder]="settings.hasWebhookSecret ? 'Leave empty to keep the saved one' : 'The secret you typed when adding the webhook'" />
+          </div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" (click)="saveKeys()" [disabled]="keysSaving">
+            @if (keysSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Test &amp; connect
+          </button>
+          @if (settings.connected) { <button class="btn btn-secondary" (click)="editingKeys = false">Cancel</button> }
+        </div>
+      }
+
+      <div class="webhook-box">
+        <div class="cell-sub"><strong>Webhook</strong> — in Razorpay → Account &amp; Settings → Webhooks → Add new webhook:</div>
+        <div class="copy-row">
+          <code>{{ settings.webhookUrl }}</code>
+          <button class="btn btn-sm btn-link" (click)="copy(settings.webhookUrl)" title="Copy"><i class="bi bi-clipboard"></i></button>
+        </div>
+        <div class="cell-sub">Events: @for (e of settings.webhookEvents; track e) { <code class="me-1">{{ e }}</code> } · type a secret there and paste the same one above.</div>
+      </div>
+    </section>
+
+    <!-- ── For parents ── -->
+    <section class="table-card op-card">
+      <div class="op-card-head"><h5><i class="bi bi-phone"></i> For parents</h5></div>
+      <label class="switch-row">
+        <input type="checkbox" [(ngModel)]="form.enabled" [disabled]="!settings.connected" />
+        <span><strong>Show "Pay online"</strong> on the parent's Fees page (web and app)</span>
+      </label>
+      <label class="switch-row">
+        <input type="checkbox" [(ngModel)]="form.allowPart" />
+        <span><strong>Allow part payments</strong> — parents may pay less than what's due</span>
+      </label>
+      @if (form.allowPart) {
+        <div class="form-group mt-2" style="max-width: 240px">
+          <label for="op-min">Smallest part payment</label>
+          <input id="op-min" type="number" min="1" step="50" [(ngModel)]="form.minAmount" />
+          <div class="hint">A balance smaller than this can always be paid in full.</div>
+        </div>
+      }
+      <p class="cell-sub mt-2"><i class="bi bi-info-circle"></i> Parents pay by UPI, card, net banking or wallet. The school pays Razorpay's charges.
+        Money is used for the oldest fee first; each payment gets the usual receipt.</p>
+      <button class="btn btn-primary" (click)="saveForm()" [disabled]="formSaving">
+        @if (formSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+      </button>
+    </section>
+  </div>
+  }
+  </div>
+} @else if (settings) {
+  <!-- ═════════ Payments (Fees → Online payments) ═════════ -->
+  @if (!settings.connected) {
+    <div class="op-strip off"><span class="cell-sub"><i class="bi bi-info-circle"></i> Online payments aren't set up. {{ canSetUp ? 'Set them up under' : 'Ask the head office to set them up under' }}
+      @if (canSetUp) { <a routerLink="/master/online-payments">Master → Online Payments</a>. } @else { Master → Online Payments. }</span></div>
+  } @else if (settings.mode === 'test' || !settings.enabled) {
+    <div class="op-strip off">
+      @if (settings.mode === 'test') { <span class="mode-badge test">TEST MODE</span> <span class="cell-sub">No real money moves.</span> }
+      @if (!settings.enabled) { <span class="warn-text"><i class="bi bi-toggle-off"></i> "Pay online" is off for parents</span> }
+    </div>
+  }
+
+  @if (list) {
+    <div class="stat-tiles">
+      <div class="stat-tile tone-green"><i class="bi bi-phone" aria-hidden="true"></i>
+        <div><div class="label">Paid online, last 30 days</div><div class="value">{{ rm(list.summary.paidLast30Days) }}</div>
+        <div class="sub">{{ list.summary.paidCountLast30Days }} {{ list.summary.paidCountLast30Days === 1 ? 'payment' : 'payments' }}</div></div></div>
+      <div class="stat-tile" [class.tone-red]="list.summary.problems > 0" [class.tone-blue]="list.summary.problems === 0"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div><div class="label">Need checking</div><div class="value">{{ list.summary.problems }}</div>
+        <div class="sub">paid, but not recorded</div></div></div>
+    </div>
+  }
+
+  <div class="filters-row">
+    <div class="filter-chips" role="group" aria-label="Show payments">
+      @for (s of statuses; track s.key) {
+        <button type="button" [class.active]="status === s.key" (click)="setStatus(s.key)">{{ s.label }}</button>
+      }
+    </div>
+    <input class="ms-auto search" type="search" [(ngModel)]="q" (keyup.enter)="loadList()" placeholder="Child, parent, receipt or pay_ id" aria-label="Search" />
+    <button class="btn btn-sm btn-outline-secondary" (click)="loadList()" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+  </div>
+
+  @if (loadingList) {
+    <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+  } @else if (!list?.payments?.length) {
+    <div class="table-card empty-state">
+      <i class="bi bi-phone"></i>
+      <h5>No online payments yet</h5>
+      <p>When parents pay online, each payment shows here with its receipt.</p>
+    </div>
+  } @else {
+    <div class="table-card">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>When</th><th>Paid for</th><th>By</th><th class="text-end">Amount</th><th>How</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          @for (p of list!.payments; track p.id) {
+            <tr>
+              <td>{{ (p.paidAt ?? p.createdAt) | date: 'd MMM, h:mm a' }}</td>
+              <td>@for (c of p.children; track c) { <div>{{ c }}</div> }
+                <span class="cell-sub">{{ p.invoiceCount }} {{ p.invoiceCount === 1 ? 'fee' : 'fees' }}</span></td>
+              <td>{{ p.createdByName }}</td>
+              <td class="text-end"><strong>{{ rm(p.amount) }}</strong></td>
+              <td>{{ p.methodDetail ?? p.method ?? '—' }}
+                @if (p.paymentId) { <div class="cell-sub"><code>{{ p.paymentId }}</code></div> }</td>
+              <td>
+                <span class="tag" [ngClass]="tone(p.status)">{{ labels[p.status] }}</span>
+                @if (p.testMode) { <span class="tag muted">Test</span> }
+                @if (p.status === 'Paid' || p.status === 'Refunded') {
+                  @if (p.familyReceiptNo ?? p.receiptNo; as no) { <div class="cell-sub">Receipt {{ no }}</div> }
+                }
+                @if (p.error && (p.status === 'Problem' || p.status === 'Failed')) { <div class="cell-sub text-danger">{{ p.error }}</div> }
+                @if (p.status === 'Refunded') { <div class="cell-sub">{{ p.refundReason }} · {{ p.refundedByName }}, {{ p.refundedAt | date: 'd MMM' }}</div> }
+              </td>
+              <td class="actions-cell">
+                @if (p.status === 'Paid') {
+                  <button class="btn btn-sm btn-link" (click)="receipt(p)" title="Receipt"><i class="bi bi-file-earmark-pdf"></i></button>
+                  <button class="btn btn-sm btn-outline-danger" (click)="startRefund(p)" [disabled]="busyId === p.id">Refund</button>
+                } @else if (p.status !== 'Refunded') {
+                  <button class="btn btn-sm btn-outline-primary" (click)="check(p)" [disabled]="busyId === p.id">
+                    @if (busyId === p.id) { <span class="spinner-border spinner-border-sm"></span> } Check now
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}
+
+@if (refunding) {
+  <div class="modal-overlay" (click)="refunding = null">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>Refund {{ rm(refunding.amount) }} to {{ refunding.createdByName }}</h5>
+        <button class="btn-close-modal" (click)="refunding = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (refundError) { <div class="alert alert-danger py-2">{{ refundError }}</div> }
+        <p class="cell-sub">The whole amount goes back to the parent's card / UPI / bank account through Razorpay (usually 5–7 working days).
+          Receipt {{ refunding.familyReceiptNo ?? refunding.receiptNo }} is cancelled, so the fees show as due again.
+          @if (refunding.testMode) { <strong>Test payment: nothing real is refunded.</strong> }</p>
+        <div class="form-group">
+          <label for="op-reason">Reason</label>
+          <input id="op-reason" type="text" maxlength="300" [(ngModel)]="refundReason" placeholder="e.g. Paid twice by mistake" />
+        </div>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="refunding = null">Cancel</button>
+        <button class="btn btn-danger" (click)="refund()" [disabled]="busyId === refunding.id">
+          @if (busyId === refunding.id) { <span class="spinner-border spinner-border-sm me-1"></span> } Refund
+        </button>
+      </div>
+    </div>
+  </div>
+}

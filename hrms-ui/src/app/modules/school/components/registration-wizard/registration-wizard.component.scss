@@ -45,16 +45,7 @@
   }
 }
 
-// India: fees step
-.static-value { padding: 10px 0; font-weight: 600; }
-.disc-row { display: flex; gap: 8px; align-items: center; input { flex: 1; } }
 .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
-.fee-summary {
-  margin-top: 4px;
-  .review-row.sub { padding-top: 4px; padding-bottom: 4px; padding-left: 28px; font-size: 13px; > span { color: #6b7280; } }
-  .review-row.total { background: #f0f9ff; strong { font-size: 16px; } }
-}
-.form-group .check { margin-bottom: 6px; font-weight: 400; }
 
 /* India: "Upload previous TC" box above the child's details */
 .tc-reader {
@@ -69,3 +60,14 @@
   display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
   background: #dcfce7; color: #15803d; vertical-align: middle;
 }
+
+/* After saving (WhatsApp not connected): each parent's "admission confirmed" message to send by hand */
+.wa-green { color: #1fa855; }
+.wa-manual { display: flex; flex-direction: column; gap: .5rem; }
+.wa-manual-row {
+  display: flex; align-items: flex-start; gap: .75rem; padding: .6rem .75rem;
+  border: 1px solid var(--bs-border-color, #e2e8f0); border-radius: 10px; background: var(--area-tint, #f8fafc);
+  .btn { white-space: nowrap; flex-shrink: 0; }
+}
+.wa-manual-who { flex: 1; min-width: 0; }
+.wa-manual-text { font-size: .82rem; color: #475569; margin-top: .2rem; }

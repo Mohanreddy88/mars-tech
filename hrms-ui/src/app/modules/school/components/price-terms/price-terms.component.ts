@@ -70,5 +70,5 @@ export class PriceTermsComponent implements OnInit {
     this.fees.currentPriceList().subscribe({ next: l => { this.list = l; this.cdr.markForCheck(); }, error: () => {} });
   }
 
-  pdf(): void { if (this.list) this.school.openBlob(this.fees.priceListPdf(this.list.id)); }
+  pdf(): void { if (this.list) this.school.openBlob(this.fees.priceListPdf(this.list.id), `Price-list-${this.list.id}.pdf`); }
 }

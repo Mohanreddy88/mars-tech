@@ -7,7 +7,13 @@ import { environment } from '../../../environments/environment';
 
 export type ExamKind = 'Formative' | 'Summative' | 'Other';
 
-export interface SubjectItem { id: number; name: string; code: string | null; sortOrder: number; isActive: boolean; classIds: number[]; }
+export interface SubjectItem {
+  id: number; name: string; code: string | null; sortOrder: number; isActive: boolean; classIds: number[];
+  /** 100 = full paper; 50 = half paper (out of 50 when the exam is out of 100). */
+  maxPercent: number;
+  /** False = shown with "#" but not added to totals / GPA. */
+  countsInTotal: boolean;
+}
 export interface ClassItem { id: number; name: string; children: number; }
 export interface ExamItem {
   id: number; name: string; kind: ExamKind; maxMarks: number; startDate: string | null; endDate: string | null;
@@ -22,6 +28,8 @@ export interface ExamItem {
   instructions: string | null;
   /** Papers on the date sheet (all classes). */
   papers: number;
+  /** Summative: internal (FA) share of the marks, e.g. 20 (20% internal + 80% written); 0 = one mark per subject. */
+  internalPercent: number;
 }
 export interface GradeRow { grade: string; minPercent: number; gradePoint: number; remark: string | null; }
 
@@ -32,6 +40,27 @@ export interface ExamSetup {
   exams: ExamItem[];
   grades: GradeRow[];
   standardSubjects: string[];
+  /** Below this % a subject is a fail ("*"). */
+  passPercent: number;
+}
+
+/** One child on the hall ticket list. */
+export interface HallTicketStudent {
+  studentId: number; fullName: string; admissionNo: string | null; rollNo: number | null; parentName: string | null;
+  /** "Boy" / "Girl" and the photo's version (null = no photo): the picture beside the name. */
+  gender: string | null; photoUpdatedAt: string | null;
+  /** Whole year: everything billed so far and what is still to pay. */
+  feesTotal: number; feesDue: number;
+  /** Term-wise fees of the exam's year: still due in each term; and in one-time fees (admission, deposit). */
+  termDues: { termNo: number; due: number }[]; oneTimeDue: number;
+  ticketCode: string | null; issuedAt: string | null; issuedBy: string | null;
+}
+export interface HallTicketTerm { termNo: number; name: string; dueDate: string | null; }
+export interface HallTicketList {
+  exam: { id: number; name: string; startDate: string | null };
+  /** The fee terms of the exam's year (empty = the school doesn't use term-wise fees). */
+  terms: HallTicketTerm[];
+  students: HallTicketStudent[];
 }
 
 export interface MyExams {
@@ -42,27 +71,68 @@ export interface MyExams {
   subjects: { classId: number; subjectId: number; name: string; code: string | null }[];
 }
 
+/** Enter marks for the whole class at once: every child × every subject. */
+export interface GridSubject {
+  id: number; name: string; code: string | null; countsInTotal: boolean;
+  maxMarks: number; internalMax: number; writtenMax: number;
+}
+export interface GridCellData {
+  subjectId: number; marks: number | null; internal: number | null; written: number | null; absent: boolean;
+  /** From the term's FA exams (summatives with internal assessment). */
+  suggestedInternal: number | null;
+}
+export interface MarksGrid {
+  exam: { id: number; name: string; kind: ExamKind; maxMarks: number; isLocked: boolean; internalPercent: number };
+  /** The FA exams the suggested internal marks come from. */
+  internalFrom: string[];
+  passPercent: number;
+  subjects: GridSubject[];
+  grades: GradeRow[];
+  students: { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridCellData[];
+    /** Attendance typed for the progress card (null = not typed), and the daily register's count used until then. */
+    workingDays: number | null; presentDays: number | null; registerWorkingDays: number; registerPresentDays: number }[];
+}
+export interface GridAttendanceSave { studentId: number; workingDays: number | null; presentDays: number | null; }
+export interface GridCellSave { studentId: number; subjectId: number; marks: number | null; internal: number | null; written: number | null; absent: boolean; }
+
 export interface MarksSheet {
   exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
   students: { id: number; name: string; admissionNo: string | null; roll: number | null; marks: number | null; absent: boolean; enteredBy: string | null }[];
 }
 
-export interface SubjectResult { subjectId: number; subject: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null; grade: string | null; gradePoint: number | null; }
+export interface SubjectResult {
+  subjectId: number; subject: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null; grade: string | null; gradePoint: number | null;
+  /** Below the pass mark, or absent ("*"). */
+  failed: boolean;
+  /** False = "#": not added to the total. */
+  countsInTotal: boolean;
+  internal: number | null; written: number | null; internalMax: number | null; writtenMax: number | null;
+}
 export interface StudentResult {
   studentId: number; fullName: string; admissionNo: string | null; rollNo: number | null; gender: string | null;
   subjects: SubjectResult[]; total: number; maxTotal: number; percent: number | null; grade: string | null; gpa: number | null;
   complete: boolean; rank: number | null; remark: string | null;
+  /** Every counted subject passed (null until complete). */
+  passed: boolean | null;
 }
 export interface ResultsSheet {
   exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
   subjects: { id: number; name: string; code: string | null }[];
   results: StudentResult[];
+  /** Each child's photo version by student id (null = no photo). */
+  photos?: Record<number, string | null>;
   grades: GradeRow[];
 }
 
+export interface SubjectSave {
+  name: string; code: string | null; isActive: boolean; classIds: number[]; sortOrder?: number;
+  maxPercent?: number; countsInTotal?: boolean;
+}
 export interface ExamSave {
   name: string; kind: ExamKind; maxMarks: number; startDate: string | null; endDate: string | null; classIds: number[]; isLocked: boolean;
   centre: string | null; reportingTime: string | null; instructions: string | null;
+  /** Summative: internal (FA) share in %, 0 = one mark per subject. */
+  internalPercent?: number;
 }
 
 /** The date sheet for editing: each class that sits the exam, with its subjects' papers. */
@@ -85,10 +155,10 @@ export class ExamsService {
 
   setup(): Observable<ExamSetup> { return this.http.get<ExamSetup>(`${this.api}/setup`); }
 
-  createSubject(s: { name: string; code: string | null; isActive: boolean; classIds: number[] }): Observable<{ id: number }> {
+  createSubject(s: SubjectSave): Observable<{ id: number }> {
     return this.http.post<{ id: number }>(`${this.api}/subjects`, s);
   }
-  updateSubject(id: number, s: { name: string; code: string | null; isActive: boolean; classIds: number[]; sortOrder?: number }): Observable<{ id: number }> {
+  updateSubject(id: number, s: SubjectSave): Observable<{ id: number }> {
     return this.http.put<{ id: number }>(`${this.api}/subjects/${id}`, s);
   }
   deleteSubject(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/subjects/${id}`); }
@@ -106,6 +176,15 @@ export class ExamsService {
   mine(): Observable<MyExams> { return this.http.get<MyExams>(`${this.api}/mine`); }
   marks(examId: number, classId: number, subjectId: number): Observable<MarksSheet> {
     return this.http.get<MarksSheet>(`${this.api}/${examId}/marks`, { params: new HttpParams().set('classId', classId).set('subjectId', subjectId) });
+  }
+  grid(examId: number, classId: number): Observable<MarksGrid> {
+    return this.http.get<MarksGrid>(`${this.api}/${examId}/marks/grid`, { params: { classId } });
+  }
+  saveGrid(examId: number, classId: number, cells: GridCellSave[], attendance: GridAttendanceSave[] = []): Observable<{ changed: number }> {
+    return this.http.put<{ changed: number }>(`${this.api}/${examId}/marks/grid`, { classId, cells, attendance });
+  }
+  savePassMark(percent: number): Observable<{ passPercent: number }> {
+    return this.http.put<{ passPercent: number }>(`${this.api}/pass-mark`, { percent });
   }
   saveMarks(examId: number, body: { classId: number; subjectId: number; rows: { studentId: number; marks: number | null; absent: boolean }[] }): Observable<{ changed: number }> {
     return this.http.put<{ changed: number }>(`${this.api}/${examId}/marks`, body);
@@ -131,6 +210,25 @@ export class ExamsService {
     let p = new HttpParams().set('classId', classId);
     if (studentId) p = p.set('studentId', studentId);
     return this.http.get(`${this.api}/${examId}/hall-tickets`, { params: p, responseType: 'blob' });
+  }
+
+  /** Exams & Subjects → Hall tickets: the class with each child's whole-year fees and ticket (if given). */
+  hallTicketList(examId: number, classId: number): Observable<HallTicketList> {
+    return this.http.get<HallTicketList>(`${this.api}/${examId}/hall-ticket-list`, { params: { classId } });
+  }
+  /** Gives the chosen children their hall tickets (new code the first time) and returns them as one PDF. */
+  issueHallTickets(examId: number, classId: number, studentIds: number[]): Observable<Blob> {
+    return this.http.post(`${this.api}/${examId}/hall-tickets/issue`, { classId, studentIds }, { responseType: 'blob' });
+  }
+  /** Takes back a hall ticket given by mistake (the child returns to the list). */
+  cancelHallTicket(examId: number, studentId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${examId}/hall-tickets/${studentId}`);
+  }
+  /** The empty marks list for teachers (one subject, or all the class's subjects when none is given). */
+  blankMarks(examId: number, classId: number, subjectId: number | null, format: 'pdf' | 'xlsx'): Observable<Blob> {
+    let p = new HttpParams().set('classId', classId).set('format', format);
+    if (subjectId) p = p.set('subjectId', subjectId);
+    return this.http.get(`${this.api}/${examId}/blank-marks`, { params: p, responseType: 'blob' });
   }
 
   // Date sheet

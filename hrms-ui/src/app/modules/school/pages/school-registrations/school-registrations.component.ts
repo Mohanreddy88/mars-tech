@@ -1,6 +1,6 @@
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { country } from '../../../../core/country';
 import { AdmissionService, AdmissionSettings, saveBlob } from '../../../../core/services/admission.service';
@@ -29,6 +29,7 @@ export type RegistrationTab = 'children' | 'parents' | 'families';
 export class SchoolRegistrationsComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private location = inject(Location);
   private cdr = inject(ChangeDetectorRef);
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);
@@ -53,7 +54,8 @@ export class SchoolRegistrationsComponent implements OnInit {
     // Dashboard "New admission": open the form at once, then drop ?new= so a refresh doesn't reopen it
     if (this.route.snapshot.queryParamMap.get('new') === '1') {
       this.wizard = true;
-      this.router.navigate([], { relativeTo: this.route, queryParams: { new: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      // Address bar only: a router navigation would rebuild the page and close the form
+      this.location.replaceState(this.router.url.split('?')[0]);
     }
   }
 

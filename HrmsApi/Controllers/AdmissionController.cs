@@ -516,6 +516,81 @@ public class AdmissionController : ControllerBase
         return Ok(new { promoted, detained, left });
     }
 
+    /// <summary>
+    /// GET /api/school/admission/promotion/overview — every active class with its children, how many already
+    /// have a decision for next year and the class they would be promoted to (null = choose by hand).
+    /// </summary>
+    [HttpGet("promotion/overview")]
+    public async Task<IActionResult> PromotionOverview()
+    {
+        var (current, next, problem) = await PromotionYearsAsync();
+        if (problem != null) return BadRequest(problem);
+        var classes = await _db.SchoolClasses.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        var counts = await _db.Students.AsNoTracking().Where(s => s.IsActive && s.ClassId != null)
+            .GroupBy(s => s.ClassId!.Value)
+            .Select(g => new
+            {
+                classId = g.Key,
+                children = g.Count(),
+                decided = g.Count(s => _db.StudentEnrolments.Any(e => e.StudentId == s.Id && e.AcademicYearId == next!.Id))
+            }).ToListAsync();
+        return Ok(new
+        {
+            currentYear = new { current!.Id, current.Name },
+            nextYear = new { next!.Id, next.Name },
+            classes = classes.Where(c => c.IsActive).Select(c =>
+            {
+                var n = counts.FirstOrDefault(x => x.classId == c.Id);
+                var to = IndiaSchool.SuggestNextClass(c, classes);
+                return new { c.Id, c.Name, children = n?.children ?? 0, decided = n?.decided ?? 0, toClassId = to?.Id, toClassName = to?.Name };
+            })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/school/admission/promotion/all — "Promote whole school": every child who has no decision for
+    /// next year yet is promoted to the next class (UKG-A → 1st-A …). Children already decided (kept back,
+    /// left, promoted elsewhere) are not touched; classes with no next class (e.g. the last one) are listed
+    /// as skipped for the office to decide by hand.
+    /// </summary>
+    [HttpPost("promotion/all")]
+    public async Task<IActionResult> PromoteAll()
+    {
+        var (current, next, problem) = await PromotionYearsAsync();
+        if (problem != null) return BadRequest(problem);
+        var classes = await _db.SchoolClasses.AsNoTracking().OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        var students = await _db.Students.AsNoTracking().Where(s => s.IsActive && s.ClassId != null)
+            .Where(s => !_db.StudentEnrolments.Any(e => e.StudentId == s.Id && e.AcademicYearId == next!.Id))
+            .Select(s => new { s.Id, ClassId = s.ClassId!.Value }).ToListAsync();
+        if (students.Count == 0) return Ok(new { promoted = 0, classes = 0, skipped = Array.Empty<string>() });
+
+        var ids = students.Select(s => s.Id).ToList();
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, ids);
+        var now = await _db.StudentEnrolments.Where(e => ids.Contains(e.StudentId) && e.AcademicYearId == current!.Id)
+            .ToDictionaryAsync(e => e.StudentId);
+        int promoted = 0, classCount = 0;
+        var skipped = new List<string>();
+        foreach (var group in students.GroupBy(s => s.ClassId))
+        {
+            var from = classes.FirstOrDefault(c => c.Id == group.Key);
+            if (from == null) continue;
+            var to = IndiaSchool.SuggestNextClass(from, classes);
+            if (to == null) { skipped.Add(from.Name); continue; }
+            foreach (var s in group)
+            {
+                if (now.TryGetValue(s.Id, out var e)) e.Status = StudentEnrolment.Promoted;
+                _db.StudentEnrolments.Add(new StudentEnrolment { StudentId = s.Id, AcademicYearId = next!.Id, ClassId = to.Id });
+                promoted++;
+            }
+            classCount++;
+        }
+        await _db.SaveChangesAsync();
+        await Audit("Updated", "AcademicYear", next!.Id.ToString(),
+            $"Promoted the whole school ({current!.Name} → {next.Name}): {promoted} children in {classCount} classes" +
+            (skipped.Count > 0 ? $"; skipped {string.Join(", ", skipped)}" : ""));
+        return Ok(new { promoted, classes = classCount, skipped });
+    }
+
     /// <summary>The current year and the one after it, or the reason promotion can't start yet.</summary>
     private async Task<(AcademicYear? current, AcademicYear? next, object? problem)> PromotionYearsAsync()
     {

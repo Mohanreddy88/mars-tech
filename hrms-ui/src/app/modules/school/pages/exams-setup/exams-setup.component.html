@@ -14,6 +14,7 @@
     <button role="tab" [class.active]="tab === 'exams'" (click)="setTab('exams')"><i class="bi bi-journal-check"></i> Exams &amp; date sheets</button>
     <button role="tab" [class.active]="tab === 'grades'" (click)="setTab('grades')"><i class="bi bi-award"></i> Grade scale</button>
     <button role="tab" [class.active]="tab === 'signatures'" (click)="setTab('signatures')"><i class="bi bi-pen"></i> Signature &amp; seal</button>
+    <button role="tab" [class.active]="tab === 'halls'" (click)="setTab('halls')"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
   </div>
 
   @if (loading) {
@@ -39,7 +40,10 @@
               <tbody>
                 @for (s of data.subjects; track s.id) {
                   <tr [class.text-muted]="!s.isActive">
-                    <td><strong>{{ s.name }}</strong></td>
+                    <td><strong>{{ s.name }}</strong>
+                      @if (s.maxPercent === 50) { <span class="tag info ms-1" title="Marked out of half the exam's maximum">Half paper</span> }
+                      @if (!s.countsInTotal) { <span class="tag ms-1" title="Shown with # and not added to the total or GPA"># Not in total</span> }
+                    </td>
                     <td>{{ s.code ?? '—' }}</td>
                     <td class="cell-sub">{{ classesText(s.classIds) }}</td>
                     <td><span class="status-pill" [class.active-pill]="s.isActive" [class.inactive-pill]="!s.isActive">{{ s.isActive ? 'Active' : 'Inactive' }}</span></td>
@@ -82,7 +86,7 @@
                     <tr>
                       <td><strong>{{ e.name }}</strong> @if (e.isLocked) { <span class="tag warn ms-1"><i class="bi bi-lock"></i> Locked</span> }</td>
                       <td>{{ e.kind }}</td>
-                      <td>{{ e.maxMarks }}</td>
+                      <td>{{ e.maxMarks }}@if (e.internalPercent > 0) { <span class="cell-sub d-block">{{ e.internalPercent }}% internal</span> }</td>
                       <td class="cell-sub">@if (e.startDate) { {{ e.startDate | date:'d MMM' }}@if (e.endDate && e.endDate !== e.startDate) { – {{ e.endDate | date:'d MMM' }} } } @else { — }</td>
                       <td class="cell-sub">{{ classesText(e.classIds) }}</td>
                       <td class="nowrap">
@@ -114,6 +118,12 @@
 
       @case ('grades') {
         <div class="table-card p-3 mt-3 grades-card">
+          <div class="pass-mark d-flex align-items-center gap-2 flex-wrap mb-3">
+            <label for="pass-pc" class="mb-0"><strong>Pass mark</strong></label>
+            <input id="pass-pc" type="number" [(ngModel)]="passPercent" min="0" max="100" class="w-num" /> %
+            <span class="text-muted small">Below this a subject is a fail (marked * on the cards).</span>
+            <button class="btn btn-sm btn-outline-primary" (click)="savePassMark()">Save pass mark</button>
+          </div>
           <p class="text-muted small mb-2">A subject's (and the overall) percentage gets the grade of the highest row it reaches.
             The grade points give the GPA (the average of the subjects' grade points).</p>
           @if (error) { <div class="alert alert-danger py-2">{{ error }}</div> }
@@ -168,6 +178,10 @@
           </div>
         }
       }
+
+      @case ('halls') {
+        <app-hall-tickets [exams]="data.exams" [classes]="data.classes"></app-hall-tickets>
+      }
     }
   }
 </div>
@@ -200,6 +214,20 @@
               <input type="checkbox" [(ngModel)]="f.isActive" />
               <span class="toggle-track" [class.on]="f.isActive"></span>
               <span class="toggle-text">{{ f.isActive ? 'Active' : 'Inactive (hidden from marks entry)' }}</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="f.half" />
+              <span class="toggle-track" [class.on]="f.half"></span>
+              <span class="toggle-text">Half paper (e.g. Physical / Biological Science: out of 50 when the exam is out of 100)</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="f.countsInTotal" />
+              <span class="toggle-track" [class.on]="f.countsInTotal"></span>
+              <span class="toggle-text">{{ f.countsInTotal ? 'Added to the total and GPA' : 'Not added to the total (shown with #)' }}</span>
             </label>
           </div>
         </div>
@@ -248,10 +276,16 @@
           <div class="form-group"><label for="ex-name">Name</label><input id="ex-name" type="text" [(ngModel)]="f.name" maxlength="40" placeholder="e.g. FA-1" /></div>
           <div class="form-group">
             <label for="ex-kind">Type</label>
-            <select id="ex-kind" [(ngModel)]="f.kind">@for (k of kinds; track k) { <option [value]="k">{{ k }}</option> }</select>
+            <select id="ex-kind" [(ngModel)]="f.kind" (ngModelChange)="kindChanged()">@for (k of kinds; track k) { <option [value]="k">{{ k }}</option> }</select>
           </div>
           <div class="form-group"><label for="ex-max">Maximum marks per subject</label><input id="ex-max" type="number" [(ngModel)]="f.maxMarks" min="1" max="1000" /></div>
-          <div class="form-group"></div>
+          @if (f.kind === 'Summative') {
+            <div class="form-group">
+              <label for="ex-int">Internal assessment %</label>
+              <input id="ex-int" type="number" [(ngModel)]="f.internalPercent" min="0" max="50" />
+              <small class="text-muted">{{ +f.internalPercent > 0 ? 'Internal ' + f.internalPercent + '% (filled in from the FA exams) + written ' + (100 - f.internalPercent) + '%' : '0 = one mark per subject' }}</small>
+            </div>
+          } @else { <div class="form-group"></div> }
           <div class="form-group"><label for="ex-start">First day (optional)</label><app-date-input inputId="ex-start" [(ngModel)]="f.startDate" /></div>
           <div class="form-group"><label for="ex-end">Last day (optional)</label><app-date-input inputId="ex-end" [(ngModel)]="f.endDate" /></div>
           <div class="form-group span-2">

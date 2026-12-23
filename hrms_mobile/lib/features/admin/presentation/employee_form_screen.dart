@@ -43,11 +43,19 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
       _d.branchId = BranchChoice.id;
       _d.branchChosen = true;
     }
-    // A new employee in an Indian company starts at +91
-    if (_isNew && ref.watch(indiaPhonesProvider) && _d.phone.isEmpty && _d.phoneCountryCode == '+60') {
+    // A new employee in an Indian company starts at +91 and with Aadhaar
+    final india = ref.watch(indiaPhonesProvider);
+    if (_isNew && india && _d.idType == EmployeeDraft.idNric) _d.idType = EmployeeDraft.idAadhaar;
+    if (_isNew && india && _d.phone.isEmpty && _d.phoneCountryCode == '+60') {
       _d.phoneCountryCode = '+91';
     }
     final theme = Theme.of(context);
+    // The company's own IDs, plus the type already saved
+    final idTypes = {
+      if (india) ...[EmployeeDraft.idAadhaar, EmployeeDraft.idPan] else EmployeeDraft.idNric,
+      EmployeeDraft.idPassport,
+      _d.idType,
+    };
 
     return Scaffold(
       appBar: AppBar(title: Text(_isNew ? 'Add $noun' : 'Edit ${widget.employee!.name}')),
@@ -66,19 +74,35 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
                 first: DateTime(1920), last: DateTime.now()),
             _gap,
             SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: EmployeeDraft.idNric, label: Text('NRIC')),
-                ButtonSegment(value: EmployeeDraft.idPassport, label: Text('Passport')),
+              segments: [
+                for (final t in idTypes) ButtonSegment(value: t, label: Text(t)),
               ],
               selected: {_d.idType},
-              onSelectionChanged: (s) => setState(() => _d.idType = s.first),
+              onSelectionChanged: (s) => setState(() {
+                _d.idType = s.first;
+                // The formats differ: start again (a saved Aadhaar number comes back)
+                _d.idNumber = _d.idType == EmployeeDraft.idAadhaar ? _d.savedAadhaar ?? '' : '';
+              }),
             ),
             _gap,
-            _text(_d.idType == EmployeeDraft.idNric ? 'NRIC number (12 digits)' : 'Passport number',
+            _text(
+                switch (_d.idType) {
+                  EmployeeDraft.idNric => 'NRIC number (12 digits)',
+                  EmployeeDraft.idAadhaar => 'Aadhaar number (12 digits)',
+                  EmployeeDraft.idPan => 'PAN (e.g. ABCDE1234F)',
+                  _ => 'Passport number',
+                },
                 _d.idNumber, (v) => _d.idNumber = v,
                 key: ValueKey(_d.idType),
                 caps: TextCapitalization.characters,
-                keyboard: _d.idType == EmployeeDraft.idNric ? TextInputType.number : TextInputType.text),
+                maxLength: switch (_d.idType) {
+                  EmployeeDraft.idAadhaar => 14, // "1234 5678 9012"
+                  EmployeeDraft.idPan || EmployeeDraft.idPassport => 10,
+                  _ => null,
+                },
+                keyboard: _d.idType == EmployeeDraft.idNric || _d.idType == EmployeeDraft.idAadhaar
+                    ? TextInputType.number
+                    : TextInputType.text),
             if (_d.idType == EmployeeDraft.idPassport) ...[
               _gap,
               _text('Passport country', _d.idCountry, (v) => _d.idCountry = v,
@@ -156,7 +180,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
             _text('Account number', _d.accountNumber, (v) => _d.accountNumber = v,
                 keyboard: TextInputType.number),
             _gap,
-            _text('Income tax number (optional)', _d.taxNumber, (v) => _d.taxNumber = v,
+            _text(india ? 'PAN for TDS (optional)' : 'Income tax number (optional)', _d.taxNumber, (v) => _d.taxNumber = v,
                 caps: TextCapitalization.characters),
             _gap,
             Text('${StatLabels.current.epf} rate overrides — leave empty to use the company rates',
@@ -221,6 +245,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
     bool digitsOnly = false,
     bool decimal = false,
     int? maxDigits,
+    int? maxLength,
   }) =>
       TextFormField(
         key: key,
@@ -229,6 +254,7 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
         textCapitalization: caps,
         inputFormatters: [
           if (digitsOnly) FilteringTextInputFormatter.digitsOnly,
+          if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
           if (maxDigits != null) LengthLimitingTextInputFormatter(maxDigits),
           if (decimal) FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
         ],

@@ -21,6 +21,7 @@ import '../data/admin_repository.dart';
 import '../../school/data/school_dashboard.dart';
 import 'highlights_carousel.dart';
 import 'school_dashboard_section.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Admin home: headcount, pending approvals, this month's payroll,
 /// departments and recent activity.
@@ -239,14 +240,14 @@ class _SchoolTiles extends ConsumerWidget {
 class _HrTiles extends StatelessWidget {
   const _HrTiles({required this.d, required this.school});
   final AdminDashboard d;
-  /// School features on: employees are shown as "Teachers & Staff".
+  /// School features on: employees are shown as "Staff".
   final bool school;
 
   @override
   Widget build(BuildContext context) {
     void open(String r) => Routes.open(GoRouter.of(context), r);
     return HomeTileGrid(tiles: [
-      HomeTile(school ? 'Teachers & Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
+      HomeTile(school ? 'Staff' : 'Employees', Icons.groups_outlined, TileColors.people, () => open(Routes.adminEmployees)),
       HomeTile('Approvals', Icons.pending_actions_outlined, TileColors.note, () => open(Routes.adminApprovals),
           badge: d.pendingApprovals),
       HomeTile('Payroll', Icons.payments_outlined, TileColors.payroll, () => open(Routes.adminPayroll)),
@@ -275,11 +276,7 @@ class _Header extends StatelessWidget {
       decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-            child: Icon(Icons.admin_panel_settings_outlined, color: scheme.onPrimary),
-          ),
+          const PersonAvatar(kind: AvatarKind.admin, radius: 26),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

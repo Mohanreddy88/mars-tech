@@ -8,14 +8,23 @@ import { SchoolService } from '../../../../core/services/school.service';
 import {
   CollectionDay, CollectionStudent, CollectionStudentRow, DueMonth, FamilyMember, FeeCollectionService, FeeReceiptView, ReceiptFormat
 } from '../../../../core/services/fee-collection.service';
+import { SchoolFeesService } from '../../../../core/services/school-fees.service';
+import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
+import { FeeCheque, FeeChequesService } from '../../../../core/services/fee-cheques.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
+import { CHEQUE_DIGITS, CHEQUE_ERROR, digitsOnly, validChequeNo } from '../../../../shared/india-ids';
+import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
+import { SetFeesDialogComponent } from '../../components/set-fees-dialog/set-fees-dialog.component';
 import { BalancesData, CallListOptions, FeePlan, FeeStructureService } from '../../../../core/services/fee-structure.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { SchoolClass } from '../../../../core/services/school.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import {
+  WHATSAPP_STATUS_LABELS, WhatsAppForStudent, WhatsAppManual, WhatsAppMessageRow, WhatsAppService, WhatsAppStatus, queuedText, whatsAppChatUrl
+} from '../../../../core/services/whatsapp.service';
 /**
  * What a counter payment is for (term-wise fees): 'All', 'Tuition', 'Transport', 'Other' (monthly
  * fees), or one admission fee on its own — 'item:Registration fee', 'item:Caution deposit'.
@@ -25,7 +34,7 @@ const PAY_FOR_LABEL: Record<string, string> = {
   All: 'Everything', Tuition: 'Tuition fee', Transport: 'Transport fee', Other: 'Other fees'
 };
 
-interface PayRow { method: string; amount: number | null; reference: string; }
+interface PayRow { method: string; amount: number | null; reference: string; bank?: string; chequeDate?: string; }
 
 /**
  * School → Fee Collection (India schools): the fee counter. Find the student (name, admission
@@ -34,10 +43,12 @@ interface PayRow { method: string; amount: number | null; reference: string; }
  * less leaves the latest month part-paid; paying more keeps the extra as advance, used first next
  * time. Then print the receipt: A4 (office + parent copy), A5 or an 80 mm thermal slip.
  */
+import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
+
 @Component({
   selector: 'app-fee-collection',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent, SetFeesDialogComponent, DigitsOnlyDirective, ConfirmModalComponent],
   templateUrl: './fee-collection.component.html',
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })
@@ -118,6 +129,31 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     return kinds.length > 1 ? ['All', ...kinds] : kinds;
   }
 
+  // ── Nothing to collect now: all paid, not due yet, a cheque waiting ──
+  private feesApi = inject(SchoolFeesService);
+  /** The office chose to take money although nothing has to be collected now (advance, early, besides a cheque). */
+  payOpen = false;
+  showInvoices = false;
+  confirmPay = false;
+
+  /** The payment boxes: when a child at the counter owes something now, or the office asked for them. */
+  get showPay(): boolean {
+    return this.payOpen || this.children.some(c => !c.status || c.status.state === 'Due')
+      || [...this.together.values()].some(c => c.status?.state === 'NotDueYet');
+  }
+
+  openPay(): void {
+    this.confirmPay = false;
+    this.payOpen = true;
+    const months = this.allMonths;
+    const now = months.filter(m => !m.isFuture);
+    // Terms: all of them, the money clears the earliest first. Months: those due, else the next one
+    this.selected = new Set((months.some(m => !!m.category) ? months : now.length ? now : months.slice(0, 1)).map(m => m.id));
+    this.refreshAmounts();
+  }
+
+  invoicePdf(i: { id: number; invoiceNo: string }): void { this.school.openBlob(this.feesApi.invoicePdf(i.id), `${i.invoiceNo}.pdf`); }
+
   // ── Fee concession: on tuition, given once (then read-only: who gave it and when) ──
   concession: { mode: 'amount' | 'percent'; value: number | null; reason: string; busy: boolean; error: string } | null = null;
 
@@ -144,7 +180,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         for (const k of o.kinds) this.callPick[k.key] = { on: true, terms: new Set(k.terms.map(t => t.no)) };
         this.cdr.markForCheck();
       },
-      error: () => { this.toast.error('Call list', 'Could not load the fees.'); this.callListOpen = false; this.cdr.markForCheck(); }
+      error: () => { this.toast.error('Fees due list', 'Could not load the fees.'); this.callListOpen = false; this.cdr.markForCheck(); }
     });
   }
 
@@ -179,19 +215,25 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   exportCallList(): void {
     const kinds = this.callKinds();
-    if (kinds == null) { this.toast.error('Call list', 'Tick at least one fee.'); return; }
-    if (this.callPeriod === 'date' && !this.callDueBy) { this.toast.error('Call list', 'Choose the date.'); return; }
+    if (kinds == null) { this.toast.error('Fees due list', 'Tick at least one fee.'); return; }
+    if (this.callPeriod === 'date' && !this.callDueBy) { this.toast.error('Fees due list', 'Choose the date.'); return; }
     const dueBy = this.callPeriod === 'year' ? null : this.callPeriod === 'today' ? (this.callOptions?.today ?? schoolToday()) : this.callDueBy;
     this.exporting = true;
     this.feeApi.callList(kinds, dueBy, this.listClassId).subscribe({
-      next: b => { this.exporting = false; this.callListOpen = false; saveBlob(b, `fee-call-list-${schoolToday()}.xlsx`); this.cdr.markForCheck(); },
-      error: () => { this.exporting = false; this.toast.error('Call list', 'Could not make the call list.'); this.cdr.markForCheck(); }
+      next: b => { this.exporting = false; this.callListOpen = false; saveBlob(b, `fees-due-list-${schoolToday()}.xlsx`); this.cdr.markForCheck(); },
+      error: () => { this.exporting = false; this.toast.error('Fees due list', 'Could not make the fees due list.'); this.cdr.markForCheck(); }
     });
   }
 
   /** The "Set fee" window: the student's tuition concession. */
   setFeeOpen = false;
   openSetFee(): void { this.openConcession(); this.setFeeOpen = true; }
+
+  /** Fees set for a student who had none. */
+  feesSet(saved: boolean): void {
+    this.setFeeOpen = false;
+    if (saved && this.current) { this.open(this.current.student.id, this.payFor); this.loadBalances(); }
+  }
 
   openConcession(): void { this.concession = { mode: 'amount', value: null, reason: '', busy: false, error: '' }; }
 
@@ -291,7 +333,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
       next: s => {
         this.loadingSibling = null;
         this.together.set(m.id, s);
-        s.months.filter(x => this.inPayFor(x) && (!!x.category || !x.isFuture)).forEach(x => this.selected.add(x.id));
+        if (s.status?.state !== 'ChequeWaiting') s.months.filter(x => this.inPayFor(x) && (!!x.category || !x.isFuture)).forEach(x => this.selected.add(x.id));
         this.refreshAmounts();
         this.cdr.markForCheck();
       },
@@ -302,6 +344,93 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
       }
     });
   }
+
+  // ── WhatsApp to parents (India): automatic when the school connected it, else straight into the parent's chat ──
+  private wa = inject(WhatsAppService);
+  readonly chatUrl = whatsAppChatUrl;
+  readonly waStatus = WHATSAPP_STATUS_LABELS;
+  /** Reminders go out automatically (connected, on, "fees pending" template set). */
+  waDueAuto = false;
+  reminding = false;
+  /** The receipt window's WhatsApp part. */
+  waReceipt: { loading: boolean; auto: boolean; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[]; sending: boolean } | null = null;
+  /** The WhatsApp window for one student. */
+  waDue: { id: number; name: string; scope: 'due' | 'balance'; loading: boolean; sending: boolean } & WhatsAppForStudent | null = null;
+
+  private loadWhatsAppSettings(): void {
+    this.wa.settings().subscribe({
+      next: s => { this.waDueAuto = s.enabled && !!s.dueTemplate; this.cdr.markForCheck(); },
+      error: () => { this.waDueAuto = false; }   // not an Indian school
+    });
+  }
+
+  /** Loads what was sent for the receipt shown (again a moment later, once the background sender has gone). */
+  loadReceiptWhatsApp(again = true): void {
+    const r = this.receipt;
+    if (!r || r.status === 'Cancelled') { this.waReceipt = null; return; }
+    if (!this.waReceipt) this.waReceipt = { loading: true, auto: false, messages: [], manual: [], sending: false };
+    this.wa.receipt(r.id, r.familyReceiptNo ?? null).subscribe({
+      next: w => {
+        if (this.receipt?.id !== r.id || !this.waReceipt) return;
+        this.waReceipt = { ...this.waReceipt, loading: false, ...w };
+        if (again && w.auto && w.messages.some(m => m.status === 'Queued' || m.status === 'Sending'))
+          setTimeout(() => this.loadReceiptWhatsApp(false), 3000);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.waReceipt = null; this.cdr.markForCheck(); }
+    });
+  }
+
+  resendReceiptWhatsApp(): void {
+    const r = this.receipt, w = this.waReceipt;
+    if (!r || !w) return;
+    w.sending = true;
+    this.wa.sendReceipt(r.id, r.familyReceiptNo ?? null).subscribe({
+      next: q => { w.sending = false; this.toast.success('WhatsApp', queuedText(q)); setTimeout(() => this.loadReceiptWhatsApp(false), 2500); this.cdr.markForCheck(); },
+      error: err => { w.sending = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** From the student list: the reminder, or the latest receipt when nothing is pending. */
+  openWhatsAppDue(s: { id: number; fullName: string; dueNow: number; balance: number }): void {
+    const scope: 'due' | 'balance' = s.dueNow > 0 && this.listPending !== 'balance' ? 'due' : 'balance';
+    this.waDue = { id: s.id, name: s.fullName, scope, loading: true, sending: false, kind: 'Due', receiptId: null, familyNo: null, auto: false, withPdf: false, manual: [] };
+    this.wa.due(s.id, scope).subscribe({
+      next: r => { if (this.waDue?.id === s.id) { this.waDue = { ...this.waDue, loading: false, ...r }; this.cdr.markForCheck(); } },
+      error: err => { this.waDue = null; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not prepare the message.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  sendWhatsAppDue(): void {
+    const w = this.waDue;
+    if (!w) return;
+    w.sending = true;
+    const send = w.kind === 'Receipt' ? this.wa.sendReceipt(w.receiptId, w.familyNo) : this.wa.remind({ studentIds: [w.id], scope: w.scope });
+    send.subscribe({
+      next: q => { this.waDue = null; (q.queued > 0 ? this.toast.success : this.toast.info).call(this.toast, 'WhatsApp', queuedText(q)); this.cdr.markForCheck(); },
+      error: err => { w.sending = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** "WhatsApp reminders": every student shown with fees pending (the class picked, or the whole school). */
+  remindAll(): void {
+    const scope: 'due' | 'balance' = this.listPending === 'balance' ? 'balance' : 'due';
+    const cls = this.classes.find(c => c.id === this.listClassId)?.name;
+    const what = scope === 'due' ? 'fees due by today' : 'any balance this year';
+    if (!confirm(`Send a WhatsApp reminder to the parents of every student ${cls ? 'in ' + cls + ' ' : ''}with ${what}?\n\nParents reminded in the last 12 hours are skipped.`)) return;
+    this.reminding = true;
+    this.wa.remind({ classId: this.listClassId, scope }).subscribe({
+      next: q => {
+        this.reminding = false;
+        (q.queued > 0 ? this.toast.success : this.toast.info).call(this.toast, 'WhatsApp reminders',
+          (q.students > 0 ? `${q.students} ${q.students === 1 ? 'student' : 'students'} · ` : '') + queuedText(q));
+        this.cdr.markForCheck();
+      },
+      error: err => { this.reminding = false; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send the reminders.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  waTone(s: WhatsAppStatus): string { return s === 'Sent' ? 'ok' : s === 'Failed' ? 'bad' : s === 'Skipped' ? 'muted' : 'warn'; }
 
   // after collecting / viewing a receipt
   receipt: FeeReceiptView | null = null;
@@ -320,6 +449,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.listSub = this.list$.pipe(debounceTime(300)).subscribe(() => this.loadBalances());
     this.loadBalances();
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
+    this.loadWhatsAppSettings();
   }
 
   private listSub?: Subscription;
@@ -345,6 +475,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.api.student(id).subscribe({
       next: s => {
         this.current = s;
+        this.payOpen = this.showInvoices = this.confirmPay = false;
         this.loadPlans(id);   // after the student, so the answer is kept for them
         this.loadingStudent = false;
         this.paidOn = s.today;
@@ -366,6 +497,8 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
           this.payFor = 'All';
           this.selected = new Set(s.months.filter(m => !m.isFuture).map(m => m.id));
         }
+        // A cheque pays these once it clears: never ticked by themselves (e.g. when a brother or sister is added)
+        if (s.status?.state === 'ChequeWaiting') this.selected = new Set();
         this.refreshAmounts();
         this.cdr.markForCheck();
         // Brothers and sisters, for paying together
@@ -438,6 +571,29 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.rows.push({ method, amount: this.remaining > 0 ? this.remaining : null, reference: '' });
   }
 
+  // ── Cheques: they wait for the bank, so no receipt is made for them now ──
+  private chequesApi = inject(FeeChequesService);
+  slip(c: FeeCheque, format: ReceiptFormat): void { this.school.openBlob(this.chequesApi.slip(c.id, format), `${c.slipNo}.pdf`); }
+
+  get chequeAmount(): number { return this.round(this.rows.reduce((s, r) => s + (r.method === 'Cheque' ? Number(r.amount) || 0 : 0), 0)); }
+
+  get collectLabel(): string {
+    if (this.collecting) return 'Saving…';
+    const other = this.round(this.received - this.chequeAmount);
+    if (this.chequeAmount <= 0) return 'Collect ' + money(this.received);
+    return other > 0 ? `Collect ${money(other)} and save the cheque` : `Save the cheque (${money(this.chequeAmount)})`;
+  }
+
+  methodChanged(r: PayRow): void {
+    r.reference = '';
+    r.bank = '';
+    r.chequeDate = r.method === 'Cheque' ? this.paidOn : '';
+  }
+
+  /** Cheque number: digits only, exactly 6. */
+  readonly validCheque = validChequeNo;
+  chequeDigits(v: string): string { return digitsOnly(v, CHEQUE_DIGITS); }
+
   removeRow(i: number): void { this.rows.splice(i, 1); this.amountsEdited = true; }
 
   collect(): void {
@@ -445,12 +601,15 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     if (!s) return;
     if (this.received <= 0 && this.advanceUsed <= 0) { this.toast.error('Fee Collection', 'Enter the amount received.'); return; }
     if (this.selected.size === 0 && this.received <= 0) { this.toast.error('Fee Collection', 'Tick the months being paid.'); return; }
+    if (this.rows.some(r => r.method === 'Cheque' && Number(r.amount) > 0 && !validChequeNo(r.reference))) { this.toast.error('Cheque', CHEQUE_ERROR); return; }
+    if (this.rows.some(r => r.method === 'Cheque' && Number(r.amount) > 0 && !r.bank?.trim())) { this.toast.error('Cheque', "Enter the bank's name from the cheque."); return; }
     this.collecting = true;
     this.api.collect({
       studentId: s.student.id,
       invoiceIds: [...this.selected],
       payments: this.rows.filter(r => Number(r.amount) > 0)
-        .map(r => ({ method: r.method, amount: Number(r.amount), reference: r.method === 'Cash' ? null : (r.reference.trim() || null) })),
+        .map(r => ({ method: r.method, amount: Number(r.amount), reference: r.method === 'Cash' ? null : (r.reference.trim() || null),
+          ...(r.method === 'Cheque' ? { bankName: r.bank?.trim() || null, chequeDate: r.chequeDate || null } : {}) })),
       useAdvance: this.useAdvance,
       paidOn: this.paidOn || null,
       note: this.note.trim() || null,
@@ -460,7 +619,11 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         this.collecting = false;
         this.receipt = { ...r, studentId: s.student.id };
         this.duplicateCopy = false;
-        this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
+        this.waReceipt = null;
+        if (r.id > 0) {
+          this.loadReceiptWhatsApp();
+          this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
+        } else this.toast.success('Cheque saved', 'It waits for the bank under Fees → Cheques.');
         this.loadDay();
         this.refreshResults();
         this.loadBalances();
@@ -488,7 +651,8 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
    * "DUPLICATE" — the copy given right after collecting is the original.
    */
   print(id: number, format: ReceiptFormat, familyNo?: string | null, duplicate = false): void {
-    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format, duplicate) : this.api.receiptPdf(id, format, duplicate));
+    this.school.openBlob(familyNo ? this.api.familyPdf(familyNo, format, duplicate) : this.api.receiptPdf(id, format, duplicate),
+      `Receipt-${familyNo ?? id}${duplicate ? '-duplicate' : ''}.pdf`);
   }
 
   /** The receipt dialog prints duplicates, except right after collecting. */
@@ -496,7 +660,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   viewReceipt(id: number, familyNo?: string | null): void {
     (familyNo ? this.api.familyReceipt(familyNo) : this.api.receipt(id)).subscribe({
-      next: r => { this.receipt = r; this.duplicateCopy = true; this.showDay = false; this.cdr.markForCheck(); },
+      next: r => { this.receipt = r; this.duplicateCopy = true; this.showDay = false; this.waReceipt = null; this.loadReceiptWhatsApp(false); this.cdr.markForCheck(); },
       error: err => this.toast.error('Receipt', err?.error?.message ?? 'Could not open the receipt.')
     });
   }

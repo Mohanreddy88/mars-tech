@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../../core/services/toast.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { money } from '../../../../core/country';
 import { BranchService, Branch } from '../../../../core/services/branch.service';
 import {
   FeeStructure, FeeStructureService, FeeStructuresData, StructureItem, StructureItemKind, StructureTerm, YearOption, splitByPercent
@@ -11,7 +12,9 @@ import {
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 interface TermRow { name: string; dueDate: string; percent: number | null; }
 interface ItemRow { id: number | null; name: string; amount: number | null; }
-interface ClassRow { classId: number; name: string; branchId: number | null; amount: number | null; }
+interface ClassRow { classId: number; name: string; branchId: number | null; amount: number | null; standard: string | null; }
+/** A class with its sections (Nursery: Nursery-A, -B, -C): always one fee. */
+interface ClassGroup { key: string; name: string; rows: ClassRow[]; }
 
 interface StructureForm {
   id: number | null;
@@ -19,6 +22,8 @@ interface StructureForm {
   notes: string;
   branchId: number | null;
   classes: ClassRow[];
+  /** Classes whose sections were saved with different fees earlier → those fees ("20,000 / 22,000"). */
+  mixed: Map<string, string>;
   tuitionTerms: TermRow[];
   transportTerms: TermRow[];
   transport: ItemRow[];
@@ -96,7 +101,7 @@ export class FeeStructureComponent implements OnInit {
     };
     this.form = {
       id: null, name: `Fee structure ${y?.name ?? ''}`.trim(), notes: '', branchId: this.branchService.currentBranchId ?? null,
-      classes: this.classRows(null),
+      classes: this.classRows(null), mixed: new Map<string, string>(),
       tuitionTerms: [
         { name: 'Term 1', dueDate: at(0), percent: 40 },
         { name: 'Term 2', dueDate: at(4), percent: 30 },
@@ -116,9 +121,10 @@ export class FeeStructureComponent implements OnInit {
   edit(s: FeeStructure): void {
     const row = (i: StructureItem): ItemRow => ({ id: i.id ?? null, name: i.name, amount: i.amount });
     const term = (t: StructureTerm): TermRow => ({ name: t.name, dueDate: t.dueDate, percent: t.percent });
+    const { rows: classes, mixed } = this.oneFeePerClass(this.classRows(s), s.branchId);
     this.form = {
       id: s.id, name: s.name, notes: s.notes ?? '', branchId: s.branchId,
-      classes: this.classRows(s),
+      classes, mixed,
       tuitionTerms: this.tuitionTerms(s).map(term),
       transportTerms: this.transportTerms(s).map(term),
       transport: this.items(s, 'Transport').map(row),
@@ -130,7 +136,7 @@ export class FeeStructureComponent implements OnInit {
 
   private classRows(s: FeeStructure | null): ClassRow[] {
     return (this.data?.classes ?? []).map(c => ({
-      classId: c.id, name: c.name, branchId: c.branchId,
+      classId: c.id, name: c.name, branchId: c.branchId, standard: c.standard,
       amount: s?.classes.find(x => x.classId === c.id)?.amount ?? null
     }));
   }
@@ -140,8 +146,50 @@ export class FeeStructureComponent implements OnInit {
 
   /** "↓": the same fee for the next class (Class I to V all ₹2,24,700). */
   copyDown(f: StructureForm, i: number): void {
-    const rows = this.formClasses(f);
-    if (i + 1 < rows.length) rows[i + 1].amount = rows[i].amount;
+    const groups = this.classGroups(f);
+    if (i + 1 < groups.length) this.setAmount(groups[i + 1], groups[i].rows[0].amount);
+  }
+
+  /** The boxes of the form: one per class, for all its sections. */
+  classGroups(f: StructureForm): ClassGroup[] {
+    const groups: ClassGroup[] = [];
+    for (const r of this.formClasses(f)) {
+      const std = r.standard;
+      const g = std ? groups.find(x => x.key === std) : undefined;
+      if (g) g.rows.push(r);
+      else groups.push({ key: std ?? 'c' + r.classId, name: std ?? r.name, rows: [r] });
+    }
+    return groups;
+  }
+
+  setAmount(g: ClassGroup, amount: number | null): void { g.rows.forEach(r => r.amount = amount); }
+  /**
+   * One fee for a class and all its sections: a section without one gets its class's fee. Sections saved with
+   * different fees before get the first one, and the form says so.
+   */
+  private oneFeePerClass(rows: ClassRow[], branchId: number | null): { rows: ClassRow[]; mixed: Map<string, string> } {
+    const mixed = new Map<string, string>();
+    const mine = rows.filter(r => branchId == null || r.branchId == null || r.branchId === branchId);
+    for (const std of new Set(mine.map(r => r.standard))) {
+      if (!std) continue;
+      const sections = mine.filter(r => r.standard === std);
+      const fees = [...new Set(sections.filter(r => r.amount != null).map(r => r.amount!))];
+      if (fees.length > 1) mixed.set(std, fees.map(x => money(x, 0)).join(' / '));
+      if (fees.length) sections.forEach(r => r.amount = fees[0]);
+    }
+    return { rows, mixed };
+  }
+
+  /** The fee card: one line per class (more only while its sections still have different fees from before). */
+  cardRows(s: FeeStructure): { key: string; name: string; amount: number }[] {
+    const out: { key: string; name: string; amount: number; std: string | null }[] = [];
+    for (const c of s.classes) {
+      const std = this.data?.classes.find(x => x.id === c.classId)?.standard ?? null;
+      if (std && out.some(x => x.std === std && x.amount === c.amount)) continue;
+      const mixed = std != null && s.classes.some(x => x.amount !== c.amount && this.data?.classes.find(d => d.id === x.classId)?.standard === std);
+      out.push({ key: 'c' + c.classId, name: std && !mixed ? std : c.className ?? '', amount: c.amount, std });
+    }
+    return out;
   }
 
   percentTotal(rows: TermRow[]): number { return rows.reduce((a, r) => a + (Number(r.percent) || 0), 0); }

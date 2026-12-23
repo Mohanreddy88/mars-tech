@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { LoadingSpinnerComponent } from './shared/components/loading-spinner/loading-spinner.component';
 import { ConfirmModalComponent } from './shared/components/confirm-modal/confirm-modal.component';
+import { FilePreviewComponent } from './shared/components/file-preview/file-preview.component';
 import { AuthService } from './core/services/auth.service';
 import { SessionTimeoutService } from './core/services/session-timeout.service';
 import { Subscription } from 'rxjs';
@@ -10,7 +11,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, LoadingSpinnerComponent, ConfirmModalComponent, CommonModule],
+  imports: [RouterOutlet, LoadingSpinnerComponent, ConfirmModalComponent, FilePreviewComponent, CommonModule],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })

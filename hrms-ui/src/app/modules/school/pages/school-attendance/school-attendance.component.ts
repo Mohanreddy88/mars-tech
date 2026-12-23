@@ -309,7 +309,7 @@ export class SchoolAttendanceComponent implements OnInit, OnDestroy {
     });
   }
 
-  openPhoto(id: number): void { this.school.openBlob(this.day.photo(id)); }
+  openPhoto(id: number): void { this.school.openBlob(this.day.photo(id), `Photo-${id}`); }
 
   private loadPhotos(r: DailyReportInfo): void {
     for (const p of r.photos) {

@@ -26,11 +26,13 @@ public class SchoolController : ControllerBase
     private readonly string _secret;
 
     private readonly IMediaStore? _media;
+    /// <summary>India: "admission confirmed" WhatsApp to the parents of a new child.</summary>
+    private readonly WhatsAppNotices? _whatsApp;
 
     public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit,
-        IConfiguration? config = null, IMediaStore? media = null)
+        IConfiguration? config = null, IMediaStore? media = null, WhatsAppNotices? whatsApp = null)
     {
-        _db = db; _settings = settings; _audit = audit; _media = media;
+        _db = db; _settings = settings; _audit = audit; _media = media; _whatsApp = whatsApp;
         _secret = config?["Jwt:Key"] ?? "";
     }
 
@@ -210,6 +212,8 @@ public class SchoolController : ControllerBase
         var me = await SchoolViewer.LoadAsync(_db, User);
         if (me == null || !me.IsStaff) return Forbid();
 
+        // Classes added elsewhere get their place in the order (see ClassOrder)
+        await ClassOrder.RenumberAsync(_db);
         var q = _db.SchoolClasses.AsQueryable();
         if (!me.IsAdmin) q = q.Where(c => me.TeacherClassIds.Contains(c.Id));
         return Ok(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
@@ -240,6 +244,8 @@ public class SchoolController : ControllerBase
         _db.SchoolClasses.Add(c);
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
+        await ClassOrder.RenumberAsync(_db);
+        if (req.PlaceAfterId is { } after) await ClassOrder.PlaceAsync(_db, c.Id, after);
         await Audit("Created", "SchoolClass", c.Id.ToString(), $"Created class {c.Name}");
         return Ok(new { c.Id });
     }
@@ -264,7 +270,6 @@ public class SchoolController : ControllerBase
         // Names already used in this branch (another branch may have the same classes)
         var existing = (await _db.SchoolClasses.IgnoreQueryFilters().Where(c => c.BranchId == branchId).Select(c => c.Name).ToListAsync())
             .Select(n => n.Trim().ToLowerInvariant()).ToHashSet();
-        var order = (await _db.SchoolClasses.MaxAsync(c => (int?)c.SortOrder) ?? 0) + 1;
         var added = new List<string>();
         foreach (var name in names.Where(n => !existing.Contains(n.ToLowerInvariant())))
         {
@@ -273,13 +278,14 @@ public class SchoolController : ControllerBase
             var hasSection = dash > 0 && StandardClasses.Sections.Contains(name[(dash + 1)..]);
             _db.SchoolClasses.Add(new SchoolClass
             {
-                Name = name, SortOrder = order++, Medium = medium, BranchId = branchId,
+                Name = name, Medium = medium, BranchId = branchId,
                 Standard = hasSection ? name[..dash] : name,
                 Section  = hasSection ? name[(dash + 1)..] : null
             });
             added.Add(name);
         }
         await _db.SaveChangesAsync();
+        await ClassOrder.RenumberAsync(_db);
         if (added.Count > 0)
             await Audit("Created", "SchoolClass", "0", $"Set up {added.Count} standard class(es): {string.Join(", ", added.Take(20))}{(added.Count > 20 ? " …" : "")}");
         return Ok(new { added = added.Count, skipped = names.Count - added.Count });
@@ -305,8 +311,26 @@ public class SchoolController : ControllerBase
         }
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
+        await ClassOrder.RenumberAsync(_db);
+        if (req.PlaceAfterId is { } after) await ClassOrder.PlaceAsync(_db, c.Id, after);
         await Audit("Updated", "SchoolClass", c.Id.ToString(), $"Updated class {c.Name}");
         return Ok(new { c.Id });
+    }
+
+    /// <summary>
+    /// PUT /api/school/classes/order { ids } — the classes shown, in the order the school wants them
+    /// everywhere; { automatic: true } goes back to the automatic order (Play, Nursery, LKG … 12th).
+    /// </summary>
+    [HttpPut("classes/order")]
+    [Authorize(Roles = UserAccess.Admin)]
+    [RequiresSchoolFeatures]
+    public async Task<IActionResult> OrderClasses([FromBody] ClassOrderRequest req)
+    {
+        if (req.Automatic) await ClassOrder.ResetAsync(_db);
+        else if (!await ClassOrder.ArrangeAsync(_db, req.Ids ?? new()))
+            return BadRequest(new { message = "The classes changed meanwhile. Reload the page and try again." });
+        await Audit("Updated", "SchoolClass", "0", req.Automatic ? "Classes back in automatic order" : "Changed the order of the classes");
+        return NoContent();
     }
 
     /// <summary>DELETE /api/school/classes/{id} — only an empty class (move or remove its children first).</summary>
@@ -393,7 +417,6 @@ public class SchoolController : ControllerBase
         c.Name           = req.Name!.Trim();
         c.Description    = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
         c.ClassTeacherId = req.ClassTeacherId;
-        c.SortOrder      = req.SortOrder;
         c.IsActive       = req.IsActive;
         // Old clients don't send these: only changed when the request has a standard, or the India
         // form emptied it (ClearStandard)
@@ -536,7 +559,13 @@ public class SchoolController : ControllerBase
         await SetParentsAsync(s.Id, req.ParentIds);
         await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
         await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}{(s.AdmissionNo != null ? $" (admission no. {s.AdmissionNo})" : "")}");
-        return Ok(new { s.Id, s.AdmissionNo });
+
+        // India: "admission confirmed" on WhatsApp (connected + template set; the office can untick it,
+        // e.g. when typing in children who joined long ago). Never fails the admission.
+        var whatsApp = WhatsAppQueued.None;
+        if (india && req.NotifyParents != false && _whatsApp != null)
+            whatsApp = await _whatsApp.QueueAdmissionAsync(s.Id, (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office");
+        return Ok(new { s.Id, s.AdmissionNo, whatsAppQueued = whatsApp.Queued, smsQueued = whatsApp.Sms });
     }
 
     [HttpPut("students/{id:int}")]
@@ -579,7 +608,8 @@ public class SchoolController : ControllerBase
         var s = await _db.Students.FindAsync(id) ?? throw new KeyNotFoundException("Child not found.");
         if (await _db.Conversations.AnyAsync(c => c.StudentId == id && c.Messages.Any()))
             return BadRequest(new { message = $"{s.FullName} has message history. Mark the child inactive instead, so the messages are kept." });
-        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id) || await _db.StudentFeePlans.AnyAsync(p => p.StudentId == id))
+        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id) || await _db.StudentFeePlans.AnyAsync(p => p.StudentId == id)
+            || await _db.FeeCheques.AnyAsync(c => c.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
         if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
@@ -600,8 +630,12 @@ public class SchoolController : ControllerBase
             return new { message = "Choose a class.", field = "classId" };
         if (!Student.SessionTypes.Contains(req.SessionType))
             return new { message = "Choose the session (half day, full day or daycare).", field = "sessionType" };
-        if (req.DateOfBirth != null && req.DateOfBirth > DateTime.Today)
+        if (req.DateOfBirth != null && req.DateOfBirth.Value.Date > SchoolClock.Today)
             return new { message = "Date of birth can't be in the future.", field = "dateOfBirth" };
+        // India: a child is admitted from 3 years old (web / mobile show the same message under the box)
+        if (req.DateOfBirth != null && SchoolClock.Country.Code == Countries.IndiaCode
+            && req.DateOfBirth.Value.Date > SchoolClock.Today.AddYears(-IndiaSchool.MinAdmissionAge))
+            return new { message = $"The child must be at least {IndiaSchool.MinAdmissionAge} years old (born on or before {SchoolClock.Today.AddYears(-IndiaSchool.MinAdmissionAge):dd-MM-yyyy}).", field = "dateOfBirth" };
         var adm = req.AdmissionNo?.Trim();
         if (!string.IsNullOrEmpty(adm) && await _db.Students.AnyAsync(s => s.Id != id && s.AdmissionNo == adm))
             return new { message = $"Admission no. {adm} is already used.", field = "admissionNo" };
@@ -732,7 +766,7 @@ public class SchoolController : ControllerBase
     /// <summary>What a parent sees about their own child.</summary>
     private static readonly System.Linq.Expressions.Expression<Func<Student, object>> StudentSummary = s => new
     {
-        s.Id, s.FullName, s.DateOfBirth, s.SessionType, s.ClassId, s.PhotoUpdatedAt,
+        s.Id, s.FullName, s.DateOfBirth, s.Gender, s.SessionType, s.ClassId, s.PhotoUpdatedAt,
         className        = s.Class != null ? s.Class.Name : null,
         classTeacherName = s.Class != null && s.Class.ClassTeacher != null ? s.Class.ClassTeacher.Name : null
     };
@@ -775,6 +809,13 @@ public class StandardClassesRequest
     public int? BranchId { get; set; }
 }
 
+public class ClassOrderRequest
+{
+    /// <summary>Every class the admin sees, in the wanted order.</summary>
+    public List<int>? Ids { get; set; }
+    public bool Automatic { get; set; }
+}
+
 public class SchoolClassRequest
 {
     [StringLength(50)]  public string? Name { get; set; }
@@ -783,7 +824,10 @@ public class SchoolClassRequest
     public int? ClassTeacherId { get; set; }
     /// <summary>Other teachers of the class (they see its children and answer its parents too); null = unchanged.</summary>
     public List<int>? TeacherIds { get; set; }
+    /// <summary>Ignored: the order is set with <see cref="PlaceAfterId"/> or PUT classes/order.</summary>
     public int  SortOrder { get; set; }
+    /// <summary>Show the class right after this one (0 = first); null = its automatic place / unchanged.</summary>
+    public int? PlaceAfterId { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>India: standard ("6th"), section ("B") and medium; empty name = "6th-B".</summary>
     [StringLength(20)] public string? Standard { get; set; }
@@ -822,6 +866,8 @@ public class StudentRequest
     public bool AllowDuplicate { get; set; }
     /// <summary>India admission form details (ignored for other countries); null = leave unchanged.</summary>
     public AdmissionDetailsRequest? Admission { get; set; }
+    /// <summary>New child (India): send the "admission confirmed" WhatsApp to the parents. Null = yes (older apps).</summary>
+    public bool? NotifyParents { get; set; }
 }
 
 public class StudentDto

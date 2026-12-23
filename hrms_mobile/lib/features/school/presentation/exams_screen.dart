@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/error_view.dart';
 import '../data/exams.dart';
+import 'school_avatar.dart';
 import 'school_widgets.dart';
 
 /// Marks & Results (India schools): admins and class teachers enter each subject's marks for
@@ -29,8 +30,8 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Discard the marks?'),
-        content: const Text("The marks you typed haven't been saved."),
+        title: const Text('Discard your changes?'),
+        content: const Text("What you typed hasn't been saved."),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep editing')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Discard')),
@@ -162,8 +163,15 @@ class _EnterMarks extends ConsumerStatefulWidget {
 }
 
 class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliveClientMixin {
+  /// The "Attendance" chip beside the subjects (days present / working days for the progress card).
+  static const _attendanceId = -1;
+
   int? _subjectId;
   MarkSheet? _sheet;
+  AttendanceSheet? _days;
+  final _present = <int, TextEditingController>{};
+  final _working = <int, TextEditingController>{};
+  final _classDays = TextEditingController();
   Object? _error;
   bool _loading = false;
   bool _saving = false;
@@ -181,7 +189,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
 
   @override
   void dispose() {
-    for (final c in _controllers.values) {
+    for (final c in [..._controllers.values, ..._present.values, ..._working.values, _classDays]) {
       c.dispose();
     }
     for (final f in _focus.values) {
@@ -190,7 +198,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
     super.dispose();
   }
 
-  bool get _dirty => _sheet?.rows.any((r) => r.changed) ?? false;
+  bool get _onAttendance => _subjectId == _attendanceId;
+  bool get _dirty => _onAttendance
+      ? _days?.rows.any((r) => r.changed) ?? false
+      : _sheet?.rows.any((r) => r.changed) ?? false;
 
   void _changed() {
     widget.onDirty(_dirty);
@@ -199,8 +210,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
 
   Future<void> _load(int subjectId) async {
     setState(() { _subjectId = subjectId; _loading = true; _error = null; });
+    if (subjectId == _attendanceId) return _loadAttendance();
     try {
       final s = await ref.read(examsRepositoryProvider).marks(widget.exam.id, widget.classId, subjectId);
+      if (!mounted || _subjectId != subjectId) return; // another subject was picked meanwhile
       for (final c in _controllers.values) {
         c.dispose();
       }
@@ -209,12 +222,71 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
         _controllers[r.studentId] = TextEditingController(text: marksText(r.marks));
         _focus.putIfAbsent(r.studentId, FocusNode.new);
       }
-      if (!mounted) return;
       setState(() { _sheet = s; _loading = false; });
       widget.onDirty(false);
     } catch (e) {
-      if (mounted) setState(() { _error = e; _loading = false; });
+      if (mounted && _subjectId == subjectId) setState(() { _error = e; _loading = false; });
     }
+  }
+
+  Future<void> _loadAttendance() async {
+    try {
+      final d = await ref.read(examsRepositoryProvider).attendance(widget.exam.id, widget.classId);
+      if (!mounted || !_onAttendance) return;
+      for (final c in [..._present.values, ..._working.values]) {
+        c.dispose();
+      }
+      _present.clear();
+      _working.clear();
+      _classDays.clear();
+      for (final r in d.rows) {
+        _present[r.studentId] = TextEditingController(text: r.present?.toString() ?? '');
+        _working[r.studentId] = TextEditingController(text: r.working?.toString() ?? '');
+        _focus.putIfAbsent(r.studentId, FocusNode.new);
+      }
+      setState(() { _days = d; _loading = false; });
+      widget.onDirty(false);
+    } catch (e) {
+      if (mounted && _onAttendance) setState(() { _error = e; _loading = false; });
+    }
+  }
+
+  void _fillWorkingDays() {
+    final n = int.tryParse(_classDays.text.trim());
+    if (n == null || n < 1 || n > AttendanceRow.maxDays) {
+      toast(context, 'Working days is a number from 1 to ${AttendanceRow.maxDays}.', error: true);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    for (final r in _days?.rows ?? const <AttendanceRow>[]) {
+      r.working = n;
+      _working[r.studentId]?.text = '$n';
+    }
+    _changed();
+  }
+
+  Future<bool> _saveAttendance() async {
+    final d = _days;
+    if (d == null) return false;
+    if (d.rows.any((r) => r.problem != null)) {
+      toast(context, 'Fix the attendance shown in red first.', error: true);
+      return false;
+    }
+    final sent = d.rows.where((r) => r.changed).toList();
+    final waiting = d.rows.where((r) => r.waitingForPresent).length;
+    setState(() => _saving = true);
+    final ok = await attempt(context,
+        () => ref.read(examsRepositoryProvider).saveAttendance(widget.exam.id, widget.classId, sent),
+        done: waiting == 0 ? 'Attendance saved' : 'Attendance saved. $waiting without days present not saved.');
+    if (ok) {
+      for (final r in sent) {
+        r.savedPresent = r.present;
+        r.savedWorking = r.working;
+      }
+      widget.onDirty(false);
+    }
+    if (mounted) setState(() => _saving = false);
+    return ok;
   }
 
   Future<void> _pickSubject(int id) async {
@@ -223,8 +295,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Save the marks first?'),
-          content: const Text("The marks you typed for this subject haven't been saved."),
+          title: Text(_onAttendance ? 'Save the attendance first?' : 'Save the marks first?'),
+          content: Text(_onAttendance
+              ? "The attendance you typed hasn't been saved."
+              : "The marks you typed for this subject haven't been saved."),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Discard')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
@@ -248,6 +322,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
   }
 
   Future<bool> _save() async {
+    if (_onAttendance) return _saveAttendance();
     final s = _sheet;
     if (s == null || _subjectId == null) return false;
     if (s.rows.any((r) => _invalid(r, s.maxMarks) != null)) {
@@ -284,13 +359,22 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: _onAttendance ? null : const Icon(Icons.event_available_outlined, size: 18),
+                label: const Text('Attendance'),
+                selected: _onAttendance,
+                onSelected: _saving ? null : (_) => _pickSubject(_attendanceId),
+              ),
+            ),
             for (final sub in widget.subjects)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   label: Text(sub.name),
                   selected: sub.subjectId == _subjectId,
-                  onSelected: (_) => _pickSubject(sub.subjectId),
+                  onSelected: _saving ? null : (_) => _pickSubject(sub.subjectId),
                 ),
               ),
           ],
@@ -300,7 +384,9 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
         const Expanded(child: Center(child: CircularProgressIndicator()))
       else if (_error != null)
         Expanded(child: ErrorView(error: _error!, onRetry: () => _load(_subjectId!)))
-      else if (s != null) ...[
+      else if (_onAttendance) ...[
+        if (_days != null) ..._attendance(theme, _days!),
+      ] else if (s != null) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
           child: Row(children: [
@@ -330,6 +416,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
                             padding: const EdgeInsets.only(top: 12),
                             child: Text(r.roll?.toString() ?? '—', style: theme.textTheme.bodySmall),
                           ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, right: 10),
+                          child: SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.name, gender: r.gender, radius: 16),
                         ),
                         Expanded(
                           child: Padding(
@@ -388,25 +478,138 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
                   },
                 ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saving || !_dirty || s.isLocked ? null : _save,
-                icon: _saving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.save_outlined),
-                label: Text(_dirty ? 'Save marks' : 'Saved'),
-              ),
-            ),
-          ),
-        ),
+        _saveBar(s.isLocked, 'Save marks'),
       ],
     ]);
   }
+
+  Widget _saveBar(bool locked, String label) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving || !_dirty || locked ? null : _save,
+              icon: _saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined),
+              label: Text(_dirty ? label : (_onAttendance ? 'No changes to save' : 'Saved')),
+            ),
+          ),
+        ),
+      );
+
+  /// Days present / working days of each child, with the working days filled for the whole class at once.
+  List<Widget> _attendance(ThemeData theme, AttendanceSheet d) {
+    final grey = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text('Prints on the progress card · ${d.rows.where((r) => r.entered).length} of ${d.rows.length} entered',
+                  style: grey),
+            ),
+            if (d.isLocked) const Pill('Locked — results are final', tone: PillTone.warn),
+          ]),
+          if (!d.isLocked && d.rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: [
+                Expanded(child: _dayBox(_classDays, label: 'Working days', onSubmitted: (_) => _fillWorkingDays())),
+                const SizedBox(width: 8),
+                OutlinedButton(onPressed: _saving ? null : _fillWorkingDays, child: const Text('Fill for all')),
+              ]),
+            ),
+        ]),
+      ),
+      Expanded(
+        child: d.rows.isEmpty
+            ? const _Empty(icon: Icons.groups_outlined, title: 'No children in this class', text: '')
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
+                itemCount: d.rows.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final r = d.rows[i];
+                  final problem = r.problem;
+                  final last = i == d.rows.length - 1;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      SizedBox(width: 28, child: Text(r.roll?.toString() ?? '—', style: theme.textTheme.bodySmall)),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.name, gender: r.gender, radius: 16),
+                      ),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if (problem != null)
+                            Text(problem, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))
+                          else if (r.present == null && r.working == null && r.registerWorking > 0)
+                            Text('Register: ${r.registerPresent} / ${r.registerWorking}', style: grey)
+                          else if (r.admissionNo != null)
+                            Text('#${r.admissionNo}', style: grey),
+                        ]),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 68,
+                        child: _dayBox(_present[r.studentId]!,
+                            label: 'Present',
+                            focus: _focus[r.studentId],
+                            enabled: !d.isLocked && !_saving,
+                            action: last ? TextInputAction.done : TextInputAction.next,
+                            onSubmitted: (_) {
+                              if (!last) _focus[d.rows[i + 1].studentId]?.requestFocus();
+                            },
+                            onChanged: (t) {
+                              r.present = int.tryParse(t);
+                              _changed();
+                            }),
+                      ),
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Text('/')),
+                      SizedBox(
+                        width: 68,
+                        child: _dayBox(_working[r.studentId]!,
+                            label: 'Working',
+                            enabled: !d.isLocked && !_saving,
+                            onChanged: (t) {
+                              r.working = int.tryParse(t);
+                              _changed();
+                            }),
+                      ),
+                    ]),
+                  );
+                },
+              ),
+      ),
+      _saveBar(d.isLocked, 'Save attendance'),
+    ];
+  }
+
+  Widget _dayBox(TextEditingController controller, {required String label, FocusNode? focus, bool enabled = true,
+          TextInputAction action = TextInputAction.done, ValueChanged<String>? onChanged, ValueChanged<String>? onSubmitted}) =>
+      TextField(
+        controller: controller,
+        focusNode: focus,
+        enabled: enabled,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+        textInputAction: action,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        decoration: InputDecoration(
+          labelText: label,
+          labelStyle: const TextStyle(fontSize: 12),
+          isDense: true,
+          border: const OutlineInputBorder(),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        ),
+      );
 }
 
 // ── Results ───────────────────────────────────────────────────────────────
@@ -566,11 +769,24 @@ class _ResultsState extends ConsumerState<_Results> {
                 clipBehavior: Clip.antiAlias,
                 child: ExpansionTile(
                   shape: const Border(),
-                  leading: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    child: Text(r.rank?.toString() ?? '–', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
+                  // The child's picture with their rank in a small badge
+                  leading: Stack(clipBehavior: Clip.none, children: [
+                    SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.fullName, gender: r.gender, radius: 20),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: theme.colorScheme.surface, width: 1.5),
+                        ),
+                        child: Text(r.rank?.toString() ?? '–',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: theme.colorScheme.onPrimary)),
+                      ),
+                    ),
+                  ]),
                   title: Text(r.fullName + (r.rollNo == null ? '' : '  (${r.rollNo})'),
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(r.complete

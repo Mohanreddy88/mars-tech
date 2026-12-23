@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, Subject, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { saveBlob, fileNameFrom } from '../file-preview';
 
 // ── Models ────────────────────────────────────────────────────────────────
 
@@ -133,13 +134,7 @@ export class AssistantService {
   downloadFile(path: string): Observable<void> {
     const url = `${environment.apiUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
     return this.http.get(url, { responseType: 'blob', observe: 'response' }).pipe(map((res: HttpResponse<Blob>) => {
-      const cd = res.headers.get('content-disposition') ?? '';
-      const name = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] ?? /filename="?([^";]+)"?/i.exec(cd)?.[1] ?? 'download';
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(res.body!);
-      link.download = decodeURIComponent(name);
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      saveBlob(res.body!, fileNameFrom(res.headers.get('content-disposition'), 'download'));
     }));
   }
 

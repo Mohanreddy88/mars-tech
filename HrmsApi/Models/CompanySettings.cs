@@ -69,6 +69,12 @@ public class CompanySettings
     /// <summary>Classes, children, parents, announcements and parent messages (schools only).</summary>
     public bool SchoolFeaturesEnabled { get; set; }
 
+    /// <summary>
+    /// The school arranged its classes by hand (Classes → order). Off: automatic order — see
+    /// HrmsApi.Services.ClassOrder.
+    /// </summary>
+    public bool ClassOrderManual { get; set; }
+
     // School day timings ("HH:mm", school local time) — see HrmsApi.Services.SchoolTimes
     [MaxLength(5)] public string SchoolStart      { get; set; } = "08:30";
     /// <summary>Checked in after this = "Late"; parents of children not in yet are asked.</summary>
@@ -110,6 +116,57 @@ public class CompanySettings
     /// <summary>How to pay, printed on invoices and shown to parents (bank account, DuitNow…).</summary>
     [MaxLength(1000)] public string? FeePaymentInstructions { get; set; }
 
+    // Online fee payments (India, Razorpay: School → Fees → Online payments). The school's own
+    // Razorpay account: its bank account is set there (KYC), not here. Secrets are SecretBox-encrypted.
+    /// <summary>Parents see "Pay online" (needs the keys below).</summary>
+    public bool OnlinePaymentsEnabled { get; set; }
+    /// <summary>"rzp_test_…" (test mode, no real money) or "rzp_live_…".</summary>
+    [MaxLength(50)] public string? RazorpayKeyId { get; set; }
+    [MaxLength(1000)] public string? RazorpayKeySecretEncrypted { get; set; }
+    /// <summary>The secret typed when adding the webhook in Razorpay (checks that webhook calls are real).</summary>
+    [MaxLength(1000)] public string? RazorpayWebhookSecretEncrypted { get; set; }
+    public DateTime? RazorpayConnectedAt { get; set; }
+    /// <summary>Parents may pay part of what's due (at least <see cref="OnlinePaymentMinAmount"/>).</summary>
+    public bool OnlinePartPayments { get; set; } = true;
+    /// <summary>Smallest part payment (₹); paying everything that's due is always allowed.</summary>
+    public decimal OnlinePaymentMinAmount { get; set; } = 500;
+
+    // WhatsApp messages to parents (India: School → Fees → WhatsApp). The school's own WhatsApp
+    // Business account (Meta Cloud API); messages use templates the school had approved in WhatsApp
+    // Manager. The access token is SecretBox-encrypted. Without it the office sends by hand ("Open in WhatsApp").
+    /// <summary>Send automatically (needs the connection and at least one template).</summary>
+    public bool WhatsAppEnabled { get; set; }
+    /// <summary>WhatsApp Manager → API setup → "Phone number ID".</summary>
+    [MaxLength(50)] public string? WhatsAppPhoneNumberId { get; set; }
+    [MaxLength(2000)] public string? WhatsAppTokenEncrypted { get; set; }
+    /// <summary>The number parents see, as Meta reported it when connecting ("+91 98765 43210").</summary>
+    [MaxLength(30)] public string? WhatsAppDisplayNumber { get; set; }
+    [MaxLength(150)] public string? WhatsAppVerifiedName { get; set; }
+    public DateTime? WhatsAppConnectedAt { get; set; }
+    /// <summary>The templates' language code, e.g. "en", "en_US", "te", "hi".</summary>
+    [MaxLength(10)] public string WhatsAppLanguage { get; set; } = "en";
+    /// <summary>Template names (empty = that message is not sent): money received, fees pending, payment not confirmed.</summary>
+    [MaxLength(100)] public string? WhatsAppReceiptTemplate { get; set; }
+    [MaxLength(100)] public string? WhatsAppDueTemplate { get; set; }
+    [MaxLength(100)] public string? WhatsAppNotConfirmedTemplate { get; set; }
+    /// <summary>"Admission confirmed": sent to the parents when a new child is admitted (empty = not sent).</summary>
+    [MaxLength(100)] public string? WhatsAppAdmissionTemplate { get; set; }
+    /// <summary>The receipt template has a document header: the receipt PDF is attached.</summary>
+    public bool WhatsAppAttachReceipt { get; set; }
+    /// <summary>The "fees pending" template has a document header: the pending invoices are attached as one PDF.</summary>
+    public bool WhatsAppAttachInvoice { get; set; }
+
+    // SMS to parents (India, the school's own MSG91 account; DLT-approved templates). Auth key SecretBox-encrypted.
+    /// <summary>"Off", "Fallback" (only when WhatsApp can't deliver) or "Both" (always, as well as WhatsApp).</summary>
+    [MaxLength(10)] public string SmsMode { get; set; } = "Off";
+    [MaxLength(1000)] public string? SmsAuthKeyEncrypted { get; set; }
+    public DateTime? SmsConnectedAt { get; set; }
+    /// <summary>MSG91 template IDs (empty = that message isn't sent by SMS).</summary>
+    [MaxLength(50)] public string? SmsReceiptTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsDueTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsNotConfirmedTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsAdmissionTemplateId { get; set; }
+
     // Admission numbers (India: School → Admission → Settings)
     /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>
     public bool AdmissionNoAuto { get; set; }
@@ -117,6 +174,8 @@ public class CompanySettings
     [MaxLength(20)] public string? AdmissionNoPrefix { get; set; }
     /// <summary>The next number to give (numbers already used are skipped).</summary>
     public int AdmissionNoNext { get; set; } = 1;
+    /// <summary>Exams (India): a subject below this percentage is a fail ("*" on the progress card); 35 by default.</summary>
+    public decimal ExamPassPercent { get; set; } = 35;
     /// <summary>The school's 11-digit UDISE+ code, printed on certificates and the UDISE+ export (India).</summary>
     [MaxLength(11)] public string? SchoolUdiseCode { get; set; }
 

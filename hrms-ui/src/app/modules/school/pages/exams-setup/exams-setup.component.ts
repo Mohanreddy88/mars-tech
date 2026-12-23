@@ -9,14 +9,15 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
-type Tab = 'subjects' | 'exams' | 'grades' | 'signatures';
+import { HallTicketsComponent } from '../../components/hall-tickets/hall-tickets.component';
+type Tab = 'subjects' | 'exams' | 'grades' | 'signatures' | 'halls';
 
 /** The Telangana grade scale (CCE), offered as "Reset to the Telangana scale". */
 const TELANGANA: GradeRow[] = [
   { grade: 'A1', minPercent: 91, gradePoint: 10, remark: 'Outstanding' }, { grade: 'A2', minPercent: 81, gradePoint: 9, remark: 'Excellent' },
   { grade: 'B1', minPercent: 71, gradePoint: 8, remark: 'Very good' }, { grade: 'B2', minPercent: 61, gradePoint: 7, remark: 'Good' },
   { grade: 'C1', minPercent: 51, gradePoint: 6, remark: 'Above average' }, { grade: 'C2', minPercent: 41, gradePoint: 5, remark: 'Average' },
-  { grade: 'D', minPercent: 35, gradePoint: 4, remark: 'Pass' }, { grade: 'E', minPercent: 0, gradePoint: 3, remark: 'Needs improvement' },
+  { grade: 'D1', minPercent: 35, gradePoint: 4, remark: 'Pass' }, { grade: 'D2', minPercent: 0, gradePoint: 3, remark: 'Needs improvement' },
 ];
 
 /** Usual rules for the children, offered as a start for an exam's instructions (one per line). */
@@ -41,7 +42,7 @@ interface PaperInput { subjectId: number; name: string; date: string; startTime:
 @Component({
   selector: 'app-exams-setup',
   standalone: true,
-  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterLink, DatePipe, ConfirmModalComponent],
+  imports: [HallTicketsComponent, TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterLink, DatePipe, ConfirmModalComponent],
   templateUrl: './exams-setup.component.html',
   styleUrls: ['../../school-shared.scss', './exams-setup.component.scss']
 })
@@ -58,13 +59,13 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
   readonly kinds: ExamKind[] = ['Formative', 'Summative', 'Other'];
 
   // Subjects
-  subjectForm: { id: number | null; name: string; code: string; isActive: boolean; classIds: Set<number> } | null = null;
+  subjectForm: { id: number | null; name: string; code: string; isActive: boolean; classIds: Set<number>; half: boolean; countsInTotal: boolean } | null = null;
   standardPick: Set<string> | null = null;
   confirmSubject: SubjectItem | null = null;
 
   // Exams
   examForm: { id: number | null; name: string; kind: ExamKind; maxMarks: number; startDate: string; endDate: string; isLocked: boolean; classIds: Set<number>;
-    centre: string; reportingTime: string; instructions: string } | null = null;
+    centre: string; reportingTime: string; instructions: string; internalPercent: number } | null = null;
   confirmExam: ExamItem | null = null;
 
   // Date sheet of one exam
@@ -78,6 +79,7 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
 
   // Grades
   grades: GradeRow[] = [];
+  passPercent = 35;
 
   error = '';
   saving = false;
@@ -96,6 +98,7 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
       next: d => {
         this.data = d;
         this.grades = d.grades.map(g => ({ ...g }));
+        this.passPercent = d.passPercent;
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -125,15 +128,16 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
   openSubject(s?: SubjectItem): void {
     this.error = '';
     this.subjectForm = s
-      ? { id: s.id, name: s.name, code: s.code ?? '', isActive: s.isActive, classIds: new Set(s.classIds) }
-      : { id: null, name: '', code: '', isActive: true, classIds: new Set(this.data?.classes.map(c => c.id) ?? []) };
+      ? { id: s.id, name: s.name, code: s.code ?? '', isActive: s.isActive, classIds: new Set(s.classIds), half: s.maxPercent === 50, countsInTotal: s.countsInTotal }
+      : { id: null, name: '', code: '', isActive: true, classIds: new Set(this.data?.classes.map(c => c.id) ?? []), half: false, countsInTotal: true };
   }
 
   saveSubject(): void {
     const f = this.subjectForm;
     if (!f) return;
     this.saving = true;
-    const body = { name: f.name.trim(), code: f.code.trim() || null, isActive: f.isActive, classIds: [...f.classIds] };
+    const body = { name: f.name.trim(), code: f.code.trim() || null, isActive: f.isActive, classIds: [...f.classIds],
+      maxPercent: f.half ? 50 : 100, countsInTotal: f.countsInTotal };
     (f.id ? this.api.updateSubject(f.id, body) : this.api.createSubject(body)).subscribe({
       next: () => { this.saving = false; this.subjectForm = null; this.toast.success('Subjects', `${body.name} saved.`); this.load(); },
       error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
@@ -172,9 +176,10 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
     this.error = '';
     this.examForm = e
       ? { id: e.id, name: e.name, kind: e.kind, maxMarks: e.maxMarks, startDate: e.startDate?.substring(0, 10) ?? '', endDate: e.endDate?.substring(0, 10) ?? '',
-          isLocked: e.isLocked, classIds: new Set(e.classIds), centre: e.centre ?? '', reportingTime: e.reportingTime ?? '', instructions: e.instructions ?? '' }
+          isLocked: e.isLocked, classIds: new Set(e.classIds), centre: e.centre ?? '', reportingTime: e.reportingTime ?? '', instructions: e.instructions ?? '',
+          internalPercent: e.internalPercent }
       : { id: null, name: '', kind: 'Formative', maxMarks: 50, startDate: '', endDate: '', isLocked: false,
-          classIds: new Set(this.classesWithSubjects()), centre: '', reportingTime: '', instructions: '' };
+          classIds: new Set(this.classesWithSubjects()), centre: '', reportingTime: '', instructions: '', internalPercent: 0 };
   }
 
   /** Classes that have subjects: the usual choice for a new exam. */
@@ -188,7 +193,8 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
     this.saving = true;
     const body: ExamSave = { name: f.name.trim(), kind: f.kind, maxMarks: Number(f.maxMarks), startDate: f.startDate || null, endDate: f.endDate || null,
       classIds: [...f.classIds], isLocked: f.isLocked,
-      centre: f.centre.trim() || null, reportingTime: f.reportingTime || null, instructions: f.instructions.trim() || null };
+      centre: f.centre.trim() || null, reportingTime: f.reportingTime || null, instructions: f.instructions.trim() || null,
+      internalPercent: f.kind === 'Summative' ? Number(f.internalPercent) || 0 : 0 };
     (f.id ? this.api.updateExam(f.id, body) : this.api.createExam(body)).subscribe({
       next: () => { this.saving = false; this.examForm = null; this.toast.success('Exams', `${body.name} saved.`); this.load(); },
       error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
@@ -197,7 +203,7 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
 
   toggleLock(e: ExamItem): void {
     this.api.updateExam(e.id, { name: e.name, kind: e.kind, maxMarks: e.maxMarks, startDate: e.startDate, endDate: e.endDate, classIds: e.classIds, isLocked: !e.isLocked,
-      centre: e.centre, reportingTime: e.reportingTime, instructions: e.instructions }).subscribe({
+      centre: e.centre, reportingTime: e.reportingTime, instructions: e.instructions, internalPercent: e.internalPercent }).subscribe({
       next: () => { this.toast.success('Exams', `${e.name} ${e.isLocked ? 'unlocked: marks can be changed' : 'locked: results are final'}.`); this.load(); },
       error: err => this.toast.error('Exams', err?.error?.message ?? 'Could not change it.')
     });
@@ -376,6 +382,21 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
   addGrade(): void { this.grades.push({ grade: '', minPercent: 0, gradePoint: 0, remark: null }); }
   removeGrade(i: number): void { this.grades.splice(i, 1); }
   resetGrades(): void { this.grades = TELANGANA.map(g => ({ ...g })); }
+
+  /** Kind changed in the exam form: a summative usually has 20% internal assessment. */
+  kindChanged(): void {
+    const f = this.examForm;
+    if (f && !f.id) f.internalPercent = f.kind === 'Summative' ? 20 : 0;
+  }
+
+  savePassMark(): void {
+    const p = Number(this.passPercent);
+    if (!(p >= 0 && p <= 100)) { this.toast.error('Pass mark', 'The pass mark is 0% to 100%.'); return; }
+    this.api.savePassMark(p).subscribe({
+      next: r => { this.passPercent = r.passPercent; this.toast.success('Pass mark', `Below ${r.passPercent}% is a fail (*).`); },
+      error: err => this.toast.error('Pass mark', err?.error?.message ?? 'Could not save.')
+    });
+  }
 
   saveGrades(): void {
     this.saving = true;

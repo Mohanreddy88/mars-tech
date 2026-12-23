@@ -133,5 +133,5 @@ export class PriceListsComponent implements OnInit {
     });
   }
 
-  pdf(): void { if (this.edit) this.school.openBlob(this.fees.priceListPdf(this.edit.id)); }
+  pdf(): void { if (this.edit) this.school.openBlob(this.fees.priceListPdf(this.edit.id), `Price-list-${this.edit.id}.pdf`); }
 }

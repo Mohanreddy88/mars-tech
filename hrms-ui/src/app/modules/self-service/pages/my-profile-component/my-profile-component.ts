@@ -1,4 +1,5 @@
 import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -108,9 +109,6 @@ export class MyProfileComponent implements OnInit {
   }
 
   getProfilePictureUrl(): string {
-    if (!this.profile?.profilePicture) {
-      return 'assets/img/default-avatar.svg';
-    }
-    return photoUrl(this.profile.profilePicture) ?? 'assets/img/default-avatar.svg';
+    return photoUrl(this.profile?.profilePicture) ?? defaultAvatar('staff', this.profile?.gender);
   }
 }

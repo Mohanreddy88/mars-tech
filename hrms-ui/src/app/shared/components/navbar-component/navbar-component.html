@@ -33,7 +33,7 @@
             @if (isSchool) {
               <button type="button" (mousedown)="search('children')"><i class="bi bi-mortarboard"></i> Students matching “{{ term.trim() }}”</button>
             }
-            <button type="button" (mousedown)="search('staff')"><i class="bi bi-person-badge"></i> {{ isSchool ? 'Teachers & staff' : 'Employees' }} matching “{{ term.trim() }}”</button>
+            <button type="button" (mousedown)="search('staff')"><i class="bi bi-person-badge"></i> {{ isSchool ? 'Staff' : 'Employees' }} matching “{{ term.trim() }}”</button>
           </div>
         }
       </div>
@@ -57,7 +57,7 @@
     }
     <app-notification-center></app-notification-center>
     <div class="user-chip">
-      <div class="avatar">{{ avatarChar }}</div>
+      <img class="avatar" [src]="avatarUrl" alt="" aria-hidden="true" />
       <div class="user-text"><b>{{ displayUser }}</b><small>{{ roleLabel }}</small></div>
     </div>
     <button class="btn-logout" (click)="logout()" title="Log out"><i class="bi bi-box-arrow-right"></i><span>Logout</span></button>

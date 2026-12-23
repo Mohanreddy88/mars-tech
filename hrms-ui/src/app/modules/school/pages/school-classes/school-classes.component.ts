@@ -1,7 +1,8 @@
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
+import { Observable } from 'rxjs';
 import { SchoolService, SchoolClass } from '../../../../core/services/school.service';
 import { EmployeeService } from '../../../../core/services/employee.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -9,17 +10,19 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { BranchService, Branch } from '../../../../core/services/branch.service';
 import { country } from '../../../../core/country';
 import { AdmissionService, RollOrder, saveBlob } from '../../../../core/services/admission.service';
+import { TeacherClassesComponent } from '../../components/teacher-classes/teacher-classes.component';
 
 /** School → Classes (admin): PG, N1, N2, K1, K2 … and each class's teacher. */
 @Component({
   selector: 'app-school-classes',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, TeacherClassesComponent],
   templateUrl: './school-classes.component.html',
   styleUrls: ['../../school-shared.scss']
 })
 export class SchoolClassesComponent implements OnInit {
   private school = inject(SchoolService);
+  private router = inject(Router);
   private employees = inject(EmployeeService);
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);
@@ -36,10 +39,19 @@ export class SchoolClassesComponent implements OnInit {
   }
 
   classes: SchoolClass[] = [];
+  /** "Teacher's classes": one teacher, several classes each with its own time (timetable periods). */
+  showAssign = false;
+  get activeClasses(): { id: number; name: string }[] { return this.classes.filter(c => c.isActive).map(c => ({ id: c.id, name: c.name })); }
+  /** Saved: open that teacher's week on the Timetable page. */
+  assigned(teacherId: number): void {
+    this.showAssign = false;
+    this.router.navigate(['/school/timetable'], { queryParams: { teacherId } });
+  }
 
   // ── Search and filters ──
   search = '';
-  filterStandard: string | null = null;
+  /** One class ("c:12"), or every section of a standard ("s:Nursery"). */
+  filterClass: string | null = null;
   filterMedium: string | null = null;
   filterBranchId: number | null = null;
   filterStatus: 'all' | 'active' | 'inactive' = 'all';
@@ -51,24 +63,67 @@ export class SchoolClassesComponent implements OnInit {
     return this.classes.filter(c =>
       (!q || c.name.toLowerCase().includes(q) || (c.description ?? '').toLowerCase().includes(q)
         || (c.classTeacherName ?? '').toLowerCase().includes(q) || (c.teacherNames ?? []).some(n => n.toLowerCase().includes(q)))
-      && (this.filterStandard == null || c.standard === this.filterStandard)
+      && (this.filterClass == null || this.filterClass === `c:${c.id}` || this.filterClass === `s:${this.standardOf(c)}`)
       && (this.filterMedium == null || c.medium === this.filterMedium)
       && (this.filterBranchId == null || c.branchId === this.filterBranchId)
       && (this.filterStatus === 'all' || c.isActive === (this.filterStatus === 'active'))
       && (!this.onlyNoTeacher || !c.classTeacherName));
   }
 
-  /** Standards and mediums the school has (in school order), for the filters. */
-  get standardsInUse(): string[] {
-    const used = new Set(this.classes.map(c => c.standard).filter((s): s is string => !!s));
-    return [...this.standardLevels.filter(s => used.has(s)), ...[...used].filter(s => !this.standardLevels.includes(s))];
+  /** The standard a class belongs to; "Nursery B" typed by name counts as Nursery too. */
+  private standardOf(c: SchoolClass): string | null {
+    const first = c.name.trim().split(/[ -]/)[0].toLowerCase();
+    return c.standard || (this.standardLevels.find(s => s.toLowerCase() === first) ?? null);
   }
+
+  /** The class filter: every class in the school's order; a standard with several sections also gets an "all sections" line before them. */
+  get classChoices(): { value: string; label: string }[] {
+    const list = this.classes.filter(c => this.filterBranchId == null || c.branchId === this.filterBranchId);
+    const count = new Map<string, number>();
+    for (const c of list) { const s = this.standardOf(c); if (s) count.set(s, (count.get(s) ?? 0) + 1); }
+    const seen = new Set<string>();
+    const out: { value: string; label: string }[] = [];
+    for (const c of list) {
+      const s = this.standardOf(c);
+      if (s && !seen.has(s) && count.get(s)! > 1) out.push({ value: `s:${s}`, label: `${s} (all sections)` });
+      if (s) seen.add(s);
+      const branch = this.pickBranch && this.filterBranchId == null && c.branchName ? ` · ${c.branchName}` : '';
+      out.push({ value: `c:${c.id}`, label: `${c.name}${branch}${c.isActive ? '' : ' (inactive)'}` });
+    }
+    return out;
+  }
+  /** Drops the class filter when its class is gone (deleted, or not in the branch picked). */
+  checkClassFilter(): void {
+    if (this.filterClass != null && !this.classChoices.some(o => o.value === this.filterClass)) this.filterClass = null;
+  }
+
   get mediumsInUse(): string[] { return [...new Set(this.classes.map(c => c.medium).filter((m): m is string => !!m))].sort(); }
   get noTeacherCount(): number { return this.classes.filter(c => c.isActive && !c.classTeacherName).length; }
 
+  // ── Order ──
+  ordering = false;
+  /** "After …" choices of the form: the other classes (of the class's branch). */
+  get placeChoices(): SchoolClass[] {
+    return this.classes.filter(c => c.id !== this.editId && (!this.pickBranch || this.form.branchId == null || c.branchId === this.form.branchId));
+  }
+
+  autoOrder(): void { this.saveOrder(this.school.autoOrderClasses(), true); }
+
+  private saveOrder(req: Observable<void>, reload = false): void {
+    this.ordering = true;
+    req.subscribe({
+      next: () => {
+        this.ordering = false;
+        if (reload) { this.toast.success('Classes', 'The classes are in automatic order again.'); this.load(); }
+        this.cdr.markForCheck();
+      },
+      error: err => { this.ordering = false; this.toast.error('Classes', err?.error?.message ?? 'Could not save the order.'); this.load(); }
+    });
+  }
+
   clearFilters(): void {
     this.search = '';
-    this.filterStandard = this.filterMedium = null;
+    this.filterClass = this.filterMedium = null;
     this.filterBranchId = null;
     this.filterStatus = 'all';
     this.onlyNoTeacher = false;
@@ -140,7 +195,7 @@ export class SchoolClassesComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.school.getClasses().subscribe({
-      next: c => { this.classes = c; this.loading = false; this.cdr.markForCheck(); },
+      next: c => { this.classes = c; this.checkClassFilter(); this.loading = false; this.cdr.markForCheck(); },
       error: err => {
         this.loading = false;
         this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.');
@@ -155,7 +210,9 @@ export class SchoolClassesComponent implements OnInit {
       // India: standard + section + medium ("6th-B")
       standard: null as string | null, section: null as string | null, medium: null as string | null,
       // School groups: the class's branch (head office on "All branches")
-      branchId: null as number | null
+      branchId: null as number | null,
+      // Place in the lists: null = automatic / unchanged, 0 = first, else after that class
+      placeAfterId: null as number | null
     };
   }
 
@@ -210,7 +267,6 @@ export class SchoolClassesComponent implements OnInit {
   openCreate(): void {
     this.editId = null;
     this.form = this.blank();
-    this.form.sortOrder = (this.classes.reduce((m, c) => Math.max(m, c.sortOrder), 0) || 0) + 1;
     if (this.isIndia) this.form.medium = 'English';
     this.nameFollows = true;
     this.modalError = '';
@@ -220,7 +276,7 @@ export class SchoolClassesComponent implements OnInit {
   openEdit(c: SchoolClass): void {
     this.editId = c.id;
     this.form = { name: c.name, description: c.description ?? '', classTeacherId: c.classTeacherId, teacherIds: [...(c.teacherIds ?? [])], sortOrder: c.sortOrder, isActive: c.isActive,
-      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null, branchId: c.branchId ?? null };
+      standard: c.standard ?? null, section: c.section ?? null, medium: c.medium ?? null, branchId: c.branchId ?? null, placeAfterId: null };
     this.nameFollows = false;
     this.onNameTyped();
     this.modalError = '';

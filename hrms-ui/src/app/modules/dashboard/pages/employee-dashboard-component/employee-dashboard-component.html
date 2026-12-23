@@ -19,7 +19,7 @@
   <div class="dashboard-content" *ngIf="dashboardData && !loading">
     <!-- Greeting: who you are, today, your everyday actions -->
     <section class="ed-hello">
-      <div class="ed-avatar" aria-hidden="true">{{ initials(dashboardData.employee.name) }}</div>
+      <img class="ed-avatar" [src]="avatarOf(dashboardData.employee)" alt="" aria-hidden="true" />
       <div class="ed-hello-text">
         <h1>{{ greeting }}, {{ firstName(dashboardData.employee.name) }}</h1>
         <p>{{ today | date:'EEEE, d MMMM y' }}

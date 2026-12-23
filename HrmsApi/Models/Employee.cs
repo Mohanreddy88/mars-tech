@@ -35,6 +35,12 @@ public class Employee
     /// <summary>NRIC or passport number, depending on <see cref="IdType"/> (NRIC stored as 12 digits, no dashes)</summary>
     public string   IcPassport    { get; set; } = string.Empty;
 
+    /// <summary>
+    /// India, <see cref="IdType"/> "Aadhaar": the 12 digits, SecretBox-encrypted. <see cref="IcPassport"/> then holds
+    /// only the masked number ("XXXX XXXX 1234"), so lists, exports and payslips never show the full one.
+    /// </summary>
+    public string?  AadhaarEncrypted { get; set; }
+
     /// <summary>Country of the ID: always "Malaysia" for NRIC, the issuing country for a passport</summary>
     public string   IdCountry     { get; set; } = "Malaysia";
 
@@ -83,4 +89,6 @@ public static class IdTypes
     public const string Passport = "Passport";
     /// <summary>India: Permanent Account Number (ABCDE1234F), also the TDS number.</summary>
     public const string Pan      = "PAN";
+    /// <summary>India: Aadhaar (12 digits), the main proof of identity.</summary>
+    public const string Aadhaar  = "Aadhaar";
 }

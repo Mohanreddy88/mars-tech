@@ -4,7 +4,7 @@
     <div>
       <h3>Fees</h3>
       @if (isIndia) {
-        <p>The fee structure, collecting fees, deposits, invoices and payments parents reported.</p>
+        <p>The fee structure, collecting fees, cheques, deposits, invoices, payments parents reported, online payments and the WhatsApp / SMS messages sent.</p>
       } @else {
         <p>Monthly invoices for each child, payments and receipts.</p>
       }
@@ -16,12 +16,16 @@
     @if (isIndia) {
       <button [class.active]="tab === 'master'" (click)="setTab('master')"><i class="bi bi-journal-text"></i> Fees Master</button>
       <button [class.active]="tab === 'collection'" (click)="setTab('collection')"><i class="bi bi-cash-stack"></i> Fee Collection</button>
+      <button [class.active]="tab === 'cheques'" (click)="setTab('cheques')"><i class="bi bi-bank"></i> Cheques
+        @if (chequesPending > 0) { <span class="count-dot">{{ chequesPending }}</span> }</button>
     }
     <button [class.active]="tab === 'invoices'" [style.order]="isIndia ? 4 : null" (click)="setTab('invoices')"><i class="bi bi-receipt"></i> Invoices</button>
     <button [class.active]="tab === 'claims'" [style.order]="isIndia ? 5 : null" (click)="setTab('claims')">
       <i class="bi bi-patch-check"></i> To confirm
       @if ((summary?.claimsPending ?? 0) > 0) { <span class="count-dot">{{ summary?.claimsPending }}</span> }
     </button>
+    @if (isIndia) { <button [class.active]="tab === 'online'" style="order: 6" (click)="setTab('online')"><i class="bi bi-phone"></i> Online payments</button> }
+    @if (isIndia) { <button [class.active]="tab === 'whatsapp'" style="order: 7" (click)="setTab('whatsapp')"><i class="bi bi-whatsapp"></i> WhatsApp &amp; SMS</button> }
     @if (!isIndia) { <button [class.active]="tab === 'prices'" (click)="setTab('prices')"><i class="bi bi-card-list"></i> Price lists</button> }
     <button [class.active]="tab === 'deposits'" [style.order]="isIndia ? 3 : null" (click)="setTab('deposits')"><i class="bi bi-safe"></i> Deposits</button>
     @if (!isIndia) {
@@ -34,7 +38,10 @@
   @if (tab === 'prices') { <app-price-lists /> }
   @if (tab === 'master') { <app-fee-structure /> }
   @if (tab === 'collection') { <app-fee-collection [embedded]="true" /> }
+  @if (tab === 'cheques') { <app-fee-cheques (pendingChange)="chequesPending = $event" /> }
   @if (tab === 'deposits') { <app-deposits /> }
+  @if (tab === 'online') { <app-online-payments /> }
+  @if (tab === 'whatsapp') { <app-whatsapp /> }
 
   <!-- ═════════════ Invoices ═════════════ -->
   @if (tab === 'invoices') {
@@ -198,7 +205,7 @@
         <option value="Rejected">Not confirmed</option>
         <option value="">All</option>
       </select>
-      <span class="hint">Parents tell you here when they've paid by transfer. Check your bank, then confirm (records the payment and sends the receipt) or say why not.</span>
+      <span class="hint">Parents tell you here when they've paid by transfer. Check your bank, then confirm (records the payment and sends the receipt) or say why not.@if (isIndia) { For a cheque, confirm only after the bank has cleared it. }</span>
     </div>
 
     @if (claimsLoading) {
@@ -414,6 +421,8 @@
         @if (detailError) { <div class="alert alert-danger py-2">{{ detailError }}</div> }
         @if (detail.status === 'Void') { <div class="alert alert-secondary py-2">Cancelled: {{ detail.voidReason }}</div> }
 
+        @if (detail.combined) { <div class="alert alert-success py-2">All fees were paid together, so they are shown as one invoice. To change something, cancel the receipt in Fee Collection — the separate invoices come back.</div> }
+
         <div class="inv-head">
           <div><span class="cell-sub">Child</span><strong>{{ detail.studentName }}</strong><span class="cell-sub">{{ detail.className ?? 'No class' }}</span></div>
           <div><span class="cell-sub">Fees for</span><strong>{{ detail.monthName }}</strong></div>
@@ -485,14 +494,26 @@
               <div class="cell-sub">Receipt {{ p.receiptNo }} · recorded by {{ p.recordedByName }}</div>
             </div>
             <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="receipt(p.id)" title="Receipt PDF"><i class="bi bi-file-earmark-pdf"></i> Receipt</button>
-            <button class="btn btn-sm btn-link text-danger" (click)="confirmPaymentDelete = p.id" title="Remove payment"><i class="bi bi-trash"></i></button>
+            @if (!detail.combined) {
+              <button class="btn btn-sm btn-link text-danger" (click)="confirmPaymentDelete = p.id" title="Remove payment"><i class="bi bi-trash"></i></button>
+            }
           </div>
-        } @empty { <p class="text-muted">No payments yet.</p> }
+        } @empty { @if (!detail.cheques?.length) { <p class="text-muted">No payments yet.</p> } }
+        @for (c of detail.cheques ?? []; track c.id) {
+          <div class="payment">
+            <i class="bi bi-hourglass-split"></i>
+            <div>
+              <strong>{{ rm(c.amount) }}</strong> · Cheque {{ c.chequeNo }}{{ c.bankName ? ' · ' + c.bankName : '' }}
+              <div class="cell-sub">Received {{ c.receivedOn | date: 'd MMM yyyy' }}, waiting for the bank. No receipt yet.</div>
+            </div>
+            <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="detail = null; setTab('cheques')">Cheques</button>
+          </div>
+        }
 
         @if (editable && detail.balance > 0) {
           <div class="pay-form">
             <div class="form-group">
-              <label for="pay-amt">Amount received (RM)</label>
+              <label for="pay-amt">Amount received</label>
               <input id="pay-amt" type="number" step="0.01" min="0" [(ngModel)]="pay.amount" />
             </div>
             <div class="form-group">
@@ -506,10 +527,20 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="pay-ref">Reference (optional)</label>
-              <input id="pay-ref" type="text" [(ngModel)]="pay.reference" maxlength="100" placeholder="Bank ref / cheque no." />
+              <label for="pay-ref">{{ cheque ? 'Cheque no.' : 'Reference (optional)' }}</label>
+              <input id="pay-ref" type="text" [(ngModel)]="pay.reference" [attr.maxlength]="cheque ? 6 : 100" [placeholder]="cheque ? 'Cheque no. (6 digits)' : 'Bank ref / cheque no.'" />
             </div>
-            <button class="btn btn-success" (click)="recordPayment()" [disabled]="detailSaving"><i class="bi bi-check-lg"></i> Record payment</button>
+            @if (cheque) {
+              <div class="form-group">
+                <label for="pay-bank">Bank</label>
+                <input id="pay-bank" type="text" maxlength="100" [(ngModel)]="pay.bankName" placeholder="e.g. State Bank of India" />
+              </div>
+              <div class="form-group">
+                <label for="pay-chq">Date on the cheque</label>
+                <app-date-input inputId="pay-chq" [(ngModel)]="pay.chequeDate" />
+              </div>
+            }
+            <button class="btn btn-success" (click)="recordPayment()" [disabled]="detailSaving"><i class="bi bi-check-lg"></i> {{ cheque ? 'Save the cheque' : 'Record payment' }}</button>
           </div>
         }
       </div>

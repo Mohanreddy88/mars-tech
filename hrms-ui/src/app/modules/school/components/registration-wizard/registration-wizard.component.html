@@ -5,15 +5,38 @@
       <button class="btn-close-modal" (click)="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
     </div>
 
+    @if (!done) {
     <ol class="steps">
       <li [class.active]="step === 1" [class.done]="step > 1"><span>1</span> Child</li>
       <li [class.active]="step === 2" [class.done]="step > 2"><span>2</span> Parents</li>
       @if (isIndia) { <li [class.active]="step === 3" [class.done]="step > 3"><span>3</span> Fees</li> }
       <li [class.active]="step === lastStep"><span>{{ lastStep }}</span> Check &amp; save</li>
     </ol>
+    }
 
     <div class="modal-form">
       @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+
+      @if (done) {
+        <!-- ── Saved; WhatsApp isn't sending by itself: the office sends "admission confirmed" by hand ── -->
+        <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> {{ done.message }}</div>
+        <p class="mb-2"><i class="bi bi-whatsapp wa-green"></i> <strong>Tell the parents on WhatsApp</strong> — Send opens that parent's chat with the message typed; press Enter there.</p>
+        <div class="wa-manual">
+          @for (m of done.manual; track m.parentId) {
+            <div class="wa-manual-row">
+              <div class="wa-manual-who">
+                <strong>{{ m.parentName }}</strong> <span class="cell-sub">{{ m.relationship }} · {{ m.phone }}</span>
+                <div class="wa-manual-text">{{ m.text }}</div>
+              </div>
+              <a class="btn btn-sm" [class.btn-success]="!opened.has(m.parentId)" [class.btn-outline-success]="opened.has(m.parentId)"
+                 [href]="chatUrl(m)" target="hrms-whatsapp" (click)="opened.add(m.parentId)">
+                <i class="bi" [class.bi-whatsapp]="!opened.has(m.parentId)" [class.bi-check2]="opened.has(m.parentId)"></i>
+                {{ opened.has(m.parentId) ? 'Opened' : 'Send' }}
+              </a>
+            </div>
+          }
+        </div>
+      } @else {
 
       <!-- ── Step 1: child ── -->
       @if (step === 1) {
@@ -47,7 +70,8 @@
           </div>
           <div class="form-group">
             <label for="rg-dob">Date of birth @if (fromTc('dateOfBirth')) { <span class="from-tc">from TC</span> }</label>
-            <app-date-input inputId="rg-dob" [(ngModel)]="child.dateOfBirth" />
+            <app-date-input inputId="rg-dob" [(ngModel)]="child.dateOfBirth" [class.is-invalid]="!!dobError" />
+            @if (dobError) { <div class="field-error"><i class="bi bi-exclamation-circle"></i> {{ dobError }}</div> }
           </div>
           <div class="form-group">
             <label for="rg-gender">Gender @if (fromTc('gender')) { <span class="from-tc">from TC</span> }</label>
@@ -90,32 +114,28 @@
             <label for="rg-med">Medical notes / allergies (optional)</label>
             <textarea id="rg-med" [(ngModel)]="child.medicalNotes" maxlength="1000" rows="2" placeholder="e.g. Peanut allergy — EpiPen in office"></textarea>
           </div>
-          <div class="form-group">
-            <label for="rg-ecn">Emergency contact (optional)</label>
-            <input id="rg-ecn" type="text" [(ngModel)]="child.emergencyContactName" maxlength="150" placeholder="e.g. Grandmother" />
-          </div>
-          <div class="form-group">
-            <label for="rg-ecp">Emergency contact phone</label>
-            <app-phone-input inputId="rg-ecp" [(ngModel)]="child.emergencyContactPhone" />
-          </div>
+          <!-- India: the parents' numbers are asked on the Parents step (an extra contact can be added under Edit) -->
+          @if (!isIndia) {
+            <div class="form-group">
+              <label for="rg-ecn">Emergency contact (optional)</label>
+              <input id="rg-ecn" type="text" [(ngModel)]="child.emergencyContactName" maxlength="150" placeholder="e.g. Grandmother" />
+            </div>
+            <div class="form-group">
+              <label for="rg-ecp">Emergency contact phone</label>
+              <app-phone-input inputId="rg-ecp" [(ngModel)]="child.emergencyContactPhone" />
+            </div>
+          }
         </div>
 
         <!-- India: the rest of the admission form (religion, category, Aadhaar, previous school…) -->
         @if (isIndia && admission) {
-          <button type="button" class="btn btn-sm btn-outline-primary mt-1" (click)="showAdmissionForm = !showAdmissionForm"
-                  [attr.aria-expanded]="showAdmissionForm">
-            <i class="bi" [class.bi-chevron-down]="!showAdmissionForm" [class.bi-chevron-up]="showAdmissionForm"></i>
-            Admission form details (personal details, Aadhaar, previous school…)
-          </button>
-          @if (showAdmissionForm) {
-            <div class="mt-3">
-              @if (admissionOptions) {
-                <app-admission-fields [details]="admission" [options]="admissionOptions" [studentId]="null" [studentName]="child.fullName" />
-              } @else {
-                <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the admission form…</div>
-              }
-            </div>
-          }
+          <div class="mt-2">
+            @if (admissionOptions) {
+              <app-admission-fields [details]="admission" [options]="admissionOptions" [studentId]="null" [studentName]="child.fullName" />
+            } @else {
+              <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the admission form…</div>
+            }
+          </div>
         }
       }
 
@@ -150,6 +170,16 @@
                   <label [for]="'rg-' + s + '-email'">Email</label>
                   <input [id]="'rg-' + s + '-email'" type="email" [(ngModel)]="side[s].email" maxlength="150" />
                 </div>
+                @if (isIndia) {
+                  <div class="form-group">
+                    <label [for]="'rg-' + s + '-qual'">Qualification</label>
+                    <input [id]="'rg-' + s + '-qual'" type="text" [(ngModel)]="side[s].qualification" maxlength="100" placeholder="e.g. B.Tech, Degree, 10th" />
+                  </div>
+                  <div class="form-group">
+                    <label [for]="'rg-' + s + '-occ'">Occupation</label>
+                    <input [id]="'rg-' + s + '-occ'" type="text" [(ngModel)]="side[s].occupation" maxlength="100" placeholder="e.g. Software engineer, Farmer, Homemaker" />
+                  </div>
+                }
                 <div class="form-group checkbox-group">
                   <label class="check">
                     <input type="checkbox" class="form-check-input" [(ngModel)]="side[s].invite" />
@@ -190,102 +220,9 @@
         } @else {
           <label class="check mb-3"><input type="checkbox" [(ngModel)]="fees.enabled" /> Set the fees now</label>
           @if (!fees.enabled) {
-            <div class="cell-sub">You can set them later under Fee Collection → the child → Set fees.</div>
-          } @else if (quoteLoading && !quote) {
-            <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the fee structure…</div>
-          } @else if (quote) {
-            <div class="form-grid">
-              <div class="form-group">
-                <label for="rg-year">Academic year</label>
-                <select id="rg-year" [(ngModel)]="fees.yearId" (ngModelChange)="loadQuote()">
-                  @for (y of quote.years; track y.id) { <option [ngValue]="y.id">{{ y.name }}{{ y.isCurrent ? ' (current)' : '' }}</option> }
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Class</label>
-                <div class="static-value">{{ className(child.classId) }}</div>
-              </div>
-            </div>
-
-            @if (!quote.structure) {
-              <div class="alert alert-warning py-2">
-                There is no fee structure for {{ yearName || 'this year' }} yet. Add it under <strong>Fees Master → Fee Structure</strong>,
-                or untick "Set the fees now".
-              </div>
-            } @else {
-              <div class="form-grid">
-                <div class="form-group">
-                  <label for="rg-tuition">Yearly tuition fee</label>
-                  <input id="rg-tuition" type="number" [(ngModel)]="fees.tuition" min="0" step="100" />
-                  <div class="hint">
-                    @if (quote.tuition != null) { From the fee structure for {{ className(child.classId) }}: {{ quote.tuition | money }}. }
-                    @else { The fee structure has no tuition for this class — type it. }
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label for="rg-disc">Discount on tuition (optional)</label>
-                  <div class="disc-row">
-                    <input id="rg-disc" type="number" [(ngModel)]="fees.discountValue" min="0" />
-                    <div class="mode-switch" role="group" aria-label="Discount as">
-                      <button type="button" [class.active]="fees.discountMode === 'amount'" (click)="fees.discountMode = 'amount'">Amount</button>
-                      <button type="button" [class.active]="fees.discountMode === 'percent'" (click)="fees.discountMode = 'percent'">%</button>
-                    </div>
-                  </div>
-                </div>
-                @if (discountAmount > 0) {
-                  <div class="form-group span-2">
-                    <label for="rg-disc-why">Discount reason</label>
-                    <input id="rg-disc-why" type="text" [(ngModel)]="fees.discountReason" maxlength="200" placeholder="e.g. Sibling, staff child, scholarship" />
-                  </div>
-                }
-                @if (transportItems.length > 0) {
-                  <div class="form-group">
-                    <label for="rg-transport">Transport</label>
-                    <select id="rg-transport" [(ngModel)]="fees.transportItemId">
-                      <option [ngValue]="null">No school transport</option>
-                      @for (t of transportItems; track t.id) { <option [ngValue]="t.id">{{ t.name }} — {{ t.amount | money }} a year</option> }
-                    </select>
-                  </div>
-                }
-                @if (admissionItems.length > 0) {
-                  <div class="form-group span-2">
-                    <label>At admission</label>
-                    @for (i of admissionItems; track i.id) {
-                      <label class="check">
-                        <input type="checkbox" [ngModel]="fees.admissionItemIds.has(i.id!)" (ngModelChange)="toggleAdmissionItem(i.id!, $event)" />
-                        {{ i.name }} — {{ i.amount | money }}{{ i.kind === 'Deposit' ? ' (refundable)' : '' }}
-                      </label>
-                    }
-                  </div>
-                }
-              </div>
-
-              <!-- What the parents pay -->
-              <div class="review fee-summary">
-                <div class="review-row"><span>Tuition fee {{ yearName }}</span><strong>{{ tuitionAmount | money }}</strong></div>
-                @if (discountAmount > 0) {
-                  <div class="review-row"><span>Discount{{ fees.discountReason.trim() ? ' (' + fees.discountReason.trim() + ')' : '' }}</span><strong class="text-success">− {{ discountAmount | money }}</strong></div>
-                }
-                <div class="review-row"><span>Tuition to pay</span><strong>{{ netTuition | money }}</strong></div>
-                @for (t of tuitionTerms; track t.termNo; let i = $index) {
-                  <div class="review-row sub"><span>{{ t.name }} · by {{ t.dueDate | date: 'd MMM yyyy' }}</span><span>{{ tuitionShares[i] | money }}</span></div>
-                }
-                @if (transportAmount > 0) {
-                  <div class="review-row"><span>Transport (collected separately)</span><strong>{{ transportAmount | money }}</strong></div>
-                  @for (t of transportTerms; track t.termNo; let i = $index) {
-                    <div class="review-row sub"><span>{{ t.name }} · by {{ t.dueDate | date: 'd MMM yyyy' }}</span><span>{{ transportShares[i] | money }}</span></div>
-                  }
-                }
-                @for (i of admissionItems; track i.id) {
-                  @if (fees.admissionItemIds.has(i.id!)) {
-                    <div class="review-row"><span>{{ i.name }}{{ i.kind === 'Deposit' ? ' (refundable)' : '' }} · at admission</span><strong>{{ i.amount | money }}</strong></div>
-                  }
-                }
-                <div class="review-row total"><span>Total for the year</span><strong>{{ yearTotal | money }}</strong></div>
-              </div>
-              <div class="hint mt-2">Parents can pay any amount at any time; it clears the earliest term first and the balance is always shown.</div>
-              <label class="check mt-2"><input type="checkbox" [(ngModel)]="fees.sendNow" /> Send the fee invoices to the parents now (app and email)</label>
-            }
+            <div class="cell-sub">You can set them later: Edit the child → Fees, or Fee Collection → the child → Set fee.</div>
+          } @else {
+            <app-fee-plan-form [fees]="fees" />
           }
         }
       }
@@ -313,17 +250,23 @@
           }
           @if (isIndia) {
             <div class="review-row">
-              <span>Fees {{ yearName }}</span>
+              <span>Fees {{ fees.yearName }}</span>
               <strong>
                 @if (fees.done) { Saved }
-                @else if (fees.enabled && quote?.structure) {
-                  {{ yearTotal | money }}
-                  <span class="cell-sub">(tuition {{ netTuition | money }}{{ discountAmount > 0 ? ' after ' + (discountAmount | money) + ' discount' : '' }}{{ transportAmount > 0 ? ', transport ' + (transportAmount | money) : '' }})</span>
+                @else if (fees.enabled && fees.quote?.structure) {
+                  {{ fees.yearTotal | money }}
+                  <span class="cell-sub">(tuition {{ fees.netTuition | money }}{{ fees.discountAmount > 0 ? ' after ' + (fees.discountAmount | money) + ' discount' : '' }}{{ fees.transportAmount > 0 ? ', transport ' + (fees.transportAmount | money) : '' }})</span>
                 } @else { <span class="cell-sub">Set later</span> }
               </strong>
             </div>
           }
         </div>
+        @if (isIndia) {
+          <label class="check mt-3">
+            <input type="checkbox" class="form-check-input" [(ngModel)]="notifyParents" />
+            Send "admission confirmed" to the parents on WhatsApp / SMS (with the admission number)
+          </label>
+        }
         @if (duplicateQuestion) {
           <div class="alert alert-warning py-2 mt-3">
             {{ duplicateQuestion }}
@@ -331,9 +274,13 @@
           </div>
         }
       }
+      }
     </div>
 
     <div class="modal-footer-row">
+      @if (done) {
+        <button class="btn btn-primary ms-auto" (click)="close()">Done</button>
+      } @else {
       @if (step > 1) { <button class="btn btn-secondary me-auto" (click)="back()" [disabled]="saving"><i class="bi bi-arrow-left"></i> Back</button> }
       <button class="btn btn-outline-secondary" (click)="close()" [disabled]="saving">Cancel</button>
       @if (step < lastStep) {
@@ -343,6 +290,7 @@
           @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
           <i class="bi bi-check2-circle"></i> {{ isIndia ? 'Save admission' : 'Save registration' }}
         </button>
+      }
       }
     </div>
   </div>

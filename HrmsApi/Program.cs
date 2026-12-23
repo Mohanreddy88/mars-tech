@@ -178,41 +178,31 @@ builder.Services.AddAuthentication(options =>
                 return;
             }
 
-            // One login at a time: a company user's token must carry their current session id.
+            // The browser / phone this token belongs to must still be signed in (it ends on logout or a new
+            // password). A user can be signed in on several at once.
             // (Super Admin portal logins use the master database and are not limited here.)
             var principal = ctx.Principal;
             if (principal == null || principal.IsInRole(PlatformController.SuperAdminRole)) return;
             if (!int.TryParse(principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId)) return;
 
             var db = ctx.HttpContext.RequestServices.GetRequiredService<HrmsDbContext>();
-            var current = await db.Users.AsNoTracking()
-                .Where(u => u.Id == userId)
-                .Select(u => new { u.CurrentSessionId })
-                .FirstOrDefaultAsync();
-            if (current == null)
+            if (!await LoginSessions.IsSignedInAsync(db, userId, principal.FindFirst(TokenService.SessionClaim)?.Value))
             {
-                ctx.Fail("User no longer exists.");
-                return;
-            }
-            // No session recorded yet (logged in before this rule existed): allow until the next login.
-            if (current.CurrentSessionId != null
-                && principal.FindFirst(TokenService.SessionClaim)?.Value != current.CurrentSessionId)
-            {
-                ctx.HttpContext.Items["SessionReplaced"] = true;
-                ctx.Fail("Signed in elsewhere.");
+                ctx.HttpContext.Items["SessionEnded"] = true;
+                ctx.Fail("Signed out.");
             }
         },
         // Tell the browser why, so it can explain the sign-out instead of showing errors.
         OnChallenge = async ctx =>
         {
-            if (ctx.HttpContext.Items.ContainsKey("SessionReplaced"))
+            if (ctx.HttpContext.Items.ContainsKey("SessionEnded"))
             {
                 ctx.HandleResponse();
                 ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await ctx.Response.WriteAsJsonAsync(new
                 {
-                    code    = "session_replaced",
-                    message = "You were signed out because your account signed in on another device or browser."
+                    code    = "session_ended",
+                    message = "You were signed out because the password was changed or this login was ended. Please sign in again."
                 });
             }
         }
@@ -267,6 +257,21 @@ builder.Services.AddScoped<IMediaStore, MediaStore>();   // class story photos /
 builder.Services.AddScoped<ICompanySettingsService, CompanySettingsService>();
 builder.Services.AddSingleton<IPushService, PushService>();   // off until Firebase credentials are configured
 builder.Services.AddSingleton<IAssistantAi, AssistantAi>();   // AI chatbot answers: off until ANTHROPIC_API_KEY is set
+// Online fee payments (India): each school's own Razorpay keys, stored encrypted in its database
+builder.Services.AddHttpClient(RazorpayApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IRazorpayApi, RazorpayApi>();
+builder.Services.AddScoped<OnlineFeePayments>();
+// WhatsApp messages to parents (India): each school's own WhatsApp Business number, token stored encrypted
+builder.Services.AddHttpClient(WhatsAppCloudApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IWhatsAppApi, WhatsAppCloudApi>();
+builder.Services.AddScoped<WhatsAppNotices>();
+// SMS to parents (India): each school's own MSG91 account, when WhatsApp can't deliver or as well; auth key encrypted
+builder.Services.AddHttpClient(Msg91Api.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<ISmsApi, Msg91Api>();
+builder.Services.AddScoped<SmsNotices>();
+builder.Services.AddSingleton<WhatsAppSender>();
+builder.Services.AddSingleton<IWhatsAppKick>(sp => sp.GetRequiredService<WhatsAppSender>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WhatsAppSender>());
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddSignalR();                                   // live school messages (/api/hubs/chat)

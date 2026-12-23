@@ -232,7 +232,7 @@ public class DashboardController : ControllerBase
         var today = DateTime.Now.Date;   // container runs in Asia/Kuala_Lumpur
         var people = await _db.Employees
             .Where(e => e.IsActive && e.DateOfBirth != null)
-            .Select(e => new { e.Id, e.Name, e.EmployeeCode, e.ProfilePicture, e.DateOfBirth,
+            .Select(e => new { e.Id, e.Name, e.EmployeeCode, e.ProfilePicture, e.Gender, e.DateOfBirth,
                                Department = e.Department != null ? e.Department.Name : null })
             .ToListAsync();
 
@@ -251,7 +251,7 @@ public class DashboardController : ControllerBase
             if (last > today) last = InYear(dob, today.Year - 1);
             return new
             {
-                p.Id, p.Name, p.EmployeeCode, p.ProfilePicture, p.Department,
+                p.Id, p.Name, p.EmployeeCode, p.ProfilePicture, p.Gender, p.Department,
                 birthday  = $"{dob:dd MMM}",
                 nextDate  = next,
                 daysUntil = (next - today).Days,
@@ -265,10 +265,10 @@ public class DashboardController : ControllerBase
             employeesWithDob = people.Count,
             upcoming = list.Where(x => x.daysUntil <= upcomingDays)
                            .OrderBy(x => x.daysUntil).ThenBy(x => x.Name)
-                           .Select(x => new { x.Id, x.Name, x.EmployeeCode, x.ProfilePicture, x.Department, x.birthday, x.daysUntil }),
+                           .Select(x => new { x.Id, x.Name, x.EmployeeCode, x.ProfilePicture, x.Gender, x.Department, x.birthday, x.daysUntil }),
             recent   = list.Where(x => x.daysAgo >= 1 && x.daysAgo <= recentDays)
                            .OrderBy(x => x.daysAgo).ThenBy(x => x.Name)
-                           .Select(x => new { x.Id, x.Name, x.EmployeeCode, x.ProfilePicture, x.Department, x.birthday, x.daysAgo })
+                           .Select(x => new { x.Id, x.Name, x.EmployeeCode, x.ProfilePicture, x.Gender, x.Department, x.birthday, x.daysAgo })
         });
     }
 }

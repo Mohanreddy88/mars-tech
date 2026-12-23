@@ -30,7 +30,7 @@ interface Field { label: string; value: string | null | undefined; }
       } @else {
         <!-- Head card: photo, name, admission no., class -->
         <div class="profile-head">
-          <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [size]="84" />
+          <app-school-avatar kind="students" [id]="s.id" [version]="s.photoUpdatedAt" [name]="s.fullName" [gender]="s.gender" [size]="84" />
           <div class="head-main">
             <h3>{{ s.fullName }}
               @if (s.isActive) { <span class="badge bg-success-subtle text-success">Studying</span> }
@@ -62,7 +62,7 @@ interface Field { label: string; value: string | null | undefined; }
             <h5><i class="bi bi-people"></i> Parents</h5>
             @for (p of s.parents; track p.id) {
               <div class="person">
-                <app-school-avatar kind="parents" [id]="p.id" [version]="p.photoUpdatedAt" [name]="p.fullName" [size]="40" />
+                <app-school-avatar kind="parents" [id]="p.id" [version]="p.photoUpdatedAt" [name]="p.fullName" [gender]="p.relationship" [size]="40" />
                 <div>
                   <strong>{{ p.fullName }}</strong> <span class="muted">({{ p.relationship }})</span>
                   <div class="muted">
@@ -210,7 +210,7 @@ export class StudentProfileComponent implements OnInit {
       { label: this.isIndia ? 'Date of admission' : 'Joined on', value: this.date(s.joinedOn) },
       { label: 'Class teacher', value: s.classTeacherName },
       ...(this.isIndia ? [] : [{ label: 'Session', value: s.sessionType }]),
-      { label: 'Emergency contact', value: [s.emergencyContactName, s.emergencyContactPhone ? formatPhone(s.emergencyContactPhone) : null].filter(Boolean).join(' · ') },
+      ...(this.isIndia ? [] : [{ label: 'Emergency contact', value: [s.emergencyContactName, s.emergencyContactPhone ? formatPhone(s.emergencyContactPhone) : null].filter(Boolean).join(' · ') }]),
       { label: 'Medical notes', value: s.medicalNotes },
       { label: 'Notes', value: s.notes },
     ];

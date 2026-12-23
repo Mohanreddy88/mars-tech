@@ -1,5 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { SchoolService } from '../../../../core/services/school.service';
+import { photoUrl } from '../../../../core/utils/photo-url';
+import { defaultAvatar } from '../../../../core/avatar';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -16,6 +18,8 @@ interface DashboardData {
     designation: string;
     departmentName: string;
     joinDate: string;
+    gender?: string | null;
+    profilePicture?: string | null;
   };
   stats: {
     totalLeaveBalance: number;
@@ -121,8 +125,9 @@ export class EmployeeDashboardComponent implements OnInit {
 
   firstName(name: string): string { return (name ?? '').trim().split(/\s+/)[0] ?? ''; }
 
-  initials(name: string): string {
-    return (name ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  /** The employee's photo, else the drawn picture for their gender. */
+  avatarOf(e: { gender?: string | null; profilePicture?: string | null }): string {
+    return photoUrl(e.profilePicture) ?? defaultAvatar('staff', e.gender);
   }
 
   loadDashboard(): void {

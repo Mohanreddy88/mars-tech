@@ -2,7 +2,7 @@ import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { AcademicYear, AcademicYearsResponse, AdmissionService, PromotionAction, PromotionView } from '../../../../core/services/admission.service';
+import { AcademicYear, AcademicYearsResponse, AdmissionService, PromotionAction, PromotionOverview, PromotionView } from '../../../../core/services/admission.service';
 import { SchoolService, SchoolClass } from '../../../../core/services/school.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
@@ -96,9 +96,46 @@ export class AcademicYearComponent implements OnInit {
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
   }
 
+  // ── Promote whole school ──
+  overview: PromotionOverview | null = null;
+  confirmAll = false;
+  overviewError = '';
+  promotingAll = false;
+
+  get undecidedTotal(): number {
+    return (this.overview?.classes ?? []).filter(c => c.toClassId).reduce((n, c) => n + Math.max(0, c.children - c.decided), 0);
+  }
+  get stuckClasses(): string[] {
+    return (this.overview?.classes ?? []).filter(c => !c.toClassId && c.children > c.decided).map(c => c.name);
+  }
+
+  loadOverview(): void {
+    if (!this.current || !this.next) { this.overview = null; return; }
+    this.overviewError = '';
+    this.admission.promotionOverview().subscribe({
+      next: o => { this.overview = o; this.cdr.markForCheck(); },
+      error: err => { this.overview = null; this.overviewError = err?.error?.message ?? 'Could not load the classes.'; this.cdr.markForCheck(); }
+    });
+  }
+
+  promoteAll(): void {
+    this.confirmAll = false;
+    this.promotingAll = true;
+    this.admission.promoteAll().subscribe({
+      next: r => {
+        this.promotingAll = false;
+        this.toast.success('Promotion', `${r.promoted} child(ren) in ${r.classes} class(es) promoted to the next class.` +
+          (r.skipped.length ? ` Not done: ${r.skipped.join(', ')} — decide by hand.` : ''));
+        this.load();
+        if (this.classId) this.loadPromotion();
+      },
+      error: err => { this.promotingAll = false; this.toast.error('Promotion', err?.error?.message ?? 'Could not promote.'); this.cdr.markForCheck(); }
+    });
+  }
+
   load(): void {
     this.admission.years().subscribe({
-      next: d => { this.data = d; this.loading = false; this.cdr.markForCheck(); },
+      next: d => { this.data = d; this.loading = false; this.loadOverview(); this.cdr.markForCheck(); },
       error: err => { this.loading = false; this.toast.error('Academic Year', err?.error?.message ?? 'Could not load the years.'); this.cdr.markForCheck(); }
     });
   }

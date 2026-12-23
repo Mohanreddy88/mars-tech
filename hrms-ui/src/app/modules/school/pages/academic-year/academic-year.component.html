@@ -74,8 +74,45 @@
       } @else if (!next) {
         <p class="text-muted mb-0">Add the next year (after {{ current.name }}) first, then promote each class into it.</p>
       } @else {
-        <p class="text-muted small">From <strong>{{ current.name }}</strong> to <strong>{{ next.name }}</strong>. Choose a class, decide for each child,
-          and save. Children move to their new class when you make {{ next.name }} current.</p>
+        <p class="text-muted small">From <strong>{{ current.name }}</strong> to <strong>{{ next.name }}</strong>. Children move to their new class
+          when you make {{ next.name }} current.</p>
+
+        <!-- Whole school in one go -->
+        <div class="whole-school">
+          <div class="ws-head">
+            <div>
+              <strong><i class="bi bi-stars"></i> Promote whole school</strong>
+              <div class="cell-sub">Every child without a decision goes up to the next class (for example UKG-A → 1st-A).
+                Mark the children who are kept back or leaving first — in the class list below — or change them afterwards.</div>
+            </div>
+            <button class="btn btn-primary" (click)="confirmAll = true" [disabled]="promotingAll || !undecidedTotal">
+              @if (promotingAll) { <span class="spinner-border spinner-border-sm me-1"></span> } <i class="bi bi-arrow-up-circle"></i>
+              Promote {{ undecidedTotal }} child{{ undecidedTotal === 1 ? '' : 'ren' }}
+            </button>
+          </div>
+          @if (overviewError) { <div class="alert alert-warning py-2 mt-2 mb-0">{{ overviewError }}</div> }
+          @if (overview; as o) {
+            <div class="ws-grid">
+              @for (c of o.classes; track c.id) {
+                @if (c.children) {
+                  <button type="button" class="ws-class" [class.done]="c.decided >= c.children" [class.stuck]="!c.toClassId && c.decided < c.children"
+                          (click)="classId = c.id; loadPromotion()" [title]="'Open ' + c.name">
+                    <span class="ws-from">{{ c.name }}</span>
+                    <i class="bi bi-arrow-right"></i>
+                    <span class="ws-to">{{ c.toClassName ?? 'choose by hand' }}</span>
+                    <span class="ws-count">{{ c.decided }}/{{ c.children }}</span>
+                  </button>
+                }
+              }
+            </div>
+            @if (stuckClasses.length) {
+              <div class="cell-sub mt-2"><i class="bi bi-info-circle"></i> {{ stuckClasses.join(', ') }}: no next class found (e.g. the last class,
+                or the class has no standard set). Open the class below and decide by hand.</div>
+            }
+          }
+        </div>
+
+        <p class="text-muted small mt-3 mb-2">Or one class at a time: choose a class, decide for each child, and save.</p>
         <div class="filters-row">
           <select [(ngModel)]="classId" (ngModelChange)="loadPromotion()" aria-label="Class">
             <option [ngValue]="null">— Choose a class —</option>
@@ -157,6 +194,10 @@
     </div>
   }
 </div>
+
+<app-confirm-modal [show]="confirmAll" title="Promote whole school"
+  [message]="'Promote ' + undecidedTotal + ' child(ren) to the next class for ' + (next?.name ?? '') + '? Children already decided (kept back, left, or promoted elsewhere) are not changed. They move when you make ' + (next?.name ?? 'the next year') + ' current.'"
+  confirmText="Promote" variant="info" (confirmed)="promoteAll()" (cancelled)="confirmAll = false"></app-confirm-modal>
 
 @if (yearForm; as f) {
   <div class="modal-overlay" (click)="yearForm = null">

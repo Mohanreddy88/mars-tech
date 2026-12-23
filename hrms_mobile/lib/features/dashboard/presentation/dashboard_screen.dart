@@ -14,6 +14,7 @@ import '../../notifications/presentation/notifications_screen.dart';
 import '../../school/data/school_repository.dart';
 import '../data/dashboard_models.dart';
 import '../data/dashboard_repository.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -328,16 +329,7 @@ class _GreetingCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-            child: Text(
-              employee.firstName.isEmpty
-                  ? '?'
-                  : employee.firstName[0].toUpperCase(),
-              style: text.titleLarge?.copyWith(color: scheme.onPrimary),
-            ),
-          ),
+          PersonAvatar(kind: AvatarKind.staff, gender: employee.gender, radius: 26),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
-      <p>Enter each subject's marks, then see the class results and print progress cards, the date sheet and hall tickets.</p>
+      <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards and the date sheet. Empty marks lists for teachers are in their own tab.</p>
     </div>
   </div>
   }
@@ -26,6 +26,7 @@
       <div class="view-tabs" role="tablist">
         <button role="tab" [class.active]="tab === 'enter'" [attr.aria-selected]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
         <button role="tab" [class.active]="tab === 'results'" [attr.aria-selected]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
+        <button role="tab" [class.active]="tab === 'blank'" [attr.aria-selected]="tab === 'blank'" (click)="setTab('blank')"><i class="bi bi-file-earmark-ruled"></i> Empty marks list</button>
       </div>
       <div class="filters-row">
         <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" aria-label="Class">
@@ -37,51 +38,153 @@
         </select>
       </div>
 
-      @if (tab === 'enter') {
-        @if (subjects.length === 0) {
-          <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>. }</div>
+      @if (tab === 'blank') {
+        @if (!examId || !classId) {
+          <div class="alert alert-info">Choose the class and the exam.</div>
+        } @else if (!blank) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        } @else if (!blank.subjects.length) {
+          <div class="alert alert-info">This class has no subjects yet.</div>
         } @else {
-          <div class="subject-tabs">
-            @for (s of subjects; track s.subjectId) {
-              <button [class.on]="subjectId === s.subjectId" (click)="subjectId = s.subjectId; onSubjectChange()">{{ s.name }}</button>
-            }
+          <div class="table-card p-3 blank-card">
+            <p class="mb-3">An empty list of the class's children (roll no., admission no., name) with boxes for the marks,
+              for the teachers to fill in and give back. {{ blank.children }} {{ blank.children === 1 ? 'child' : 'children' }} in the class.</p>
+            <div class="blank-form">
+              <label for="bl-subject">Subject</label>
+              <select id="bl-subject" class="form-select" [(ngModel)]="blankSubject" aria-label="Subject">
+                <option [ngValue]="null">All subjects on one sheet</option>
+                @for (s of blank.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+              </select>
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-primary" (click)="blankList('pdf')" [disabled]="busy !== ''">
+                  @if (busy === 'blank-pdf') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-pdf"></i> }
+                  PDF to print
+                </button>
+                <button class="btn btn-outline-primary" (click)="blankList('xlsx')" [disabled]="busy !== ''">
+                  @if (busy === 'blank-xlsx') { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-file-earmark-spreadsheet"></i> }
+                  Excel to share
+                </button>
+              </div>
+            </div>
           </div>
-          @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
-          @if (sheet; as sh) {
+        }
+      }
+
+      @if (tab === 'enter') {
+        @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
+        @if (grid; as g) {
+          @if (g.subjects.length === 0) {
+            <div class="alert alert-info">This class has no subjects yet.@if (mine.isAdmin) { Add them under <a routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>. }</div>
+          } @else {
             <div class="table-card">
-              <div class="d-flex align-items-center px-3 pt-3 flex-wrap gap-2">
-                <strong>{{ sh.exam.name }} · out of {{ sh.exam.maxMarks }}</strong>
-                <span class="cell-sub">{{ entered }} of {{ rows.length }} entered</span>
-                @if (sh.exam.isLocked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
-                <button class="btn btn-primary btn-sm ms-auto" (click)="saveMarks()" [disabled]="saving || !dirty || sh.exam.isLocked">
+              <div class="sheet-bar">
+                <div>
+                  <strong>{{ g.exam.name }}</strong>
+                  <span class="cell-sub">
+                    · out of {{ g.exam.maxMarks }}
+                    @if (split) { · internal {{ g.exam.internalPercent }}% + written {{ 100 - g.exam.internalPercent }}% }
+                    · pass {{ g.passPercent }}% · {{ completeRows }} of {{ rows.length }} complete
+                  </span>
+                </div>
+                @if (locked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
+                <select class="form-select form-select-sm only-subject" [(ngModel)]="onlySubject" aria-label="Subjects shown">
+                  <option [ngValue]="null">All subjects</option>
+                  @for (s of g.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }} only</option> }
+                </select>
+                @if (!locked && rows.length) {
+                  <div class="class-days">
+                    <label for="class-days">Working days</label>
+                    <input id="class-days" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="classDays" (keydown.enter)="fillWorkingDays()" placeholder="100" />
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="fillWorkingDays()" [disabled]="!classDays.trim()">Fill for all</button>
+                  </div>
+                }
+                <button class="btn btn-primary btn-sm" (click)="askSave()" [disabled]="saving || locked">
                   @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save marks
                 </button>
               </div>
-              <table class="table align-middle mb-0 mt-2 marks-table">
-                <thead><tr><th>Roll</th><th>Child</th><th>Marks</th><th>Absent</th></tr></thead>
-                <tbody>
-                  @for (r of rows; track r.id; let i = $index) {
+              @if (split && g.internalFrom.length) {
+                <div class="sheet-note"><i class="bi bi-magic"></i> Internal marks are filled in from {{ g.internalFrom.join(', ') }} (shown in grey) — change any you need.</div>
+              }
+              <div class="sheet-wrap">
+                <table class="marks-sheet">
+                  <thead>
                     <tr>
-                      <td class="text-muted">{{ r.roll ?? '—' }}</td>
-                      <td><strong>{{ r.name }}</strong> @if (r.admissionNo) { <span class="cell-sub">#{{ r.admissionNo }}</span> }</td>
-                      <td>
-                        <input [id]="'mk-' + i" type="number" min="0" [max]="sh.exam.maxMarks" step="0.5" [(ngModel)]="r.marks"
-                               (ngModelChange)="changed(r)" (keydown.enter)="next($event, i)" [disabled]="r.absent || sh.exam.isLocked"
-                               [class.is-invalid]="invalid(r)" [attr.aria-label]="'Marks of ' + r.name" />
-                        <span class="cell-sub"> / {{ sh.exam.maxMarks }}</span>
-                      </td>
-                      <td><input type="checkbox" [(ngModel)]="r.absent" (ngModelChange)="changed(r)" [disabled]="sh.exam.isLocked" [attr.aria-label]="r.name + ' absent'" /></td>
+                      <th class="stick s1" [attr.rowspan]="split ? 2 : 1">Roll</th>
+                      <th class="stick s2" [attr.rowspan]="split ? 2 : 1">Child</th>
+                      @for (s of shownSubjects; track s.id) {
+                        <th class="subj" [attr.colspan]="split ? 2 : 1" [title]="s.name">
+                          {{ s.code || s.name }}@if (!s.countsInTotal) { <span class="hash" title="Not added to the total">#</span> }
+                          @if (!split) { <span class="max">/{{ s.maxMarks }}</span> }
+                        </th>
+                      }
+                      <th class="subj" [attr.rowspan]="split ? 2 : 1" title="For the progress card: days present / working days, from the start of the year up to this exam">Attendance<div class="max">present / working</div></th>
+                      <th class="sum" [attr.rowspan]="split ? 2 : 1">Total</th>
+                      <th class="sum" [attr.rowspan]="split ? 2 : 1">GPA</th>
                     </tr>
-                  } @empty {
-                    <tr><td colspan="4" class="text-muted">No children in this class.</td></tr>
-                  }
-                </tbody>
-              </table>
-              <div class="p-3 cell-sub">Press Enter to move to the next child. Leave the box empty when the marks aren't known yet.</div>
+                    @if (split) {
+                      <tr>
+                        @for (s of shownSubjects; track s.id) {
+                          <th class="part">Int /{{ s.internalMax }}</th>
+                          <th class="part">Wri /{{ s.writtenMax }}</th>
+                        }
+                      </tr>
+                    }
+                  </thead>
+                  <tbody>
+                    @for (r of rows; track r.id; let i = $index) {
+                      @let res = rowResult(r);
+                      <tr>
+                        <td class="stick s1 text-muted">{{ r.roll ?? '—' }}</td>
+                        <td class="stick s2"><span class="who"><app-school-avatar kind="students" [id]="r.id" [version]="r.photoUpdatedAt" [name]="r.name" [gender]="r.gender" [size]="26" /><span><span class="name">{{ r.name }}</span>@if (r.admissionNo) { <span class="cell-sub"> #{{ r.admissionNo }}</span> }</span></span></td>
+                        @for (s of shownSubjects; track s.id; let j = $index) {
+                          @let c = cell(r, s);
+                          @if (split) {
+                            <td class="box" [class.fail]="res.failed.has(s.id)">
+                              <input [id]="'g-' + i + '-' + col(j, 'internal')" type="text" inputmode="decimal" autocomplete="off"
+                                     [(ngModel)]="c.internal" (ngModelChange)="changed(c, 'internal')" (keydown)="move($event, i, col(j, 'internal'))"
+                                     [disabled]="locked || isAbsent(c)" [class.bad]="badInternal(c, s)" [class.suggested]="c.suggested"
+                                     [attr.aria-label]="s.name + ' internal marks of ' + r.name" />
+                            </td>
+                          }
+                          <td class="box" [class.fail]="res.failed.has(s.id)">
+                            <input [id]="'g-' + i + '-' + col(j, 'main')" type="text" inputmode="decimal" autocomplete="off"
+                                   [(ngModel)]="c.main" (ngModelChange)="changed(c, 'main')" (keydown)="move($event, i, col(j, 'main'))"
+                                   [disabled]="locked" [class.bad]="badMain(c, s)" [class.absent]="isAbsent(c)"
+                                   [attr.aria-label]="s.name + (split ? ' written' : '') + ' marks of ' + r.name" />
+                          </td>
+                        }
+                        <td class="box days">
+                          <input [id]="'g-' + i + '-' + dayCol" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="r.present" (ngModelChange)="dirty = true"
+                                 (keydown)="move($event, i, dayCol)" [disabled]="locked" [class.bad]="badDays(r)" [placeholder]="r.registerWorking && !r.working.trim() ? r.registerPresent : ''"
+                                 [attr.aria-label]="'Days present of ' + r.name" /><span>/</span><input
+                                 [id]="'g-' + i + '-' + (dayCol + 1)" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="r.working" (ngModelChange)="dirty = true"
+                                 (keydown)="move($event, i, dayCol + 1)" [disabled]="locked" [class.bad]="badDays(r)" [placeholder]="!r.present.trim() && r.registerWorking || ''"
+                                 [attr.aria-label]="'Working days of ' + r.name" />
+                        </td>
+                        <td class="sum">{{ res.total }}<span class="cell-sub">/{{ res.max }}</span></td>
+                        <td class="sum">
+                          @if (res.gpa != null) { <strong>{{ res.gpa }}</strong> @if (res.failed.size) { <span class="fail-mark" title="Failed in a subject">*</span> } }
+                          @else { <span class="text-muted">—</span> }
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td [attr.colspan]="5 + shownSubjects.length * (split ? 2 : 1)" class="text-muted p-3">No children in this class.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="sheet-help cell-sub">
+                Type the marks, or <strong>AB</strong> for absent. Enter / ↓ goes to the next child, Tab to the next box.
+                Leave a box empty while the marks aren't known. <span class="fail-mark">Red</span> = below the pass mark;
+                <strong>#</strong> = not added to the total.
+                <strong>Attendance</strong> (e.g. 90 / 100) is printed on the progress card; left empty, the card counts from the daily attendance (shown in grey).
+              </div>
             </div>
           }
+        } @else if (!sheetError && examId) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
         }
-      } @else {
+      } @else if (tab === 'results') {
         @if (results; as rs) {
           @if (summary; as sm) {
             <div class="stat-tiles">
@@ -105,7 +208,6 @@
               <button class="btn btn-sm btn-outline-primary" (click)="cards()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Year's progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="dateSheet()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Date sheet</button>
-              <button class="btn btn-sm btn-outline-primary" (click)="halls()" [disabled]="busy !== ''"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
               <button class="btn btn-sm btn-outline-primary" (click)="excel()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</button>
               @if (busy) { <span class="spinner-border spinner-border-sm text-primary"></span> }
             </div>
@@ -123,7 +225,7 @@
                 @for (r of rs.results; track r.studentId) {
                   <tr>
                     <td><strong>{{ r.rank ?? '—' }}</strong></td>
-                    <td class="nowrap">{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</td>
+                    <td class="nowrap"><span class="who"><app-school-avatar kind="students" [id]="r.studentId" [version]="rs.photos?.[r.studentId]" [name]="r.fullName" [gender]="r.gender" [size]="30" /><span>{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</span></span></td>
                     @for (s of r.subjects; track s.subjectId) {
                       <td class="text-center">
                         @if (s.absent) { <span class="tag warn">AB</span> }
@@ -138,8 +240,7 @@
                     <td><input type="text" class="remark" [(ngModel)]="remarks[r.studentId]" (ngModelChange)="remarksDirty = true" maxlength="300"
                                placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" /></td>
                     <td class="nowrap">
-                      <button class="btn btn-sm btn-outline-primary me-1" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
-                      <button class="btn btn-sm btn-outline-secondary" (click)="halls(r.studentId, r.fullName)" title="Hall ticket" [attr.aria-label]="'Hall ticket of ' + r.fullName"><i class="bi bi-ticket-perforated"></i></button>
+                      <button class="btn btn-sm btn-outline-primary" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
                     </td>
                   </tr>
                 }
@@ -157,3 +258,14 @@
     }
   }
 </div>
+
+<app-confirm-modal
+  [show]="confirmSave"
+  title="Save marks"
+  [message]="saveMessage"
+  confirmText="Yes, save marks"
+  cancelText="Cancel"
+  variant="info"
+  (confirmed)="confirmSaveGrid()"
+  (cancelled)="cancelSave()">
+</app-confirm-modal>

@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/profile_models.dart';
 import '../data/profile_repository.dart';
+import '../../../core/widgets/person_avatar.dart';
 
 /// Profile tab: employee details from HR, edit phone / bank details,
 /// change password, sign out.
@@ -94,7 +95,7 @@ class ProfileScreen extends ConsumerWidget {
           children: [
             // Admin logins have no employee record: just the account.
             if (isAdmin) ...[
-              _AccountHeader(title: session?.username ?? '', subtitle: 'Administrator'),
+              _AccountHeader(title: session?.username ?? '', subtitle: 'Administrator', kind: AvatarKind.admin),
               const SizedBox(height: 16),
               account,
             ] else
@@ -138,7 +139,7 @@ class _ProfileDetails extends ConsumerWidget {
 
     return Column(
       children: [
-        _AccountHeader(title: p.name, subtitle: job),
+        _AccountHeader(title: p.name, subtitle: job, gender: p.gender),
         const SizedBox(height: 16),
         account,
         const SizedBox(height: 12),
@@ -193,10 +194,12 @@ class _ProfileDetails extends ConsumerWidget {
 }
 
 class _AccountHeader extends StatelessWidget {
-  const _AccountHeader({required this.title, required this.subtitle});
+  const _AccountHeader({required this.title, required this.subtitle, this.kind = AvatarKind.staff, this.gender});
 
   final String title;
   final String subtitle;
+  final AvatarKind kind;
+  final String? gender;
 
   @override
   Widget build(BuildContext context) {
@@ -207,12 +210,7 @@ class _AccountHeader extends StatelessWidget {
       decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.15),
-            child: Text(title.isEmpty ? '?' : title[0].toUpperCase(),
-                style: text.headlineSmall?.copyWith(color: scheme.onPrimary)),
-          ),
+          PersonAvatar(kind: kind, gender: gender, radius: 28),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

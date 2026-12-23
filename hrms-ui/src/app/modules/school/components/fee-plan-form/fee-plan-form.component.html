@@ -1,0 +1,99 @@
+<!-- The shared form styles sit under .modal-form; the page's own doesn't reach this component. -->
+<div class="modal-form embedded">
+@if (fees.error) { <div class="alert alert-danger py-2 mb-3">{{ fees.error }}</div> }
+@if (fees.loading && !fees.quote) {
+  <div class="text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span> Loading the fee structure…</div>
+} @else if (fees.quote; as quote) {
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="fp-year">Academic year</label>
+      <select id="fp-year" [(ngModel)]="fees.yearId" (ngModelChange)="fees.load()">
+        @for (y of quote.years; track y.id) { <option [ngValue]="y.id">{{ y.name }}{{ y.isCurrent ? ' (current)' : '' }}</option> }
+      </select>
+    </div>
+    <div class="form-group">
+      <span class="label">Class</span>
+      <div class="static-value">{{ (fees.className || 'No class yet') }}</div>
+    </div>
+  </div>
+
+  @if (!quote.structure) {
+    <div class="alert alert-warning py-2">
+      There is no fee structure for {{ fees.yearName || 'this year' }} yet. Add it under <strong>Fees Master → Fee Structure</strong>.
+    </div>
+  } @else {
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="fp-tuition">Yearly tuition fee</label>
+        <input id="fp-tuition" type="number" [(ngModel)]="fees.tuition" min="0" step="100" />
+        <div class="hint">
+          @if (quote.tuition != null) { From the fee structure for {{ (fees.className || 'No class yet') }}: {{ quote.tuition | money }}. }
+          @else { The fee structure has no tuition for this class — type it. }
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="fp-disc">Discount on tuition (optional)</label>
+        <div class="disc-row">
+          <input id="fp-disc" type="number" [(ngModel)]="fees.discountValue" min="0" />
+          <div class="mode-switch" role="group" aria-label="Discount as">
+            <button type="button" [class.active]="fees.discountMode === 'amount'" (click)="fees.discountMode = 'amount'">Amount</button>
+            <button type="button" [class.active]="fees.discountMode === 'percent'" (click)="fees.discountMode = 'percent'">%</button>
+          </div>
+        </div>
+      </div>
+      @if (fees.discountAmount > 0) {
+        <div class="form-group span-2">
+          <label for="fp-disc-why">Discount reason</label>
+          <input id="fp-disc-why" type="text" [(ngModel)]="fees.discountReason" maxlength="200" placeholder="e.g. Sibling, staff child, scholarship" />
+        </div>
+      }
+      @if (fees.transportItems.length > 0) {
+        <div class="form-group">
+          <label for="fp-transport">Transport</label>
+          <select id="fp-transport" [(ngModel)]="fees.transportItemId">
+            <option [ngValue]="null">No school transport</option>
+            @for (t of fees.transportItems; track t.id) { <option [ngValue]="t.id">{{ t.name }} — {{ t.amount | money }} a year</option> }
+          </select>
+        </div>
+      }
+      @if (fees.admissionItems.length > 0) {
+        <div class="form-group span-2">
+          <span class="label">At admission — untick what the child doesn't pay</span>
+          @for (i of fees.admissionItems; track i.id) {
+            <label class="check">
+              <input type="checkbox" [ngModel]="fees.admissionItemIds.has(i.id!)" (ngModelChange)="fees.toggleAdmissionItem(i.id!, $event)" />
+              {{ i.name }} — {{ i.amount | money }}{{ i.kind === 'Deposit' ? ' (refundable)' : '' }}
+            </label>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- What the parents pay -->
+    <div class="review fee-summary">
+      <div class="review-row"><span>Tuition fee {{ fees.yearName }}</span><strong>{{ fees.tuitionAmount | money }}</strong></div>
+      @if (fees.discountAmount > 0) {
+        <div class="review-row"><span>Discount{{ fees.discountReason.trim() ? ' (' + fees.discountReason.trim() + ')' : '' }}</span><strong class="text-success">− {{ fees.discountAmount | money }}</strong></div>
+      }
+      <div class="review-row"><span>Tuition to pay</span><strong>{{ fees.netTuition | money }}</strong></div>
+      @for (t of fees.tuitionTerms; track t.termNo; let i = $index) {
+        <div class="review-row sub"><span>{{ t.name }} · by {{ t.dueDate | date: 'd MMM yyyy' }}</span><span>{{ fees.tuitionShares[i] | money }}</span></div>
+      }
+      @if (fees.transportAmount > 0) {
+        <div class="review-row"><span>Transport (collected separately)</span><strong>{{ fees.transportAmount | money }}</strong></div>
+        @for (t of fees.transportTerms; track t.termNo; let i = $index) {
+          <div class="review-row sub"><span>{{ t.name }} · by {{ t.dueDate | date: 'd MMM yyyy' }}</span><span>{{ fees.transportShares[i] | money }}</span></div>
+        }
+      }
+      @for (i of fees.admissionItems; track i.id) {
+        @if (fees.admissionItemIds.has(i.id!)) {
+          <div class="review-row"><span>{{ i.name }}{{ i.kind === 'Deposit' ? ' (refundable)' : '' }} · at admission</span><strong>{{ i.amount | money }}</strong></div>
+        }
+      }
+      <div class="review-row total"><span>Total for the year</span><strong>{{ fees.yearTotal | money }}</strong></div>
+    </div>
+    <div class="hint mt-2">Parents can pay any amount at any time; it clears the earliest term first and the balance is always shown.</div>
+    <label class="check mt-2"><input type="checkbox" [(ngModel)]="fees.sendNow" /> Send the fee invoices to the parents now (app and email)</label>
+  }
+}
+</div>

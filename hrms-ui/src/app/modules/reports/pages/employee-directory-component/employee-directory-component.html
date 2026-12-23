@@ -58,9 +58,9 @@
       <div class="employee-header">
         <div class="profile-picture">
           <img 
-            [src]="getProfilePictureUrl(employee.profilePicture)" 
+            [src]="getProfilePictureUrl(employee.profilePicture, employee.gender)" 
             [alt]="employee.name"
-            (error)="$any($event.target).src='assets/img/default-avatar.svg'">
+            (error)="$any($event.target).src='/img/avatars/person.svg'">
         </div>
         <div class="employee-basic">
           <h3>{{ employee.name }}</h3>
