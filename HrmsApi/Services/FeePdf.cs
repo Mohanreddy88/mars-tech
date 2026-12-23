@@ -17,11 +17,18 @@ public static class FeePdf
     [ThreadStatic] private static CountryProfile? _country;
     private static string Rm(decimal v) => (_country ?? Countries.Malaysia).Money(v, forPdf: true);
 
-    public static byte[] Invoice(CompanySettings company, FeeInvoice inv, IReadOnlyList<string> parents)
+    public static byte[] Invoice(CompanySettings company, FeeInvoice inv, IReadOnlyList<string> parents) =>
+        Invoices(company, new[] { inv }, parents);
+
+    /// <summary>Several invoices of one child in one PDF, each on its own page.</summary>
+    public static byte[] Invoices(CompanySettings company, IReadOnlyList<FeeInvoice> invoices, IReadOnlyList<string> parents) =>
+        Document.Create(doc => { foreach (var inv in invoices) InvoicePage(doc, company, inv, parents); }).GeneratePdf();
+
+    private static void InvoicePage(IDocumentContainer doc, CompanySettings company, FeeInvoice inv, IReadOnlyList<string> parents)
     {
         _country = Countries.For(company.Country);
         var month = inv.PeriodName;
-        return Document.Create(doc => doc.Page(page =>
+        doc.Page(page =>
         {
             Setup(page);
             page.Content().Column(col =>
@@ -93,7 +100,7 @@ public static class FeePdf
                 }
             });
             Footer(page);
-        })).GeneratePdf();
+        });
     }
 
     /// <summary>

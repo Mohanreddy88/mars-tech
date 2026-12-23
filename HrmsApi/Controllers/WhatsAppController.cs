@@ -13,7 +13,7 @@ namespace HrmsApi.Controllers;
 /// <summary>
 /// WhatsApp messages to parents about fees and new admissions (India schools) — see <see cref="WhatsAppNotices"/>.
 ///   Head office: connect the school's WhatsApp Business number (Meta Cloud API), the approved
-///   template names, switch it on, send a test (Fees → WhatsApp → Settings).
+///   template names, switch it on, send a test (Master → WhatsApp & SMS).
 ///   Office: the messages sent and why some failed (send again), reminders to parents with fees
 ///   pending, and — when WhatsApp isn't connected — each message to send by hand ("Open in WhatsApp").
 /// </summary>
@@ -100,7 +100,7 @@ public partial class WhatsAppController : ControllerBase
         return Ok(SettingsView(s));
     }
 
-    /// <summary>PUT /api/school/whatsapp/settings { enabled, language, receiptTemplate, dueTemplate, notConfirmedTemplate, admissionTemplate, attachReceipt }.</summary>
+    /// <summary>PUT /api/school/whatsapp/settings { enabled, language, receiptTemplate, dueTemplate, notConfirmedTemplate, admissionTemplate, attachReceipt, attachInvoice }.</summary>
     [HttpPut("settings")]
     [HeadOfficeOnly]
     public async Task<IActionResult> SaveSettings([FromBody] WhatsAppSettingsRequest req)
@@ -129,11 +129,12 @@ public partial class WhatsAppController : ControllerBase
         s.WhatsAppNotConfirmedTemplate = notConfirmed;
         s.WhatsAppAdmissionTemplate = admission;
         s.WhatsAppAttachReceipt = req.AttachReceipt;
+        s.WhatsAppAttachInvoice = req.AttachInvoice;
         s.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await Audit("Updated", $"WhatsApp messages {(req.Enabled ? "on" : "off")}{(was != req.Enabled ? " (changed)" : "")}; " +
                                $"templates: receipt {receipt ?? "-"}, due {due ?? "-"}, not confirmed {notConfirmed ?? "-"}, admission {admission ?? "-"} ({language})" +
-                               (req.AttachReceipt ? ", receipt PDF attached" : ""));
+                               (req.AttachReceipt ? ", receipt PDF attached" : "") + (req.AttachInvoice ? ", invoice PDF attached" : ""));
         return Ok(SettingsView(s));
     }
 
@@ -173,6 +174,7 @@ public partial class WhatsAppController : ControllerBase
             notConfirmedTemplate = s.WhatsAppNotConfirmedTemplate,
             admissionTemplate = s.WhatsAppAdmissionTemplate,
             attachReceipt = s.WhatsAppAttachReceipt,
+            attachInvoice = s.WhatsAppAttachInvoice,
             templates = WhatsAppMessage.Kinds.Select(k => new
             {
                 kind = k, text = WhatsAppNotices.SuggestedText[k], values = WhatsAppNotices.ValueNames[k]
@@ -242,7 +244,7 @@ public partial class WhatsAppController : ControllerBase
 
     private static readonly System.Linq.Expressions.Expression<Func<WhatsAppMessage, MessageRow>> Row = m => new MessageRow(
         m.Id, "WhatsApp", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
-        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null, null);
+        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null || m.FeeInvoiceIds != null, null);
 
     private static readonly System.Linq.Expressions.Expression<Func<SmsMessage, MessageRow>> SmsRow = m => new MessageRow(
         m.Id, "SMS", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
@@ -285,7 +287,7 @@ public partial class WhatsAppController : ControllerBase
     public async Task<IActionResult> SendReceipt([FromBody] WhatsAppReceiptRequest req)
     {
         var s = await _wa.SettingsAsync();
-        if (!_wa.Reaches(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Automatic WhatsApp / SMS receipts are off. Use \"Open in WhatsApp\" instead." });
+        if (!_wa.Reaches(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Automatic WhatsApp / SMS receipts are off. Send it to each parent from the receipt window instead." });
         var (reference, firstId) = await ReceiptRefAsync(req.ReceiptId, req.FamilyNo);
         if (reference == null) throw new KeyNotFoundException("Receipt not found.");
         var r = await _wa.QueueReceiptAsync(firstId, req.FamilyNo, await StaffNameAsync());
@@ -336,7 +338,7 @@ public partial class WhatsAppController : ControllerBase
         if (!st.IsActive) return BadRequest(new { message = $"{st.FullName} is inactive." });
         var s = await _wa.SettingsAsync();
         if (!_wa.Reaches(s, WhatsAppMessage.KindAdmission))
-            return BadRequest(new { message = "Automatic admission messages are off: add the \"admission confirmed\" template (Fees → WhatsApp → Settings). Use \"Open in WhatsApp\" instead." });
+            return BadRequest(new { message = "Automatic admission messages are off: add the \"admission confirmed\" template (Master → WhatsApp & SMS)." });
         var r = await _wa.QueueAdmissionAsync(studentId, await StaffNameAsync());
         await Audit("Created", $"WhatsApp admission message for {st.FullName} sent ({r.Queued} message(s))");
         return Ok(r);
@@ -344,15 +346,35 @@ public partial class WhatsAppController : ControllerBase
 
     // ════════════════════════════ Fees pending (Fee Collection → Students) ════════════════════════════
 
-    /// <summary>GET /api/school/whatsapp/due/{studentId}?scope=due|balance — automatic, or each parent's reminder to send by hand.</summary>
+    /// <summary>
+    /// GET /api/school/whatsapp/due/{studentId}?scope=due|balance — automatic, or each parent's message to send by
+    /// hand. kind "Due" = the reminder; nothing pending = "Receipt", the message of the child's latest receipt.
+    /// </summary>
     [HttpGet("due/{studentId:int}")]
     public async Task<IActionResult> Due(int studentId, [FromQuery] string? scope)
     {
         if (!await _db.Students.AnyAsync(x => x.Id == studentId)) throw new KeyNotFoundException("Student not found.");
         var s = await _wa.SettingsAsync();
+        if (!await _wa.HasPendingAsync(studentId, Scope(scope)))
+        {
+            var last = await _wa.LastReceiptAsync(studentId);
+            return Ok(new
+            {
+                kind = WhatsAppMessage.KindReceipt,
+                receiptId = last?.receiptId,
+                familyNo = last?.familyNo,
+                auto = _wa.Sends(s, WhatsAppMessage.KindReceipt),
+                withPdf = s.WhatsAppAttachReceipt,
+                manual = last == null ? new List<WhatsAppManual>() : await _wa.ComposeReceiptAsync(last.Value.receiptId, last.Value.familyNo)
+            });
+        }
         return Ok(new
         {
+            kind = WhatsAppMessage.KindDue,
+            receiptId = (int?)null,
+            familyNo = (string?)null,
             auto = _wa.Sends(s, WhatsAppMessage.KindDue),
+            withPdf = s.WhatsAppAttachInvoice,
             manual = await _wa.ComposeDueAsync(studentId, Scope(scope))
         });
     }
@@ -367,7 +389,7 @@ public partial class WhatsAppController : ControllerBase
     {
         var s = await _wa.SettingsAsync();
         if (!_wa.Reaches(s, WhatsAppMessage.KindDue))
-            return BadRequest(new { message = "Automatic reminders are off: connect WhatsApp (or SMS) and add the \"fees pending\" template (Fees → WhatsApp & SMS)." });
+            return BadRequest(new { message = "Automatic reminders are off: connect WhatsApp (or SMS) and add the \"fees pending\" template (Master → WhatsApp & SMS)." });
         var students = _db.Students.Where(x => x.IsActive);
         if (req.StudentIds is { Count: > 0 }) students = students.Where(x => req.StudentIds.Contains(x.Id));
         else if (req.ClassId != null) students = students.Where(x => x.ClassId == req.ClassId);
@@ -416,6 +438,7 @@ public class WhatsAppSettingsRequest
     [StringLength(100)] public string? NotConfirmedTemplate { get; set; }
     [StringLength(100)] public string? AdmissionTemplate { get; set; }
     public bool AttachReceipt { get; set; }
+    public bool AttachInvoice { get; set; }
 }
 
 public class WhatsAppTestRequest

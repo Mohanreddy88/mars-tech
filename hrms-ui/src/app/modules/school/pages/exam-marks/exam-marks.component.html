@@ -91,6 +91,13 @@
                   <option [ngValue]="null">All subjects</option>
                   @for (s of g.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }} only</option> }
                 </select>
+                @if (!locked && rows.length) {
+                  <div class="class-days">
+                    <label for="class-days">Working days</label>
+                    <input id="class-days" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="classDays" (keydown.enter)="fillWorkingDays()" placeholder="100" />
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="fillWorkingDays()" [disabled]="!classDays.trim()">Fill for all</button>
+                  </div>
+                }
                 <button class="btn btn-primary btn-sm" (click)="askSave()" [disabled]="saving || locked">
                   @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save marks
                 </button>
@@ -110,6 +117,7 @@
                           @if (!split) { <span class="max">/{{ s.maxMarks }}</span> }
                         </th>
                       }
+                      <th class="subj" [attr.rowspan]="split ? 2 : 1" title="For the progress card: days present / working days, from the start of the year up to this exam">Attendance<div class="max">present / working</div></th>
                       <th class="sum" [attr.rowspan]="split ? 2 : 1">Total</th>
                       <th class="sum" [attr.rowspan]="split ? 2 : 1">GPA</th>
                     </tr>
@@ -145,6 +153,14 @@
                                    [attr.aria-label]="s.name + (split ? ' written' : '') + ' marks of ' + r.name" />
                           </td>
                         }
+                        <td class="box days">
+                          <input [id]="'g-' + i + '-' + dayCol" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="r.present" (ngModelChange)="dirty = true"
+                                 (keydown)="move($event, i, dayCol)" [disabled]="locked" [class.bad]="badDays(r)" [placeholder]="r.registerWorking && !r.working.trim() ? r.registerPresent : ''"
+                                 [attr.aria-label]="'Days present of ' + r.name" /><span>/</span><input
+                                 [id]="'g-' + i + '-' + (dayCol + 1)" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="r.working" (ngModelChange)="dirty = true"
+                                 (keydown)="move($event, i, dayCol + 1)" [disabled]="locked" [class.bad]="badDays(r)" [placeholder]="!r.present.trim() && r.registerWorking || ''"
+                                 [attr.aria-label]="'Working days of ' + r.name" />
+                        </td>
                         <td class="sum">{{ res.total }}<span class="cell-sub">/{{ res.max }}</span></td>
                         <td class="sum">
                           @if (res.gpa != null) { <strong>{{ res.gpa }}</strong> @if (res.failed.size) { <span class="fail-mark" title="Failed in a subject">*</span> } }
@@ -152,7 +168,7 @@
                         </td>
                       </tr>
                     } @empty {
-                      <tr><td [attr.colspan]="4 + shownSubjects.length * (split ? 2 : 1)" class="text-muted p-3">No children in this class.</td></tr>
+                      <tr><td [attr.colspan]="5 + shownSubjects.length * (split ? 2 : 1)" class="text-muted p-3">No children in this class.</td></tr>
                     }
                   </tbody>
                 </table>
@@ -161,6 +177,7 @@
                 Type the marks, or <strong>AB</strong> for absent. Enter / ↓ goes to the next child, Tab to the next box.
                 Leave a box empty while the marks aren't known. <span class="fail-mark">Red</span> = below the pass mark;
                 <strong>#</strong> = not added to the total.
+                <strong>Attendance</strong> (e.g. 90 / 100) is printed on the progress card; left empty, the card counts from the daily attendance (shown in grey).
               </div>
             </div>
           }

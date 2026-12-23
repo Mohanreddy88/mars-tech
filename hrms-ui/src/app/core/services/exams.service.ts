@@ -88,8 +88,11 @@ export interface MarksGrid {
   passPercent: number;
   subjects: GridSubject[];
   grades: GradeRow[];
-  students: { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridCellData[] }[];
+  students: { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridCellData[];
+    /** Attendance typed for the progress card (null = not typed), and the daily register's count used until then. */
+    workingDays: number | null; presentDays: number | null; registerWorkingDays: number; registerPresentDays: number }[];
 }
+export interface GridAttendanceSave { studentId: number; workingDays: number | null; presentDays: number | null; }
 export interface GridCellSave { studentId: number; subjectId: number; marks: number | null; internal: number | null; written: number | null; absent: boolean; }
 
 export interface MarksSheet {
@@ -177,8 +180,8 @@ export class ExamsService {
   grid(examId: number, classId: number): Observable<MarksGrid> {
     return this.http.get<MarksGrid>(`${this.api}/${examId}/marks/grid`, { params: { classId } });
   }
-  saveGrid(examId: number, classId: number, cells: GridCellSave[]): Observable<{ changed: number }> {
-    return this.http.put<{ changed: number }>(`${this.api}/${examId}/marks/grid`, { classId, cells });
+  saveGrid(examId: number, classId: number, cells: GridCellSave[], attendance: GridAttendanceSave[] = []): Observable<{ changed: number }> {
+    return this.http.put<{ changed: number }>(`${this.api}/${examId}/marks/grid`, { classId, cells, attendance });
   }
   savePassMark(percent: number): Observable<{ passPercent: number }> {
     return this.http.put<{ passPercent: number }>(`${this.api}/pass-mark`, { percent });

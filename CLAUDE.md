@@ -131,6 +131,8 @@ Sidebar → Students (`school/student-list`, `school/student/:id`): list + one s
 (`registrations/children?edit=<id>&from=profile`, closing returns to the page).
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
+Attendance on the marks sheet (`ExamAttendances`: present / working days per exam × child, year start to that exam) prints on progress
+cards; empty = counted from the daily register (`ExamResults.CardAttendanceAsync`).
 Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; saved for several classes at once, no
 overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also
 have centre, reporting time and rules (one per line). Hall tickets (class or one child) and the date-sheet PDF use them;
@@ -147,15 +149,15 @@ collection/receipts/parent app are shared. Discount ("fee concession") is on tui
 then locked; counter: `plans/{id}/concession`); admission fees are one invoice each (`Admission` / `Deposit`); receipts print "Paid for".
 Re-spreading never drops a term below what was paid. Pending-fee call list: `FeeCallList` (Excel: chosen fees/terms, due by a date or whole year, both parents' phones,
 siblings together). India deposit invoices (`Deposit`) show "Not paid yet" on Deposits until paid; MY deposits unchanged.
-India online fee payments (Razorpay; `OnlinePaymentsController`, `Services/OnlineFeePayments.cs`, `Services/Razorpay.cs`, Fees → Online
-payments): each school connects its OWN Razorpay keys (stored SecretBox-encrypted; its bank account is set in Razorpay, not here; test keys
+India online fee payments (Razorpay; `OnlinePaymentsController`, `Services/OnlineFeePayments.cs`, `Services/Razorpay.cs`; set-up: Master → Online
+Payments, results: Fees → Online payments — one component, route data `settings`): each school connects its OWN Razorpay keys (stored SecretBox-encrypted; its bank account is set in Razorpay, not here; test keys
 `rzp_test_` = no real money). The server works out / checks the amount (parts allowed from `OnlinePaymentMinAmount`), creates the order,
 and records a payment ONCE (checkout signature, webhook `POST /api/payments/razorpay/webhook` with the webhook secret, or the 2-minute
 background check in `SchoolDayService`) via `FeeCollectionService` — ordinary `FeeReceipt` (family receipt for siblings), method UPI/Card/Online,
 reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
 Class order (`Services/ClassOrder.cs`): automatic (India: standard then section; a new Nursery-C lands beside Nursery) until an admin moves a class
-(arrows / "Order" box, `PUT classes/order`, `CompanySettings.ClassOrderManual`); "Automatic order" goes back.
-Fee structure: one tuition amount per standard covers all its sections ("Different fee per section" to differ; `FeePlans.TuitionAsync` gives a
+("Order" box in Add/Edit class, `PUT classes/order`, `CompanySettings.ClassOrderManual`); "Automatic order" goes back.
+Fee structure: one tuition amount per standard covers all its sections, no per-section fees in the form (old differing ones are flagged on Edit; `FeePlans.TuitionAsync` gives a
 later section its class's fee). Children without fees: "Set fees" on Edit child and at the counter (`set-fees-dialog`, shared `fee-plan-form`).
 Combined invoice (`Services/CombinedInvoices.cs`): when one receipt pays a child's whole year, the separate `FeeInvoice`s are SHOWN as one (list,
 detail, PDF, export, parents) — nothing is merged in the database, so cancelling the receipt brings them back. Cheque numbers in India = 6 digits.
@@ -168,15 +170,15 @@ Counter status (`Services/CounterStatus.cs`, `status` on `fee-collection/student
 show the payment boxes by themselves only for Due; otherwise a box ("All fees collected for 2026-27") with "Take advance payment" / "Collect early" to open them.
 Staff in India: identification types Aadhaar (first; `Employee.AadhaarEncrypted`, masked, `GET employees/{id}/aadhaar` is audited) / PAN / passport;
 staff ID cards, one or many (`POST employees/id-cards`, `StaffIdCardsPdf`). ID format rules on the web: `shared/india-ids.ts`; number-only boxes: `appDigitsOnly`.
-India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`, Fees → WhatsApp): each school connects its OWN
+India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`; set-up: Master → WhatsApp & SMS, message log: Fees → WhatsApp & SMS): each school connects its OWN
 WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, SecretBox-encrypted) and types the names of its approved templates
 (payment received / fees pending / not confirmed / admission confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:
 Fee Collection Collect (+ family), online payments (not test ones), invoice payments / claim confirm or reject, invoice send / remind, and
 "WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child), and "admission confirmed" when a new child is saved
 (`SchoolController.CreateStudent`, `StudentRequest.NotifyParents`, null = yes; the wizard falls back to wa.me links via `GET whatsapp/admission/{id}`). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
-(kick) + the 2-minute school-day run, 3 tries; receipt PDF attached when the template has a document header. Not connected → "Open in WhatsApp"
-(wa.me links) on the receipt window and each student; nothing is queued.
-India SMS to parents (MSG91; `SmsController` `api/school/sms`, `Services/SmsNotices.cs`, `Msg91.cs`, same Fees → WhatsApp & SMS page): each
+(kick) + the 2-minute school-day run, 3 tries; receipt PDF (`WhatsAppAttachReceipt`) / pending invoices as one PDF (`WhatsAppAttachInvoice`, `FeeInvoiceIds`) attached when the template has a document header. Not connected → "Send" on the receipt window and
+each student with fees (nothing pending = the latest receipt) opens that parent's chat with the text typed (`whatsAppChatUrl`); nothing is queued.
+India SMS to parents (MSG91; `SmsController` `api/school/sms`, `Services/SmsNotices.cs`, `Msg91.cs`, same two pages): each
 school's OWN MSG91 auth key (SecretBox) + MSG91 template IDs linked to DLT templates; mode `SmsMode` Off / Fallback (only when WhatsApp
 can't deliver: not connected, no WhatsApp template for that kind, failed for good, or skipped because switched off — one SMS per WhatsApp
 message via `SmsMessage.WhatsAppMessageId`) / Both. Queued in `SmsMessages`, sent by `WhatsAppSender` after WhatsApp + the 2-minute run.

@@ -49,6 +49,7 @@ public class HrmsDbContext : DbContext
     public DbSet<ExamClass>             ExamClasses           => Set<ExamClass>();
     public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
     public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
+    public DbSet<ExamAttendance>        ExamAttendances       => Set<ExamAttendance>();
     public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
     public DbSet<ExamSchedule>          ExamSchedules         => Set<ExamSchedule>();
     public DbSet<HallTicketIssue>       HallTicketIssues      => Set<HallTicketIssue>();
@@ -810,6 +811,15 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ExamAttendance>(e =>
+        {
+            e.ToTable("ExamAttendances");
+            e.HasKey(x => new { x.ExamId, x.StudentId });
+            e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<GradeBand>(e =>
         {
             e.ToTable("GradeBands");
@@ -1110,6 +1120,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Variables).IsRequired().HasMaxLength(4000);
             e.Property(x => x.Preview).IsRequired().HasMaxLength(2000);
             e.Property(x => x.FamilyReceiptNo).HasMaxLength(30);
+            e.Property(x => x.FeeInvoiceIds).HasMaxLength(500);
             e.Property(x => x.Reference).HasMaxLength(60);
             e.Property(x => x.Status).IsRequired().HasMaxLength(20);
             e.Property(x => x.ProviderMessageId).HasMaxLength(200);
@@ -1358,6 +1369,7 @@ public class HrmsDbContext : DbContext
         b.Entity<ExamMark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<HallTicketIssue>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamAttendance>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         // Everything kept per class
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);

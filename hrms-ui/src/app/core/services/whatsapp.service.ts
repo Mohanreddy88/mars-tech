@@ -30,6 +30,8 @@ export interface WhatsAppSettings {
   notConfirmedTemplate: string | null;
   admissionTemplate: string | null;
   attachReceipt: boolean;
+  /** "Fees pending" goes with the pending invoices as a PDF. */
+  attachInvoice: boolean;
   templates: WhatsAppTemplateHelp[];
 }
 
@@ -71,6 +73,27 @@ export interface WhatsAppManual {
   phone: string;
   text: string;
   link: string;
+}
+
+export interface WhatsAppForStudent {
+  kind: 'Due' | 'Receipt';
+  receiptId: number | null;
+  familyNo: string | null;
+  /** Sent from the school's connected number, without opening WhatsApp. */
+  auto: boolean;
+  /** Sent automatically with the invoice / receipt PDF. */
+  withPdf: boolean;
+  manual: WhatsAppManual[];
+}
+
+/**
+ * The parent's own chat with the message typed. On a computer straight in WhatsApp Web, without
+ * wa.me's "Continue to chat / download WhatsApp" page; on a phone wa.me opens the app itself.
+ */
+export function whatsAppChatUrl(m: { phone: string; text: string }): string {
+  const phone = m.phone.replace(/\D/g, ''), text = encodeURIComponent(m.text);
+  const onPhone = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return onPhone ? `https://wa.me/${phone}?text=${text}` : `https://web.whatsapp.com/send?phone=${phone}&text=${text}`;
 }
 
 /** `queued` = WhatsApp messages, `sms` = SMS (MSG91). */
@@ -135,7 +158,7 @@ export class WhatsAppService {
   disconnect(): Observable<WhatsAppSettings> { return this.http.delete<WhatsAppSettings>(`${this.api}/connection`); }
   saveSettings(s: {
     enabled: boolean; language: string; receiptTemplate: string | null; dueTemplate: string | null;
-    notConfirmedTemplate: string | null; admissionTemplate: string | null; attachReceipt: boolean;
+    notConfirmedTemplate: string | null; admissionTemplate: string | null; attachReceipt: boolean; attachInvoice: boolean;
   }): Observable<WhatsAppSettings> {
     return this.http.put<WhatsAppSettings>(`${this.api}/settings`, s);
   }
@@ -193,7 +216,8 @@ export class WhatsAppService {
   }
 
   // Fees pending
-  due(studentId: number, scope: 'due' | 'balance'): Observable<{ auto: boolean; manual: WhatsAppManual[] }> {
+  /** The reminder; nothing pending → kind "Receipt": the message of the child's latest receipt (receiptId null = none). */
+  due(studentId: number, scope: 'due' | 'balance'): Observable<WhatsAppForStudent> {
     return this.http.get<any>(`${this.api}/due/${studentId}`, { params: { scope } });
   }
   remind(body: { studentIds?: number[]; classId?: number | null; scope: 'due' | 'balance' }): Observable<WhatsAppQueued> {

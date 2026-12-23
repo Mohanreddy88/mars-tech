@@ -140,6 +140,25 @@ public class ExamRemark
     public Student Student { get; set; } = null!;
 }
 
+/// <summary>
+/// A child's attendance typed on the marks sheet for one exam, e.g. present 90 of 100 working days (from the
+/// start of the year up to the exam). Printed on the progress card instead of the daily attendance register's count.
+/// </summary>
+public class ExamAttendance
+{
+    public const int MaxDays = 366;
+
+    public int      ExamId      { get; set; }
+    public int      StudentId   { get; set; }
+    public int      WorkingDays { get; set; }
+    public int      PresentDays { get; set; }
+    public string   EnteredBy   { get; set; } = string.Empty;
+    public DateTime UpdatedAt   { get; set; } = DateTime.UtcNow;
+
+    public Exam    Exam    { get; set; } = null!;
+    public Student Student { get; set; } = null!;
+}
+
 /// <summary>One row of the grade scale: from this percentage up, e.g. A1 from 91% = 10 grade points.</summary>
 public class GradeBand
 {

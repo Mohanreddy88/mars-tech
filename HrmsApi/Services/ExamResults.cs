@@ -201,4 +201,35 @@ public static class ExamResults
             .GroupBy(a => a.StudentId).Select(g => new { g.Key, n = g.Count() }).ToListAsync();
         return studentIds.ToDictionary(id => id, id => new AttendanceSummary(working, present.FirstOrDefault(p => p.Key == id)?.n ?? 0));
     }
+
+    /// <summary>
+    /// The register's attendance for an exam's card: from the start of the year to the end of the (last) exam, or today when it has no end date.
+    /// </summary>
+    public static Task<Dictionary<int, AttendanceSummary>> RegisterAttendanceAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds,
+        AcademicYear year, IReadOnlyList<Exam> exams)
+    {
+        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
+        return AttendanceAsync(db, studentIds, year.StartDate, until < year.EndDate ? until : year.EndDate);
+    }
+
+    /// <summary>
+    /// The attendance printed on the progress cards. One exam: what was typed on its marks sheet, else the register.
+    /// Annual card: the latest exam with typed attendance, unless the register covers more days.
+    /// </summary>
+    public static async Task<Dictionary<int, AttendanceSummary>> CardAttendanceAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds,
+        AcademicYear year, IReadOnlyList<Exam> exams)
+    {
+        var result = await RegisterAttendanceAsync(db, studentIds, year, exams);
+        var order = exams.Select((e, i) => (e.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var examIds = order.Keys.ToList();
+        var typed = await db.ExamAttendances.AsNoTracking()
+            .Where(a => examIds.Contains(a.ExamId) && studentIds.Contains(a.StudentId)).ToListAsync();
+        foreach (var g in typed.GroupBy(a => a.StudentId))
+        {
+            var last = g.MaxBy(a => order[a.ExamId])!;
+            if (exams.Count == 1 || last.WorkingDays >= result[g.Key].WorkingDays)
+                result[g.Key] = new AttendanceSummary(last.WorkingDays, last.PresentDays);
+        }
+        return result;
+    }
 }

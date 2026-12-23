@@ -210,7 +210,7 @@ export class StudentProfileComponent implements OnInit {
       { label: this.isIndia ? 'Date of admission' : 'Joined on', value: this.date(s.joinedOn) },
       { label: 'Class teacher', value: s.classTeacherName },
       ...(this.isIndia ? [] : [{ label: 'Session', value: s.sessionType }]),
-      { label: 'Emergency contact', value: [s.emergencyContactName, s.emergencyContactPhone ? formatPhone(s.emergencyContactPhone) : null].filter(Boolean).join(' · ') },
+      ...(this.isIndia ? [] : [{ label: 'Emergency contact', value: [s.emergencyContactName, s.emergencyContactPhone ? formatPhone(s.emergencyContactPhone) : null].filter(Boolean).join(' · ') }]),
       { label: 'Medical notes', value: s.medicalNotes },
       { label: 'Notes', value: s.notes },
     ];

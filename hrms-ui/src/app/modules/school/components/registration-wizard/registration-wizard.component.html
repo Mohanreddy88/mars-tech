@@ -20,7 +20,7 @@
       @if (done) {
         <!-- ── Saved; WhatsApp isn't sending by itself: the office sends "admission confirmed" by hand ── -->
         <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> {{ done.message }}</div>
-        <p class="mb-2"><i class="bi bi-whatsapp wa-green"></i> <strong>Tell the parents on WhatsApp</strong> — the message is typed for you; press Send in WhatsApp.</p>
+        <p class="mb-2"><i class="bi bi-whatsapp wa-green"></i> <strong>Tell the parents on WhatsApp</strong> — Send opens that parent's chat with the message typed; press Enter there.</p>
         <div class="wa-manual">
           @for (m of done.manual; track m.parentId) {
             <div class="wa-manual-row">
@@ -29,14 +29,13 @@
                 <div class="wa-manual-text">{{ m.text }}</div>
               </div>
               <a class="btn btn-sm" [class.btn-success]="!opened.has(m.parentId)" [class.btn-outline-success]="opened.has(m.parentId)"
-                 [href]="m.link" target="_blank" rel="noopener" (click)="opened.add(m.parentId)">
+                 [href]="chatUrl(m)" target="hrms-whatsapp" (click)="opened.add(m.parentId)">
                 <i class="bi" [class.bi-whatsapp]="!opened.has(m.parentId)" [class.bi-check2]="opened.has(m.parentId)"></i>
-                {{ opened.has(m.parentId) ? 'Opened' : 'Open in WhatsApp' }}
+                {{ opened.has(m.parentId) ? 'Opened' : 'Send' }}
               </a>
             </div>
           }
         </div>
-        <div class="cell-sub mt-2">To send it automatically next time, connect WhatsApp and add the "admission confirmed" template under Fees → WhatsApp.</div>
       } @else {
 
       <!-- ── Step 1: child ── -->

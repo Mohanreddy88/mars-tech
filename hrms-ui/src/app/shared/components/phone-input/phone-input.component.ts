@@ -95,6 +95,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
   setCountry(code: string): void {
     this.country = code;
+    this.national = this.national.substring(0, maxNationalDigits(code, this.national));   // e.g. 10 digits → Singapore's 8
     this.display = inBox(code, this.national);
     this.emit();
   }
@@ -109,7 +110,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
     // Malaysia: the leading 0 of 012… is not stored (+60 12…)
     this.national = (this.country === MALAYSIA || this.country === INDIA) && digits.startsWith('0') ? digits.substring(1) : digits;
     // No more digits than the country's numbers have (India: 10)
-    this.national = this.national.substring(0, maxNationalDigits(this.country));
+    this.national = this.national.substring(0, maxNationalDigits(this.country, this.national));
     // A typed or pasted 0 (012…) is dropped: the +60 box already stands for it
     this.display = inBox(this.country, this.national);
     el.value = this.display;              // keep the caret at the end while formatting

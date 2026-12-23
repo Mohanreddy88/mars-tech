@@ -18,12 +18,7 @@ import { TeacherClassesComponent } from '../../components/teacher-classes/teache
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, ConfirmModalComponent, TeacherClassesComponent],
   templateUrl: './school-classes.component.html',
-  styleUrls: ['../../school-shared.scss'],
-  styles: [`
-    .order-col { width: 64px; white-space: nowrap; }
-    .btn-order { width: 24px; height: 24px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; color: var(--area, #1e3a8a); font-size: 12px;
-      &:hover:not(:disabled) { background: var(--area-tint, #eef2ff); } &:disabled { opacity: .35; } }
-  `]
+  styleUrls: ['../../school-shared.scss']
 })
 export class SchoolClassesComponent implements OnInit {
   private school = inject(SchoolService);
@@ -107,20 +102,9 @@ export class SchoolClassesComponent implements OnInit {
 
   // ── Order ──
   ordering = false;
-  /** The arrows show while every class is listed (no search or filter on). */
-  get canOrder(): boolean { return this.classes.length > 1 && this.shownClasses.length === this.classes.length; }
   /** "After …" choices of the form: the other classes (of the class's branch). */
   get placeChoices(): SchoolClass[] {
     return this.classes.filter(c => c.id !== this.editId && (!this.pickBranch || this.form.branchId == null || c.branchId === this.form.branchId));
-  }
-
-  move(index: number, by: 1 | -1): void {
-    const list = [...this.classes];
-    const to = index + by;
-    if (to < 0 || to >= list.length) return;
-    [list[index], list[to]] = [list[to], list[index]];
-    this.classes = list;
-    this.saveOrder(this.school.orderClasses(list.map(c => c.id)));
   }
 
   autoOrder(): void { this.saveOrder(this.school.autoOrderClasses(), true); }
