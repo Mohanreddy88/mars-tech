@@ -144,14 +144,6 @@ $line: #eef1f5;
   h2 { margin: 0; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 20px; font-weight: 800; color: $ink; }
   p { margin: 2px 0 0; font-size: 13px; color: #475569; }
 }
-.hello-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.hb {
-  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 10px;
-  color: #fff; font-weight: 600; font-size: 13px; text-decoration: none; transition: transform .15s, box-shadow .15s;
-  &:hover { color: #fff; transform: translateY(-1px); box-shadow: 0 6px 14px -6px rgba(15, 23, 42, .5); }
-  &.hb-green { background: #15803d; } &.hb-orange { background: #ea580c; } &.hb-pink { background: #be185d; }
-}
-
 /* ── Colour tiles ── */
 .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .kpi {

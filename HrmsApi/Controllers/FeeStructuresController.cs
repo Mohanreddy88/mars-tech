@@ -41,9 +41,10 @@ public class FeeStructuresController : ControllerBase
             .Select(y => new { y.Id, y.Name, y.IsCurrent, y.StartDate, y.EndDate }).ToListAsync();
         var chosen = yearId ?? years.FirstOrDefault(y => y.IsCurrent)?.Id ?? years.FirstOrDefault()?.Id;
         var structures = chosen == null ? new List<FeeStructure>() : await LoadStructures().Where(s => s.AcademicYearId == chosen).ToListAsync();
-        var classes = await _db.SchoolClasses.AsNoTracking().Where(c => c.IsActive)
-            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new { c.Id, c.Name, c.BranchId, branchName = c.Branch != null ? c.Branch.Name : null }).ToListAsync();
+        // standard: the sections of one class (Nursery-A, -B, -C) get one fee
+        var classes = (await _db.SchoolClasses.AsNoTracking().Include(c => c.Branch).Where(c => c.IsActive)
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync())
+            .Select(c => new { c.Id, c.Name, c.BranchId, branchName = c.Branch?.Name, standard = ClassOrder.StandardName(c) }).ToList();
         var planCounts = await _db.StudentFeePlans.Where(p => p.AcademicYearId == chosen && p.FeeStructureId != null)
             .GroupBy(p => p.FeeStructureId).Select(g => new { id = g.Key, n = g.Count() }).ToListAsync();
         var withoutPlan = chosen == null ? 0 : await _db.Students.CountAsync(s => s.IsActive
@@ -73,7 +74,7 @@ public class FeeStructuresController : ControllerBase
         {
             years, yearId = year,
             structure = structure == null ? null : ToDto(structure, 0),
-            tuition = structure?.Classes.FirstOrDefault(c => c.ClassId == classId)?.Amount
+            tuition = structure == null ? null : await FeePlans.TuitionAsync(_db, structure, classId)
         });
     }
 

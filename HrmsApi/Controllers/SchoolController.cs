@@ -212,7 +212,7 @@ public class SchoolController : ControllerBase
         var me = await SchoolViewer.LoadAsync(_db, User);
         if (me == null || !me.IsStaff) return Forbid();
 
-        // Classes are listed by name: older classes with a hand-typed order are renumbered once
+        // Classes added elsewhere get their place in the order (see ClassOrder)
         await ClassOrder.RenumberAsync(_db);
         var q = _db.SchoolClasses.AsQueryable();
         if (!me.IsAdmin) q = q.Where(c => me.TeacherClassIds.Contains(c.Id));
@@ -245,6 +245,7 @@ public class SchoolController : ControllerBase
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
         await ClassOrder.RenumberAsync(_db);
+        if (req.PlaceAfterId is { } after) await ClassOrder.PlaceAsync(_db, c.Id, after);
         await Audit("Created", "SchoolClass", c.Id.ToString(), $"Created class {c.Name}");
         return Ok(new { c.Id });
     }
@@ -311,8 +312,25 @@ public class SchoolController : ControllerBase
         await _db.SaveChangesAsync();
         await SetTeachersAsync(c, req.TeacherIds);
         await ClassOrder.RenumberAsync(_db);
+        if (req.PlaceAfterId is { } after) await ClassOrder.PlaceAsync(_db, c.Id, after);
         await Audit("Updated", "SchoolClass", c.Id.ToString(), $"Updated class {c.Name}");
         return Ok(new { c.Id });
+    }
+
+    /// <summary>
+    /// PUT /api/school/classes/order { ids } — the classes shown, in the order the school wants them
+    /// everywhere; { automatic: true } goes back to the automatic order (Play, Nursery, LKG … 12th).
+    /// </summary>
+    [HttpPut("classes/order")]
+    [Authorize(Roles = UserAccess.Admin)]
+    [RequiresSchoolFeatures]
+    public async Task<IActionResult> OrderClasses([FromBody] ClassOrderRequest req)
+    {
+        if (req.Automatic) await ClassOrder.ResetAsync(_db);
+        else if (!await ClassOrder.ArrangeAsync(_db, req.Ids ?? new()))
+            return BadRequest(new { message = "The classes changed meanwhile. Reload the page and try again." });
+        await Audit("Updated", "SchoolClass", "0", req.Automatic ? "Classes back in automatic order" : "Changed the order of the classes");
+        return NoContent();
     }
 
     /// <summary>DELETE /api/school/classes/{id} — only an empty class (move or remove its children first).</summary>
@@ -590,7 +608,8 @@ public class SchoolController : ControllerBase
         var s = await _db.Students.FindAsync(id) ?? throw new KeyNotFoundException("Child not found.");
         if (await _db.Conversations.AnyAsync(c => c.StudentId == id && c.Messages.Any()))
             return BadRequest(new { message = $"{s.FullName} has message history. Mark the child inactive instead, so the messages are kept." });
-        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id) || await _db.StudentFeePlans.AnyAsync(p => p.StudentId == id))
+        if (await _db.FeeInvoices.AnyAsync(i => i.StudentId == id) || await _db.StudentFeePlans.AnyAsync(p => p.StudentId == id)
+            || await _db.FeeCheques.AnyAsync(c => c.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
         if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
@@ -790,6 +809,13 @@ public class StandardClassesRequest
     public int? BranchId { get; set; }
 }
 
+public class ClassOrderRequest
+{
+    /// <summary>Every class the admin sees, in the wanted order.</summary>
+    public List<int>? Ids { get; set; }
+    public bool Automatic { get; set; }
+}
+
 public class SchoolClassRequest
 {
     [StringLength(50)]  public string? Name { get; set; }
@@ -798,8 +824,10 @@ public class SchoolClassRequest
     public int? ClassTeacherId { get; set; }
     /// <summary>Other teachers of the class (they see its children and answer its parents too); null = unchanged.</summary>
     public List<int>? TeacherIds { get; set; }
-    /// <summary>Ignored: classes are listed by name (ClassOrder).</summary>
+    /// <summary>Ignored: the order is set with <see cref="PlaceAfterId"/> or PUT classes/order.</summary>
     public int  SortOrder { get; set; }
+    /// <summary>Show the class right after this one (0 = first); null = its automatic place / unchanged.</summary>
+    public int? PlaceAfterId { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>India: standard ("6th"), section ("B") and medium; empty name = "6th-B".</summary>
     [StringLength(20)] public string? Standard { get; set; }

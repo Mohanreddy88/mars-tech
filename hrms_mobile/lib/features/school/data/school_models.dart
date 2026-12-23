@@ -757,14 +757,17 @@ class Invoice {
 }
 
 class MyFees {
-  const MyFees({this.paymentInstructions, required this.outstanding, required this.invoices});
+  const MyFees({this.paymentInstructions, required this.outstanding, required this.invoices, this.cheques = const []});
   final String? paymentInstructions;
   final double outstanding;
   final List<Invoice> invoices;
+  /// India: cheques the school holds until the bank clears them.
+  final List<({String chequeNo, double amount, String receivedOn})> cheques;
   factory MyFees.fromJson(Map<String, dynamic> j) => MyFees(
         paymentInstructions: _s(j['paymentInstructions']),
         outstanding: _d(j['outstanding']),
         invoices: _list(j['invoices'], Invoice.fromJson),
+        cheques: _list(j['cheques'], (c) => (chequeNo: c['chequeNo'] as String? ?? '', amount: _d(c['amount']), receivedOn: c['receivedOn'] as String? ?? '')),
       );
 }
 

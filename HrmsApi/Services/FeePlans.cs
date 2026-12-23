@@ -44,6 +44,22 @@ public static class FeePlans
     }
 
     /// <summary>
+    /// The yearly tuition of a class. A section without its own amount (e.g. "Nursery-C" added later) has the
+    /// fee of its class's other sections, when they all pay the same.
+    /// </summary>
+    public static async Task<decimal?> TuitionAsync(HrmsDbContext db, FeeStructure structure, int? classId)
+    {
+        if (classId == null) return null;
+        if (structure.Classes.FirstOrDefault(c => c.ClassId == classId) is { } own) return own.Amount;
+        var ids = structure.Classes.Select(c => c.ClassId).Append(classId.Value).ToList();
+        var classes = await db.SchoolClasses.IgnoreQueryFilters().AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync();
+        if (classes.FirstOrDefault(c => c.Id == classId) is not { } mine || ClassOrder.StandardName(mine) is not { } standard) return null;
+        var sections = classes.Where(c => ClassOrder.StandardName(c) == standard).Select(c => c.Id).ToHashSet();
+        var amounts = structure.Classes.Where(c => sections.Contains(c.ClassId)).Select(c => c.Amount).Distinct().ToList();
+        return amounts.Count == 1 ? amounts[0] : null;
+    }
+
+    /// <summary>
     /// Splits <paramref name="total"/> by the percentages, in whole rupees (the last share takes what
     /// rounding leaves). Percentages that don't add up to 100 are scaled; none at all puts everything last.
     /// </summary>
@@ -102,7 +118,7 @@ public static class FeePlans
         {
             StudentId = student.Id, AcademicYearId = year.Id, FeeStructureId = structure.Id, CreatedByName = byName
         };
-        var error = Apply(plan, input, structure, byName);
+        var error = Apply(plan, input, structure, await TuitionAsync(db, structure, input.ClassId), byName);
         if (error != null) return (null, error);
 
         // One-time fees and the deposit, billed now on one invoice
@@ -162,7 +178,7 @@ public static class FeePlans
         if (structure == null) return (null, $"There is no fee structure for {plan.AcademicYear.Name}.");
         plan.FeeStructureId = structure.Id;
 
-        var error = Apply(plan, input, structure, byName);
+        var error = Apply(plan, input, structure, await TuitionAsync(db, structure, input.ClassId), byName);
         if (error != null) return (null, error);
         plan.UpdatedAt = DateTime.UtcNow;
 
@@ -196,7 +212,7 @@ public static class FeePlans
     }
 
     /// <summary>Copies the office's choices onto the plan, checking them against the structure.</summary>
-    private static string? Apply(StudentFeePlan plan, FeePlanInput input, FeeStructure structure, string byName)
+    private static string? Apply(StudentFeePlan plan, FeePlanInput input, FeeStructure structure, decimal? classTuition, string byName)
     {
         decimal tuition;
         if (input.TuitionFee is { } typed)
@@ -207,9 +223,8 @@ public static class FeePlans
         else
         {
             if (input.ClassId == null) return "Choose the class, or type the tuition fee.";
-            var row = structure.Classes.FirstOrDefault(c => c.ClassId == input.ClassId);
-            if (row == null) return "The fee structure has no tuition fee for this class. Add it under Fees Master → Fee Structure, or type the fee.";
-            tuition = row.Amount;
+            if (classTuition == null) return "The fee structure has no tuition fee for this class. Add it under Fees Master → Fee Structure, or type the fee.";
+            tuition = classTuition.Value;
         }
         var discount = Math.Round(input.Discount, 2);
         if (discount < 0) return "The discount can't be negative.";
@@ -362,7 +377,7 @@ public static class FeePlans
             if (e.ClassId == null) { skipped.Add($"{e.FullName}: no class for {year.Name}"); continue; }
             var structure = await StructureForAsync(db, toYearId, e.BranchId);
             if (structure == null) { skipped.Add($"{e.FullName}: no fee structure for {year.Name}"); continue; }
-            var tuition = structure.Classes.FirstOrDefault(c => c.ClassId == e.ClassId)?.Amount;
+            var tuition = await TuitionAsync(db, structure, e.ClassId);
             if (tuition == null) { skipped.Add($"{e.FullName}: the fee structure has no tuition for their class"); continue; }
 
             var last = await db.StudentFeePlans.AsNoTracking().Where(p => p.StudentId == e.StudentId && p.AcademicYearId != toYearId)

@@ -8,8 +8,12 @@ import { SchoolService } from '../../../../core/services/school.service';
 import {
   CollectionDay, CollectionStudent, CollectionStudentRow, DueMonth, FamilyMember, FeeCollectionService, FeeReceiptView, ReceiptFormat
 } from '../../../../core/services/fee-collection.service';
+import { FeeCheque, FeeChequesService } from '../../../../core/services/fee-cheques.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
+import { CHEQUE_DIGITS, CHEQUE_ERROR, digitsOnly, validChequeNo } from '../../../../shared/india-ids';
+import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
+import { SetFeesDialogComponent } from '../../components/set-fees-dialog/set-fees-dialog.component';
 import { BalancesData, CallListOptions, FeePlan, FeeStructureService } from '../../../../core/services/fee-structure.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 import { schoolToday } from '../../../../core/services/school-day.service';
@@ -28,7 +32,7 @@ const PAY_FOR_LABEL: Record<string, string> = {
   All: 'Everything', Tuition: 'Tuition fee', Transport: 'Transport fee', Other: 'Other fees'
 };
 
-interface PayRow { method: string; amount: number | null; reference: string; }
+interface PayRow { method: string; amount: number | null; reference: string; bank?: string; chequeDate?: string; }
 
 /**
  * School → Fee Collection (India schools): the fee counter. Find the student (name, admission
@@ -42,7 +46,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
 @Component({
   selector: 'app-fee-collection',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent, SetFeesDialogComponent, DigitsOnlyDirective],
   templateUrl: './fee-collection.component.html',
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })
@@ -197,6 +201,12 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
   /** The "Set fee" window: the student's tuition concession. */
   setFeeOpen = false;
   openSetFee(): void { this.openConcession(); this.setFeeOpen = true; }
+
+  /** Fees set for a student who had none. */
+  feesSet(saved: boolean): void {
+    this.setFeeOpen = false;
+    if (saved && this.current) { this.open(this.current.student.id, this.payFor); this.loadBalances(); }
+  }
 
   openConcession(): void { this.concession = { mode: 'amount', value: null, reason: '', busy: false, error: '' }; }
 
@@ -529,6 +539,29 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.rows.push({ method, amount: this.remaining > 0 ? this.remaining : null, reference: '' });
   }
 
+  // ── Cheques: they wait for the bank, so no receipt is made for them now ──
+  private chequesApi = inject(FeeChequesService);
+  slip(c: FeeCheque, format: ReceiptFormat): void { this.school.openBlob(this.chequesApi.slip(c.id, format), `${c.slipNo}.pdf`); }
+
+  get chequeAmount(): number { return this.round(this.rows.reduce((s, r) => s + (r.method === 'Cheque' ? Number(r.amount) || 0 : 0), 0)); }
+
+  get collectLabel(): string {
+    if (this.collecting) return 'Saving…';
+    const other = this.round(this.received - this.chequeAmount);
+    if (this.chequeAmount <= 0) return 'Collect ' + money(this.received);
+    return other > 0 ? `Collect ${money(other)} and save the cheque` : `Save the cheque (${money(this.chequeAmount)})`;
+  }
+
+  methodChanged(r: PayRow): void {
+    r.reference = '';
+    r.bank = '';
+    r.chequeDate = r.method === 'Cheque' ? this.paidOn : '';
+  }
+
+  /** Cheque number: digits only, exactly 6. */
+  readonly validCheque = validChequeNo;
+  chequeDigits(v: string): string { return digitsOnly(v, CHEQUE_DIGITS); }
+
   removeRow(i: number): void { this.rows.splice(i, 1); this.amountsEdited = true; }
 
   collect(): void {
@@ -536,12 +569,15 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     if (!s) return;
     if (this.received <= 0 && this.advanceUsed <= 0) { this.toast.error('Fee Collection', 'Enter the amount received.'); return; }
     if (this.selected.size === 0 && this.received <= 0) { this.toast.error('Fee Collection', 'Tick the months being paid.'); return; }
+    if (this.rows.some(r => r.method === 'Cheque' && Number(r.amount) > 0 && !validChequeNo(r.reference))) { this.toast.error('Cheque', CHEQUE_ERROR); return; }
+    if (this.rows.some(r => r.method === 'Cheque' && Number(r.amount) > 0 && !r.bank?.trim())) { this.toast.error('Cheque', "Enter the bank's name from the cheque."); return; }
     this.collecting = true;
     this.api.collect({
       studentId: s.student.id,
       invoiceIds: [...this.selected],
       payments: this.rows.filter(r => Number(r.amount) > 0)
-        .map(r => ({ method: r.method, amount: Number(r.amount), reference: r.method === 'Cash' ? null : (r.reference.trim() || null) })),
+        .map(r => ({ method: r.method, amount: Number(r.amount), reference: r.method === 'Cash' ? null : (r.reference.trim() || null),
+          ...(r.method === 'Cheque' ? { bankName: r.bank?.trim() || null, chequeDate: r.chequeDate || null } : {}) })),
       useAdvance: this.useAdvance,
       paidOn: this.paidOn || null,
       note: this.note.trim() || null,
@@ -552,8 +588,10 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
         this.receipt = { ...r, studentId: s.student.id };
         this.duplicateCopy = false;
         this.waReceipt = null;
-        this.loadReceiptWhatsApp();
-        this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
+        if (r.id > 0) {
+          this.loadReceiptWhatsApp();
+          this.toast.success('Collected', `${r.familyReceiptNo ?? r.receiptNo}: ${money(r.amountReceived)} from ${r.studentName}.`);
+        } else this.toast.success('Cheque saved', 'It waits for the bank under Fees → Cheques.');
         this.loadDay();
         this.refreshResults();
         this.loadBalances();

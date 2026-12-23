@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { FeeCheque } from './fee-cheques.service';
 import { environment } from '../../../environments/environment';
 import { money } from '../country';
 
@@ -98,6 +99,8 @@ export interface FeePaymentInfo {
 }
 
 export interface InvoiceDetail extends Omit<InvoiceRow, 'parents'> {
+  /** India: fees paid together with one receipt, shown as one invoice (not changed by hand). */
+  combined?: boolean;
   year: number;
   month: number;
   monthName: string;
@@ -106,6 +109,8 @@ export interface InvoiceDetail extends Omit<InvoiceRow, 'parents'> {
   lines: InvoiceLine[];
   payments: FeePaymentInfo[];
   claims: PaymentClaim[];
+  /** India: cheques given for it, waiting for the bank. */
+  cheques?: FeeCheque[];
 }
 
 export const PAYMENT_METHODS = ['Cash', 'Bank transfer', 'Card', 'DuitNow / QR', 'Cheque', 'Online'];
@@ -211,7 +216,7 @@ export class SchoolFeesService {
 
   // "I've paid" claims
   getClaims(status: string | null = 'Pending'): Observable<PaymentClaim[]> {
-    return this.http.get<PaymentClaim[]>(`${this.api}/claims`, { params: { status: status ?? '' } });
+    return this.http.get<PaymentClaim[]>(`${this.api}/claims`, { params: { status: status ?? 'All' } });   // an empty one would mean Pending
   }
   claimSlip(id: number): Observable<Blob> { return this.http.get(`${this.api}/claims/${id}/slip`, { responseType: 'blob' }); }
   confirmClaim(id: number, corrections?: { amount?: number; paidOn?: string; method?: string; reference?: string | null }): Observable<InvoiceDetail> {
@@ -228,7 +233,8 @@ export class SchoolFeesService {
     if (file) fd.append('file', file);
     return this.http.post<PaymentClaim>(`${this.api}/invoices/${invoiceId}/claims`, fd);
   }
-  addPayment(id: number, p: { amount: number; paidOn: string; method: string; reference: string | null }): Observable<InvoiceDetail> {
+  addPayment(id: number, p: { amount: number; paidOn: string; method: string; reference: string | null;
+                            bankName?: string | null; chequeDate?: string | null }): Observable<InvoiceDetail> {
     return this.http.post<InvoiceDetail>(`${this.api}/invoices/${id}/payments`, p);
   }
   deletePayment(paymentId: number): Observable<InvoiceDetail> { return this.http.delete<InvoiceDetail>(`${this.api}/payments/${paymentId}`); }
@@ -251,6 +257,8 @@ export class SchoolFeesService {
 
   // Parents
   mine(): Observable<{ paymentInstructions: string | null; outstanding: number; invoices: InvoiceDetail[];
+                       /** India: cheques the school holds until the bank clears them. */
+                       cheques?: { chequeNo: string; amount: number; receivedOn: string }[];
                        /** India: the school takes online payments (Razorpay); null = off. */
                        onlinePay: { testMode: boolean; allowPart: boolean; minAmount: number } | null }> {
     return this.http.get<any>(`${this.api}/mine`);

@@ -102,6 +102,16 @@ public static class IndiaSchool
     /// <summary>The SecretBox purpose for Aadhaar numbers.</summary>
     public const string AadhaarPurpose = "student-aadhaar";
 
+    /// <summary>The SecretBox purpose for staff Aadhaar numbers.</summary>
+    public const string StaffAadhaarPurpose = "staff-aadhaar";
+
+    // ── Cheques ─────────────────────────────────────────────────────
+
+    /// <summary>The number printed on an Indian (CTS-2010) cheque has exactly 6 digits.</summary>
+    public static bool IsValidChequeNo(string? s) => s?.Trim() is { Length: 6 } n && n.All(c => c is >= '0' and <= '9');
+
+    public const string ChequeNoError = "Enter the cheque number: the 6 digits printed at the bottom left of the cheque.";
+
     // ── Academic years ──────────────────────────────────────────────
 
     /// <summary>"2026-27" for the year starting in 2026.</summary>
@@ -148,7 +158,7 @@ public static class IndiaSchool
     }
 
     /// <summary>The class's standard as written in <see cref="StandardClasses.India"/> ("ukg-a" → "UKG"), or null.</summary>
-    private static string? KnownStandard(SchoolClass c)
+    internal static string? KnownStandard(SchoolClass c)
     {
         var s = StandardOf(c).Trim();
         return StandardClasses.India.FirstOrDefault(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase));

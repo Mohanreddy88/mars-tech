@@ -1,22 +1,24 @@
-import { Component, EventEmitter, Input, OnChanges, Output, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdmissionDetails } from '../../../../core/services/school.service';
 import { AdmissionOptions, AdmissionService, StudentDocument, saveBlob } from '../../../../core/services/admission.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { aadhaarProblem, digitsOnly, formatAadhaar, lengthProblem, pinProblem } from '../../../../shared/india-ids';
 import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 
+import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
- * The India admission form's extra sections inside the child form (School → Admission): personal
- * details and category, identity numbers (Aadhaar kept masked; "Show" is logged), previous school,
+ * The India admission form's extra sections inside the child form (School → Admission): identity
+ * numbers (Aadhaar first, kept masked; "Show" is logged), personal details and category, previous school,
  * address, and — for a saved child — the uploaded documents. Edits `details` in place; the child
  * form sends it with the child. `details.aadhaar`: null = unchanged, '' = remove, digits = new.
  */
 @Component({
   selector: 'app-admission-fields',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, DatePipe, TcDialogComponent],
+  imports: [DigitsOnlyDirective, DateInputComponent, CommonModule, FormsModule, DatePipe, TcDialogComponent],
   templateUrl: './admission-fields.component.html',
   styleUrls: ['../../school-shared.scss', './admission-fields.component.scss']
 })
@@ -60,21 +62,24 @@ export class AdmissionFieldsComponent implements OnChanges {
   docType = '';
   uploading = false;
 
-  ngOnChanges(): void {
-    this.editingAadhaar = !this.details.hasAadhaar;
-    this.removed = false;
-    this.aadhaarText = '';
-    this.revealed = null;
-    this.docType = this.options.documentTypes[0] ?? '';
-    if (this.studentId) this.loadDocuments(); else this.documents = [];
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['options']) this.docType = this.options.documentTypes[0] ?? '';
+    if (changes['studentId']) { if (this.studentId) this.loadDocuments(); else this.documents = []; }
+    // Another child (not the name being typed): a number typed before coming back to this step is kept
+    if (changes['details'] || changes['studentId']) {
+      this.editingAadhaar = !this.details.hasAadhaar || !!this.details.aadhaar;
+      this.removed = this.details.aadhaar === '';
+      this.aadhaarText = formatAadhaar(this.details.aadhaar);
+      this.revealed = null;
+    }
   }
 
   get telangana(): boolean { return !this.details.state || this.details.state === 'Telangana'; }
 
   /** "1234 5678 9012" while typing; the form gets the digits. */
   onAadhaar(value: string): void {
-    const digits = value.replace(/\D/g, '').substring(0, 12);
-    this.aadhaarText = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+    const digits = digitsOnly(value, 12);
+    this.aadhaarText = formatAadhaar(digits);
     // Empty box: keep the saved number, unless "Remove" was pressed
     this.details.aadhaar = digits.length ? digits : (this.removed ? '' : null);
   }
@@ -82,13 +87,13 @@ export class AdmissionFieldsComponent implements OnChanges {
   /** "Remove" pressed: the saved number is deleted on save. */
   private removed = false;
 
-  get aadhaarProblem(): string | null {
-    const d = (this.details.aadhaar ?? '').replace(/\D/g, '');
-    if (!this.editingAadhaar || d.length === 0) return null;
-    if (d.length !== 12) return 'Aadhaar has 12 digits.';
-    if (d[0] === '0' || d[0] === '1') return 'An Aadhaar number never starts with 0 or 1.';
-    return null;
-  }
+  // Shown under the boxes; the page stops at the first one (admissionProblemField)
+  get aadhaarProblem(): string | null { return this.editingAadhaar ? aadhaarProblem(this.details.aadhaar) : null; }
+  get penProblem(): string | null { return lengthProblem(this.details.pen, 11, 'PEN'); }
+  get apaarProblem(): string | null { return lengthProblem(this.details.apaarId, 12, 'APAAR ID'); }
+  get pinProblem(): string | null { return pinProblem(this.details.pinCode); }
+
+  digits(v: string | null, max: number): string | null { return digitsOnly(v, max) || null; }
 
   changeAadhaar(): void { this.editingAadhaar = true; this.revealed = null; this.aadhaarText = ''; this.details.aadhaar = null; }
 

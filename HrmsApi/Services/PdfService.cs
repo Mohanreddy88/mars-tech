@@ -162,7 +162,7 @@ public class PdfService : IPdfService
                                 LR("UAN / ESI:  ", $"{payroll.Employee.Uan ?? "—"} / {payroll.Employee.EsiNumber ?? "—"}");
                             }
                             else
-                                LR(payroll.Employee.IdType == IdTypes.Passport ? "PASSPORT NO:" : "NRIC NO:    ", payroll.Employee.IcPassport ?? "—");
+                                LR(payroll.Employee.IdType == IdTypes.Passport ? "PASSPORT NO:" : payroll.Employee.IdType == IdTypes.Aadhaar ? "AADHAAR NO: " : payroll.Employee.IdType == IdTypes.Pan ? "PAN:        " : "NRIC NO:    ", payroll.Employee.IcPassport ?? "—");
                             LR("ACCOUNT No: ", payroll.Employee.AccountNumber ?? "—");
                             LR("DEPARTMENT: ", payroll.Employee.Department?.Name ?? "—");
                         });

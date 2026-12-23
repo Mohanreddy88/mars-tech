@@ -1,0 +1,100 @@
+<div class="filters-row">
+  <select [(ngModel)]="status" (ngModelChange)="load()" aria-label="Status">
+    <option value="Pending">Waiting for the bank</option>
+    <option value="Cleared">Cleared</option>
+    <option value="Bounced">Bounced</option>
+    <option value="Removed">Removed</option>
+    <option value="">All</option>
+  </select>
+  <input class="find" type="search" [(ngModel)]="search" placeholder="Student, cheque no., bank or parent" aria-label="Search cheques" />
+  @if (data) { <span class="ms-auto waiting"><strong>{{ data.pendingAmount | money }}</strong> in {{ data.pending }} {{ data.pending === 1 ? 'cheque' : 'cheques' }} waiting for the bank</span> }
+</div>
+
+@if (loading && !data) {
+  <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+} @else if (shown.length === 0) {
+  <div class="table-card empty-state">
+    <i class="bi bi-bank"></i>
+    <h5>{{ search ? 'No cheque matches' : status === 'Pending' ? 'No cheques waiting' : 'None' }}</h5>
+    <p>When a parent pays by cheque in Fee Collection, it waits here until the bank confirms the money.</p>
+  </div>
+} @else {
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr><th>Cheque</th><th>Student</th><th>For</th><th class="text-end">Amount</th><th>Received</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          @for (c of shown; track c.id) {
+            <tr>
+              <td><strong>{{ c.chequeNo }}</strong><div class="cell-sub">{{ c.bankName || 'Bank not given' }} · dated {{ c.chequeDate | date: 'd MMM yyyy' }}</div></td>
+              <td>{{ c.studentName }}<div class="cell-sub">{{ c.className || 'No class' }}@if (c.parentName) { · {{ c.parentName }} }@if (c.phone) { · {{ c.phone }} }</div></td>
+              <td class="cell-sub">{{ c.paidFor }}</td>
+              <td class="text-end"><strong>{{ c.amount | money }}</strong></td>
+              <td class="text-nowrap">{{ c.receivedOn | date: 'd MMM yyyy' }}<div class="cell-sub">{{ c.slipNo }}</div></td>
+              <td>
+                @switch (c.status) {
+                  @case ('Pending') {
+                    @if (postDated(c)) { <span class="tag info">Deposit from {{ c.chequeDate | date: 'd MMM' }}</span> }
+                    @else { <span class="tag warn">Waiting{{ c.daysWaiting > 0 ? ' ' + c.daysWaiting + (c.daysWaiting === 1 ? ' day' : ' days') : '' }}</span> }
+                  }
+                  @case ('Cleared') { <span class="tag ok">Cleared {{ c.decidedOn | date: 'd MMM' }}</span><div class="cell-sub">{{ c.receiptNo }}</div> }
+                  @default { <span class="tag" [class.bad]="c.status === 'Bounced'">{{ labels[c.status] }} {{ c.decidedOn | date: 'd MMM' }}</span><div class="cell-sub">{{ c.reason }}</div> }
+                }
+              </td>
+              <td class="actions-cell text-end">
+                @if (c.status === 'Pending') {
+                  <button class="btn btn-sm btn-success me-1" (click)="open('clear', c)" [disabled]="postDated(c)"><i class="bi bi-check-lg"></i> Cleared</button>
+                  <button class="btn btn-sm btn-outline-danger me-1" (click)="open('bounce', c)">Bounced</button>
+                  <button class="btn btn-sm btn-outline-secondary me-1" (click)="slip(c)" title="Acknowledgement slip" aria-label="Acknowledgement slip"><i class="bi bi-printer"></i></button>
+                  <button class="btn btn-sm btn-outline-secondary" (click)="open('remove', c)" title="Entered by mistake" aria-label="Remove, entered by mistake"><i class="bi bi-trash"></i></button>
+                } @else if (c.status === 'Cleared') {
+                  <button class="btn btn-sm btn-outline-primary" (click)="receipt(c)"><i class="bi bi-receipt"></i> Receipt</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+@if (act; as a) {
+  <div class="modal-overlay" (click)="a.busy || (act = null)">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5>{{ a.kind === 'clear' ? 'Cheque cleared' : a.kind === 'bounce' ? 'Cheque bounced' : 'Remove cheque' }} · {{ a.cheque.chequeNo }}</h5>
+        <button class="btn-close-modal" (click)="act = null" [disabled]="a.busy" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (a.error) { <div class="alert alert-danger py-2">{{ a.error }}</div> }
+        <p class="mb-3"><strong>{{ a.cheque.amount | money }}</strong> from {{ a.cheque.studentName }}{{ a.cheque.bankName ? ' · ' + a.cheque.bankName : '' }}</p>
+        @if (a.kind === 'clear') {
+          <div class="form-group">
+            <label for="ch-date">Date the bank confirmed it</label>
+            <app-date-input inputId="ch-date" [(ngModel)]="a.date" [max]="data?.today ?? ''" />
+          </div>
+          <p class="cell-sub mt-2 mb-0">The receipt is made with this date and the parents are told.</p>
+        } @else {
+          <div class="form-group">
+            <label for="ch-reason">{{ a.kind === 'bounce' ? 'Why the bank returned it' : 'Why it is removed' }}</label>
+            <input id="ch-reason" type="text" maxlength="300" [(ngModel)]="a.reason" [attr.list]="a.kind === 'bounce' ? 'ch-reasons' : null"
+                   [placeholder]="a.kind === 'bounce' ? 'e.g. Insufficient funds' : 'e.g. Entered for the wrong student'" />
+            <datalist id="ch-reasons">@for (r of reasons; track r) { <option [value]="r"></option> }</datalist>
+          </div>
+          @if (a.kind === 'bounce') {
+            <label class="tell mt-3"><input type="checkbox" [(ngModel)]="a.tell" /> Tell the parents in the app, with this reason</label>
+          }
+          <p class="cell-sub mt-2 mb-0">No receipt was made for this cheque. The fees stay due{{ a.kind === 'remove' ? ' and the parents are not told' : '' }}.</p>
+        }
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="act = null" [disabled]="a.busy">Cancel</button>
+        <button class="btn" [class.btn-success]="a.kind === 'clear'" [class.btn-danger]="a.kind !== 'clear'" (click)="save()" [disabled]="a.busy">
+          @if (a.busy) { <span class="spinner-border spinner-border-sm me-1"></span> }
+          {{ a.kind === 'clear' ? 'Make the receipt' : a.kind === 'bounce' ? 'Mark bounced' : 'Remove' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

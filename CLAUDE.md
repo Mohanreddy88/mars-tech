@@ -153,6 +153,19 @@ payments): each school connects its OWN Razorpay keys (stored SecretBox-encrypte
 and records a payment ONCE (checkout signature, webhook `POST /api/payments/razorpay/webhook` with the webhook secret, or the 2-minute
 background check in `SchoolDayService`) via `FeeCollectionService` — ordinary `FeeReceipt` (family receipt for siblings), method UPI/Card/Online,
 reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
+Class order (`Services/ClassOrder.cs`): automatic (India: standard then section; a new Nursery-C lands beside Nursery) until an admin moves a class
+(arrows / "Order" box, `PUT classes/order`, `CompanySettings.ClassOrderManual`); "Automatic order" goes back.
+Fee structure: one tuition amount per standard covers all its sections ("Different fee per section" to differ; `FeePlans.TuitionAsync` gives a
+later section its class's fee). Children without fees: "Set fees" on Edit child and at the counter (`set-fees-dialog`, shared `fee-plan-form`).
+Combined invoice (`Services/CombinedInvoices.cs`): when one receipt pays a child's whole year, the separate `FeeInvoice`s are SHOWN as one (list,
+detail, PDF, export, parents) — nothing is merged in the database, so cancelling the receipt brings them back. Cheque numbers in India = 6 digits.
+India cheques (`FeeCheque`, `Services/FeeCheques.cs`, `FeeChequesController` `api/school/fee-cheques`, Fees → Cheques; mobile Fee collection →
+Cheques to clear): a cheque at the counter or on an invoice is saved as Pending with an acknowledgement slip only — no receipt, fees stay due. "Cleared" makes the
+ordinary receipt via `FeeCollectionService` (not before the cheque's date, not over 3 months old); "Bounced" needs a reason; "Removed" = entered by
+mistake. Cancelling a cleared cheque's receipt puts the cheque back to Pending. `Status` is a concurrency token + unique (StudentId, ChequeNo) while
+Pending, so double clicks save once. A parent's "I've paid" claim makes a receipt directly: confirm a cheque there only after it clears. MY cheques unchanged.
+Staff in India: identification types Aadhaar (first; `Employee.AadhaarEncrypted`, masked, `GET employees/{id}/aadhaar` is audited) / PAN / passport;
+staff ID cards, one or many (`POST employees/id-cards`, `StaffIdCardsPdf`). ID format rules on the web: `shared/india-ids.ts`; number-only boxes: `appDigitsOnly`.
 India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`, Fees → WhatsApp): each school connects its OWN
 WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, SecretBox-encrypted) and types the names of its approved templates
 (payment received / fees pending / not confirmed / admission confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:

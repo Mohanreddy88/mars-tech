@@ -116,6 +116,9 @@ public class FeeCollectionController : ControllerBase
         var advance = await _db.StudentCredits.AsNoTracking().Where(c => ids.Contains(c.StudentId))
             .GroupBy(c => c.StudentId).Select(g => new { g.Key, amount = g.Sum(c => c.Amount) }).ToListAsync();
 
+        var withCheque = (await _db.FeeCheques.AsNoTracking().Where(c => c.Status == FeeCheque.Pending).Select(c => c.StudentIds).ToListAsync())
+            .SelectMany(FeeCheque.Split).ToHashSet();
+
         object Part(int sid, Func<string, bool> which)
         {
             var mine = sums.Where(x => x.StudentId == sid && which(x.category)).ToList();
@@ -136,7 +139,8 @@ public class FeeCollectionController : ControllerBase
                 other = Part(s.Id, c => c != FeeCategory.Tuition && c != FeeCategory.Transport),
                 total, paid, balance = Math.Max(0, total - paid),
                 dueNow = Math.Max(0, mine.Sum(x => x.dueNow)),
-                advance = advance.FirstOrDefault(a => a.Key == s.Id)?.amount ?? 0
+                advance = advance.FirstOrDefault(a => a.Key == s.Id)?.amount ?? 0,
+                chequeWaiting = withCheque.Contains(s.Id)
             };
         }).Where(r => pending == FeeCallList.DueNow ? r.dueNow > 0 : pending != FeeCallList.AnyBalance || r.balance > 0)
           .OrderByDescending(r => r.balance > 0).ThenBy(r => r.classOrder).ThenBy(r => r.FullName).ToList();
@@ -191,7 +195,7 @@ public class FeeCollectionController : ControllerBase
         var s = await _db.Students.AsNoTracking().Where(x => x.Id == id)
             .Select(x => new
             {
-                x.Id, x.FullName, x.AdmissionNo, x.IsActive, x.Gender, x.PhotoUpdatedAt,
+                x.Id, x.FullName, x.AdmissionNo, x.IsActive, x.Gender, x.PhotoUpdatedAt, x.ClassId,
                 className = x.Class != null ? x.Class.Name : null,
                 parents = x.Parents.OrderBy(p => p.Parent.Relationship == "Father" ? 0 : 1)
                     .Select(p => new { p.Parent.FullName, p.Parent.Relationship, p.Parent.Phone }).ToList()
@@ -238,6 +242,8 @@ public class FeeCollectionController : ControllerBase
             advance = credits.Sum(c => c.Amount),
             advanceHistory = credits.Take(10).Select(c => new { c.CreatedAt, c.Amount, c.Description }),
             receipts,
+            // Cheques waiting for the bank: their fees are still due
+            cheques = await FeeCheques.ListAsync(_db, FeeCheque.Pending, id, today: today),
             today = today.ToString("yyyy-MM-dd"),
             methods = FeeCollectionService.IndiaMethods
         });
@@ -247,13 +253,43 @@ public class FeeCollectionController : ControllerBase
     [HttpPost("collect")]
     public async Task<IActionResult> Collect([FromBody] CollectRequest req)
     {
+        try { return await CollectAsync(req); }
+        // A double click, or two counters saving at the same moment: this one wasn't saved
+        catch (DbUpdateException)
+        {
+            return BadRequest(new { message = "Another payment was saved at the same moment, so this one was not. Reload the page and check the student before trying again." });
+        }
+    }
+
+    private async Task<IActionResult> CollectAsync(CollectRequest req)
+    {
         var (today, country) = await TodayAsync();
         var paidOn = (req.PaidOn ?? today).Date;
         if (paidOn > today) return BadRequest(new { message = "The date can't be in the future." });
         if (paidOn < today.AddYears(-1)) return BadRequest(new { message = "The date is more than a year ago." });
 
         var by = (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office";
-        var money = (req.Payments ?? new()).Select(p => new CollectedMoney(p.Method ?? "", p.Amount, p.Reference)).ToList();
+        // India: a cheque isn't money yet. It waits for the bank (Fees → Cheques) and the parent gets a slip; only what
+        // was paid in other ways makes a receipt now. Both are saved together.
+        var isCheque = (CollectPaymentRequest p) => country.Code == Countries.IndiaCode && p.Method == "Cheque" && p.Amount != 0;
+        var money = (req.Payments ?? new()).Where(p => !isCheque(p)).Select(p => new CollectedMoney(p.Method ?? "", p.Amount, p.Reference)).ToList();
+        var cheques = new List<FeeCheque>();
+        if ((req.Payments ?? new()).Where(isCheque).ToList() is { Count: > 0 } given)
+        {
+            var children = new List<int> { req.StudentId };
+            if (req.StudentIds != null) children.AddRange(req.StudentIds);
+            var otherMoney = money.Any(m => m.Amount != 0);
+            (cheques, var chequeError) = await FeeCheques.AddAsync(_db, children, req.InvoiceIds ?? new(),
+                given.Select(p => new ChequeGiven(p.Reference, p.BankName, p.ChequeDate, p.Amount)).ToList(),
+                req.UseAdvance && !otherMoney, req.AdvanceStudentId, paidOn, req.Note, by);
+            if (chequeError != null) return BadRequest(new { message = chequeError });
+            if (!otherMoney)
+            {
+                await _db.SaveChangesAsync();
+                await AuditChequesAsync(cheques, country);
+                return Ok(await ChequeOnlyDtoAsync(cheques, paidOn));
+            }
+        }
 
         // Family payment: brothers and sisters paid together, one family receipt
         if (req.StudentIds is { Count: > 1 })
@@ -267,7 +303,8 @@ public class FeeCollectionController : ControllerBase
                                                   $"for {receipts.Count} children (receipts {string.Join(", ", receipts.Select(r => r.ReceiptNo))})");
             // India: WhatsApp to the parents (when the school connected it); the app's own notices are unchanged
             if (_whatsApp != null) await _whatsApp.QueueReceiptAsync(null, familyNo, by);
-            return Ok(await FamilyDtoAsync(familyNo!));
+            await AuditChequesAsync(cheques, country);
+            return Ok(await FamilyDtoAsync(familyNo!, cheques));
         }
 
         var (receipt, error) = await FeeCollectionService.CollectAsync(_db, req.StudentId, req.InvoiceIds ?? new(), money,
@@ -279,7 +316,8 @@ public class FeeCollectionController : ControllerBase
                                            (receipt.AdvanceUsed > 0 ? $", advance used {country.Money(receipt.AdvanceUsed)}" : "") +
                                            (receipt.AdvanceAdded > 0 ? $", kept as advance {country.Money(receipt.AdvanceAdded)}" : ""));
         if (_whatsApp != null) await _whatsApp.QueueReceiptAsync(receipt.Id, null, by);
-        return Ok(await ReceiptDtoAsync(receipt.Id));
+        await AuditChequesAsync(cheques, country);
+        return Ok(await ReceiptDtoAsync(receipt.Id, cheques));
     }
 
     [HttpGet("receipts/{id:int}")]
@@ -384,7 +422,33 @@ public class FeeCollectionController : ControllerBase
         return ((DateTime.UtcNow + country.UtcOffset).Date, country);
     }
 
-    private async Task<object> ReceiptDtoAsync(int id)
+    private async Task AuditChequesAsync(List<FeeCheque> cheques, CountryProfile country)
+    {
+        foreach (var c in cheques)
+            await Audit("Created", c.Id, $"Cheque {c.ChequeNo} received: {country.Money(c.Amount)} for student #{c.StudentId}, waiting for the bank (slip {c.SlipNo})", "FeeCheque");
+    }
+
+    private async Task<List<ChequeView>> ViewsAsync(List<FeeCheque>? cheques)
+    {
+        var list = new List<ChequeView>();
+        foreach (var c in cheques ?? new()) list.AddRange(await FeeCheques.ListAsync(_db, id: c.Id));
+        return list;
+    }
+
+    /// <summary>Only cheques were handed over: no receipt yet (id 0), in the receipt's shape so every client can read it.</summary>
+    private async Task<object> ChequeOnlyDtoAsync(List<FeeCheque> cheques, DateTime on)
+    {
+        var views = await ViewsAsync(cheques);
+        var v = views[0];
+        return new
+        {
+            id = 0, receiptNo = v.SlipNo, studentId = v.StudentId, paidOn = on.ToString("yyyy-MM-dd"), amountReceived = 0m, advanceUsed = 0m, advanceAdded = 0m,
+            methods = "Cheque, waiting for the bank", note = v.Note, status = FeeReceipt.Active, recordedByName = v.CreatedByName,
+            v.StudentName, v.ClassName, v.ParentName, advanceBalance = 0m, v.PaidFor, months = Array.Empty<object>(), cheques = views
+        };
+    }
+
+    private async Task<object> ReceiptDtoAsync(int id, List<FeeCheque>? cheques = null)
     {
         var d = await ReceiptDataAsync(id);
         var r = d.Receipt;
@@ -393,11 +457,11 @@ public class FeeCollectionController : ControllerBase
             r.Id, r.ReceiptNo, r.FamilyReceiptNo, r.StudentId, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
             r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
             d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance, d.PaidFor,
-            months = d.Months
+            months = d.Months, cheques = await ViewsAsync(cheques)
         };
     }
 
-    private async Task<object> FamilyDtoAsync(string familyNo)
+    private async Task<object> FamilyDtoAsync(string familyNo, List<FeeCheque>? cheques = null)
     {
         var d = await FamilyDataAsync(familyNo);
         var r = d.Receipt;
@@ -409,7 +473,7 @@ public class FeeCollectionController : ControllerBase
             familyReceiptNo = familyNo, receiptNo = familyNo, paidOn = r.PaidOn.ToString("yyyy-MM-dd"), r.AmountReceived, r.AdvanceUsed,
             r.AdvanceAdded, r.Methods, r.Note, r.Status, r.CancelReason, r.CancelledAt, r.RecordedByName,
             d.StudentName, d.AdmissionNo, d.ClassName, d.ParentName, d.AdvanceBalance, d.PaidFor,
-            months = d.Months, children,
+            months = d.Months, children, cheques = await ViewsAsync(cheques),
             // Any one of the receipts: cancelling it cancels the whole family payment
             id = children[0].Id
         };
@@ -419,8 +483,8 @@ public class FeeCollectionController : ControllerBase
 
     private Task<ReceiptData> ReceiptDataAsync(int id) => FeeReceiptDocs.ReceiptAsync(_db, id);
 
-    private Task Audit(string action, int id, string description) =>
-        _audit.LogAsync(action, "FeeReceipt", id.ToString(), description, User.Identity?.Name ?? "unknown",
+    private Task Audit(string action, int id, string description, string entity = "FeeReceipt") =>
+        _audit.LogAsync(action, entity, id.ToString(), description, User.Identity?.Name ?? "unknown",
             int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null,
             null, null, HttpContext.Connection.RemoteIpAddress?.ToString());
 }
@@ -446,6 +510,9 @@ public class CollectPaymentRequest
     public string? Method { get; set; }
     public decimal Amount { get; set; }
     public string? Reference { get; set; }
+    /// <summary>Cheque (India; Reference = its number): the bank and the date written on it.</summary>
+    public string? BankName { get; set; }
+    public DateTime? ChequeDate { get; set; }
 }
 
 public class CancelReceiptRequest

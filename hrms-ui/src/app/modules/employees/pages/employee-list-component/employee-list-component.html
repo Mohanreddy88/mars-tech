@@ -12,6 +12,13 @@
           <i class="bi bi-house"></i>
           Home
         </button>
+        @if (showCards && employees.length) {
+          <button class="btn btn-outline-primary" (click)="idCards(cardIds)" [disabled]="printing || !cardIds.length"
+                  title="Tick people in the list to print only theirs">
+            @if (printing) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi bi-person-badge"></i> }
+            ID cards ({{ pickedCount ? pickedCount + ' selected' : 'all ' + cardIds.length }})
+          </button>
+        }
         <button class="btn btn-primary" (click)="addEmployee()">
           <i class="bi bi-plus-lg"></i>
           Add {{ noun }}
@@ -32,7 +39,7 @@
   <div class="list-toolbar">
     <div class="list-search">
       <i class="bi bi-search" aria-hidden="true"></i>
-      <input type="search" [(ngModel)]="search" placeholder="Search name, code, email, IC or phone" [attr.aria-label]="isSchool ? 'Search teachers and staff' : 'Search employees'" />
+      <input type="search" [(ngModel)]="search" placeholder="Search name, code, email, {{ isIndia ? 'ID' : 'IC' }} or phone" [attr.aria-label]="isSchool ? 'Search teachers and staff' : 'Search employees'" />
     </div>
     <select [(ngModel)]="department" aria-label="Department">
       <option value="">All departments</option>
@@ -55,6 +62,7 @@
 
       <thead>
         <tr>
+          @if (showCards) { <th style="width:36px"><input type="checkbox" class="form-check-input" [checked]="allPicked" (change)="pickAll($any($event.target).checked)" aria-label="Select all shown" /></th> }
           <th>{{ isSchool ? 'Staff Code' : 'Employee Code' }}</th>
           <th>Name</th>
           <th>Department</th>
@@ -70,7 +78,7 @@
 
         @if (filteredEmployees.length === 0) {
         <tr>
-          <td colspan="8" class="text-center text-muted py-4">
+          <td [attr.colspan]="showCards ? 9 : 8" class="text-center text-muted py-4">
             {{ employees.length === 0 ? (isSchool ? 'No teachers or staff found.' : 'No employees found.') : (isSchool ? 'No teachers or staff match your search.' : 'No employees match your search.') }}
           </td>
         </tr>
@@ -80,6 +88,7 @@
 
         <tr>
 
+          @if (showCards) { <td><input type="checkbox" class="form-check-input" [checked]="picked.has(emp.id)" (change)="pick(emp.id, $any($event.target).checked)" [attr.aria-label]="'Select ' + emp.name" /></td> }
           <td><strong>{{ emp.employeeCode }}</strong></td>
 
           <td>
@@ -126,6 +135,11 @@
               <button class="act act-edit" (click)="editEmployee(emp.id)" [title]="'Edit ' + noun" [attr.aria-label]="'Edit ' + noun">
                 <i class="bi bi-pencil"></i>
               </button>
+              @if (showCards) {
+                <button class="act act-card" (click)="idCards([emp.id], 'ID-Card-' + emp.employeeCode)" [disabled]="printing" title="ID card" [attr.aria-label]="'ID card of ' + emp.name">
+                  <i class="bi bi-person-badge"></i>
+                </button>
+              }
               <button class="act act-mail" (click)="sendLoginEmail(emp)" aria-label="Send login email"
                       [disabled]="sendingId === emp.id" title="Send login email (Set my password link)">
                 <i class="bi" [class.bi-envelope]="sendingId !== emp.id" [class.bi-hourglass-split]="sendingId === emp.id"></i>

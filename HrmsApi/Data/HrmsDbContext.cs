@@ -75,6 +75,7 @@ public class HrmsDbContext : DbContext
     public DbSet<FeePriceCharge>        FeePriceCharges       => Set<FeePriceCharge>();
     public DbSet<FeeHead>               FeeHeads              => Set<FeeHead>();
     public DbSet<FeeHeadClass>          FeeHeadClasses        => Set<FeeHeadClass>();
+    public DbSet<FeeCheque>             FeeCheques            => Set<FeeCheque>();
     public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
     public DbSet<OnlinePayment>         OnlinePayments        => Set<OnlinePayment>();
     public DbSet<WhatsAppMessage>       WhatsAppMessages      => Set<WhatsAppMessage>();
@@ -180,6 +181,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Salary).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployeeRateOverride).HasPrecision(6, 3);
             e.Property(x => x.Uan).HasMaxLength(12);
+            e.Property(x => x.AadhaarEncrypted).HasMaxLength(200);
             e.Property(x => x.EsiNumber).HasMaxLength(17);
             e.Property(x => x.PfBasicDa).HasPrecision(18, 2);
             e.Property(x => x.EpfEmployerRateOverride).HasPrecision(6, 3);
@@ -1006,6 +1008,32 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Payments).WithOne().HasForeignKey(p => p.FeeReceiptId).OnDelete(DeleteBehavior.SetNull);
         });
+        // Cheques for fees, waiting for the bank (India)
+        modelBuilder.Entity<FeeCheque>(e =>
+        {
+            e.ToTable("FeeCheques");
+            e.Property(x => x.SlipNo).IsRequired().HasMaxLength(30);
+            e.HasIndex(x => x.SlipNo).IsUnique();
+            e.Property(x => x.StudentIds).IsRequired().HasMaxLength(200);
+            e.Property(x => x.InvoiceIds).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.ChequeNo).IsRequired().HasMaxLength(10);
+            e.Property(x => x.BankName).HasMaxLength(100);
+            e.Property(x => x.ChequeDate).HasColumnType("date");
+            e.Property(x => x.ReceivedOn).HasColumnType("date");
+            e.Property(x => x.DecidedOn).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20).IsConcurrencyToken();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReceiptNo).HasMaxLength(30);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.DecidedByName).HasMaxLength(150);
+            e.HasIndex(x => new { x.Status, x.ReceivedOn });
+            // The same cheque waits only once, also when it is saved twice at the same moment
+            e.HasIndex(x => new { x.StudentId, x.ChequeNo }).IsUnique().HasFilter("\"Status\" = 'Pending'");
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.FeeReceipt).WithMany().HasForeignKey(x => x.FeeReceiptId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<StudentCredit>(e =>
         {
             e.ToTable("StudentCredits");
@@ -1316,6 +1344,7 @@ public class HrmsDbContext : DbContext
         b.Entity<FeePayment>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeePaymentClaim>().HasQueryFilter(x => BranchFilter == null || x.Invoice.Student.BranchId == BranchFilter);
         b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<FeeCheque>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<OnlinePayment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<WhatsAppMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<SmsMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);

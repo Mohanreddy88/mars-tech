@@ -8,6 +8,7 @@ namespace HrmsApi.Models;
 ///   NRIC     → exactly 12 digits (dashes/spaces are removed first), country is always Malaysia
 ///   Passport → 8–10 letters or digits (stored in capitals), issuing country required
 ///   PAN      → India: 5 letters, 4 digits, 1 letter (stored in capitals), country India
+///   Aadhaar  → India: 12 digits with a valid check digit; the masked number already saved means "unchanged"
 ///   Mobile   → country code like "+60" and a valid number for it (Malaysia: 012-345 6789, 03-1234 5678 —
 ///              see PhoneNumbers); stored without the code and without the leading 0
 /// </summary>
@@ -23,15 +24,30 @@ public static class EmployeeIdentity
     public const int MinimumAge = 15;
 
     /// <summary>Normalised values, or the first problem as (field, message).</summary>
-    public static (Result? value, string? field, string? error) Check(EmployeeRequest req)
+    public static (Result? value, string? field, string? error) Check(EmployeeRequest req, Employee? current = null)
     {
         var idType = string.Equals(req.IdType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase) ? IdTypes.Passport
                    : string.Equals(req.IdType, IdTypes.Pan, StringComparison.OrdinalIgnoreCase) ? IdTypes.Pan
+                   : string.Equals(req.IdType, IdTypes.Aadhaar, StringComparison.OrdinalIgnoreCase) ? IdTypes.Aadhaar
                    : IdTypes.Nric;
 
         var raw = (req.IcPassport ?? "").Trim();
         string idNumber, country;
-        if (idType == IdTypes.Pan)
+        if (idType == IdTypes.Aadhaar)
+        {
+            country = "India";
+            if (current?.IdType == IdTypes.Aadhaar && current.AadhaarEncrypted != null && raw == current.IcPassport)
+                idNumber = raw;   // the masked number came back: not changed
+            else
+            {
+                idNumber = IndiaSchool.Digits(raw);
+                if (raw.Length == 0) return (null, "icPassport", "Aadhaar number is required.");
+                if (idNumber.Length != 12) return (null, "icPassport", "Aadhaar has exactly 12 digits.");
+                if (!IndiaSchool.IsValidAadhaar(raw))
+                    return (null, "icPassport", "This Aadhaar number isn't valid. Check the 12 digits on the card.");
+            }
+        }
+        else if (idType == IdTypes.Pan)
         {
             idNumber = raw.Replace(" ", "").ToUpperInvariant();
             if (idNumber.Length == 0) return (null, "icPassport", "PAN is required.");
@@ -69,8 +85,29 @@ public static class EmployeeIdentity
         return (new Result(idType, idNumber, country, code!, phone!, dob), null, null);
     }
 
-    /// <summary>Label for documents: "NRIC No.", "Passport No." or "PAN".</summary>
+    /// <summary>
+    /// Puts the checked identification on the employee. A new Aadhaar number is encrypted with the server
+    /// secret and only its last 4 digits stay readable; any other ID type removes a saved Aadhaar number.
+    /// </summary>
+    public static void Apply(Employee emp, Result id, string serverSecret)
+    {
+        if (id.IdType != IdTypes.Aadhaar)
+        {
+            emp.AadhaarEncrypted = null;
+            emp.IcPassport = id.IdNumber;
+        }
+        else if (id.IdNumber.All(char.IsDigit))   // else: the masked number, unchanged
+        {
+            emp.AadhaarEncrypted = SecretBox.Encrypt(id.IdNumber, serverSecret, IndiaSchool.StaffAadhaarPurpose);
+            emp.IcPassport = IndiaSchool.MaskAadhaar(id.IdNumber[^4..]);
+        }
+        emp.IdType    = id.IdType;
+        emp.IdCountry = id.IdCountry;
+    }
+
+    /// <summary>Label for documents: "NRIC No.", "Passport No.", "PAN" or "Aadhaar No.".</summary>
     public static string Label(string? idType) =>
         string.Equals(idType, IdTypes.Passport, StringComparison.OrdinalIgnoreCase) ? "Passport No."
+        : string.Equals(idType, IdTypes.Aadhaar, StringComparison.OrdinalIgnoreCase) ? "Aadhaar No."
         : string.Equals(idType, IdTypes.Pan, StringComparison.OrdinalIgnoreCase) ? "PAN" : "NRIC No.";
 }

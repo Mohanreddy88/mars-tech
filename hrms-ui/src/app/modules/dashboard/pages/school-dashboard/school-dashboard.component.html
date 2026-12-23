@@ -5,7 +5,7 @@
 } @else {
 <div class="sd">
 
-  <!-- ══ Greeting: today, how much needs the admin, the three most used actions ══ -->
+  <!-- ══ Greeting: today, how much needs the admin (the actions are under Quick actions) ══ -->
   <section class="sd-hello">
     <div class="hello-icon"><i class="bi {{ greetingIcon }}"></i></div>
     <div class="hello-text">
@@ -13,11 +13,6 @@
       <p>{{ data.today | date:'EEEE, d MMMM y' }}
         @if (data.academicYear) { · Session {{ data.academicYear }} }
         · {{ needsTotal === 0 ? 'nothing is waiting for you' : needsTotal + (needsTotal === 1 ? ' thing needs you' : ' things need you') }}</p>
-    </div>
-    <div class="hello-actions">
-      <a class="hb hb-green" routerLink="/school/registrations/children" [queryParams]="{ new: 1 }"><i class="bi bi-person-plus"></i> {{ isIndia ? 'New admission' : 'New registration' }}</a>
-      <a class="hb hb-orange" routerLink="/school/fees" [queryParams]="isIndia ? { tab: 'collection' } : null"><i class="bi bi-cash-coin"></i> Collect fee</a>
-      <a class="hb hb-pink" routerLink="/school/announcements"><i class="bi bi-megaphone"></i> Announcement</a>
     </div>
   </section>
 
@@ -138,7 +133,7 @@
     <a class="sd-card mini" routerLink="/school/registrations/children">
       <header><h3><span class="mini-ic" style="--c:#1d4ed8"><i class="bi bi-person-plus-fill"></i></span> {{ isIndia ? 'Admissions' : 'New children' }} <span class="muted">· {{ data.academicYear ? data.academicYear : (data.admissionsFrom | date:'y') }}</span></h3></header>
       <div class="mini-value">{{ data.admissionsThisYear }} <small>new this {{ data.academicYear ? 'session' : 'year' }}</small></div>
-      <div class="muted">{{ data.students.newThisMonth }} this month · {{ data.students.total }} students in all</div>
+      <div class="muted">{{ data.students.newThisMonth }} this month</div>
     </a>
 
     <section class="sd-card mini">

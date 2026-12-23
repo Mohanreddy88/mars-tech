@@ -14,3 +14,12 @@
 }
 // Gives this component the shared modal form styles (labels above inputs, two columns) without a second padding / scroll area
 .modal-form.embedded { padding: 0; overflow: visible; }
+
+.main-id {
+  display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: var(--area-tint, #eef2ff); color: var(--area, #1e3a8a); vertical-align: middle;
+}
+
+.cert-row input, .doc-upload select {
+  height: 34px; padding: 0 10px; border: 1px solid #d5dbe7; border-radius: 8px; background: #fff; font-size: 13px; color: #1f2937;
+}

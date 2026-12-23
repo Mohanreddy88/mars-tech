@@ -9,6 +9,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/fee_collection.dart';
+import 'fee_cheques_screen.dart';
 import 'school_avatar.dart';
 import 'school_widgets.dart';
 
@@ -49,6 +50,7 @@ class _FeeCollectionTabState extends ConsumerState<FeeCollectionTab> with Automa
   void _reload() {
     setState(() => _rows = _search());
     ref.invalidate(feeDayProvider);
+    ref.invalidate(feeChequesProvider);
   }
 
   Future<void> _open(FeeSearchRow r) async {
@@ -61,6 +63,7 @@ class _FeeCollectionTabState extends ConsumerState<FeeCollectionTab> with Automa
     super.build(context);
     final theme = Theme.of(context);
     final day = ref.watch(feeDayProvider).valueOrNull;
+    final waiting = ref.watch(feeChequesProvider).valueOrNull;
     return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(
@@ -84,6 +87,25 @@ class _FeeCollectionTabState extends ConsumerState<FeeCollectionTab> with Automa
               },
             ),
           ),
+          if (waiting != null && waiting.pending > 0) ...[
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.account_balance_outlined),
+                title: const Text('Cheques to clear'),
+                subtitle: Text('${waiting.pending} waiting for the bank'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(Fmt.money(waiting.pendingAmount), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const Icon(Icons.chevron_right),
+                ]),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FeeChequesScreen()));
+                  if (mounted) _reload();
+                },
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _query,
@@ -169,6 +191,9 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
   String _method = 'Cash';
   final _amount = TextEditingController();
   final _reference = TextEditingController();
+  final _bank = TextEditingController();
+  /// The date written on the cheque.
+  String _chequeDate = '';
   final _note = TextEditingController();
   late String _paidOn;
   bool _amountEdited = false;
@@ -184,6 +209,7 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
   void dispose() {
     _amount.dispose();
     _reference.dispose();
+    _bank.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -200,6 +226,8 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
         _useAdvance = true;
         _method = s.methods.contains('Cash') ? 'Cash' : (s.methods.firstOrNull ?? 'Cash');
         _reference.clear();
+        _bank.clear();
+        _chequeDate = s.today;
         _note.clear();
         if (s.termWise) {
           final kinds = _kinds(s);
@@ -253,11 +281,29 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
     if (d != null) setState(() => _paidOn = DateFormat('yyyy-MM-dd').format(d));
   }
 
+  Future<void> _pickChequeDate() async {
+    final today = DateTime.parse(_s!.today);
+    final d = await showDatePicker(
+      context: context,
+      helpText: 'Date written on the cheque',
+      initialDate: DateTime.tryParse(_chequeDate) ?? today,
+      firstDate: DateTime(today.year, today.month - 3, today.day),
+      lastDate: DateTime(today.year + 1, today.month, today.day),
+    );
+    if (d != null) setState(() => _chequeDate = DateFormat('yyyy-MM-dd').format(d));
+  }
+
   Future<void> _collect() async {
     final s = _s!;
     final amount = double.tryParse(_amount.text.trim()) ?? 0;
     if (amount < 0) return toast(context, "Amounts can't be negative.", error: true);
     if (amount <= 0 && _advanceUsed <= 0) return toast(context, 'Enter the amount received.', error: true);
+    if (_method == 'Cheque' && amount > 0 && !RegExp(r'^\d{6}$').hasMatch(_reference.text.trim())) {
+      return toast(context, 'Enter the cheque number: the 6 digits printed at the bottom left of the cheque.', error: true);
+    }
+    if (_method == 'Cheque' && amount > 0 && _bank.text.trim().isEmpty) {
+      return toast(context, "Enter the bank's name from the cheque.", error: true);
+    }
     if (_ticked.isEmpty && amount > 0) {
       final ok = await showDialog<bool>(
         context: context,
@@ -282,6 +328,8 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
         method: _method,
         amount: amount,
         reference: _reference.text.trim().isEmpty ? null : _reference.text.trim(),
+        bankName: _bank.text.trim(),
+        chequeDate: _chequeDate,
         useAdvance: _useAdvance,
         paidOn: _paidOn,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
@@ -301,16 +349,25 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           icon: const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 40),
-          title: Text('Receipt ${r.receiptNo}'),
+          title: Text(r.id == 0 ? 'Cheque received' : 'Receipt ${r.receiptNo}'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Received ${Fmt.money(r.amount)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            for (final c in r.cheques) ...[
+              Text('Cheque ${c.chequeNo} · ${Fmt.money(c.amount)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const Text('It waits for the bank. The fees stay due; the receipt is made when you mark it cleared under Cheques to clear.'),
+            ],
+            if (r.id != 0) Text('Received ${Fmt.money(r.amount)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             if (r.advanceUsed > 0) Text('Advance used: ${Fmt.money(r.advanceUsed)}'),
             if (r.advanceAdded > 0) Text('Kept as advance: ${Fmt.money(r.advanceAdded)}'),
             if (r.paidFor != null) ...[const SizedBox(height: 6), Text('Paid for: ${r.paidFor}')],
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
-            FilledButton.icon(
+            for (final c in r.cheques)
+              FilledButton(
+                onPressed: () => openBytes(ctx, () => ref.read(feeCollectionRepositoryProvider).chequeSlip(c.id), '${c.slipNo}.pdf'),
+                child: const Text('Slip PDF'),
+              ),
+            if (r.id != 0) FilledButton.icon(
               onPressed: () => openBytes(ctx, () => ref.read(feeCollectionRepositoryProvider).receiptPdf(r.id), _receiptFile(r.receiptNo)),
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Receipt PDF'),
@@ -378,6 +435,18 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
             ]),
           ),
         ],
+        for (final c in s.cheques) ...[
+          const SizedBox(height: 8),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.hourglass_bottom),
+              title: Text('Cheque ${c.chequeNo} · ${Fmt.money(c.amount)}'),
+              subtitle: Text('Received ${_date(c.receivedOn)}, waiting for the bank. These fees still show as due.'),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Due', style: theme.textTheme.titleSmall),
         if (s.due.isEmpty)
@@ -442,7 +511,11 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
               value: _method,
               decoration: const InputDecoration(labelText: 'Paid by', border: OutlineInputBorder(), isDense: true),
               items: [for (final m in s.methods) DropdownMenuItem(value: m, child: Text(m))],
-              onChanged: (v) => setState(() => _method = v ?? _method),
+              onChanged: (v) => setState(() {
+                // A cheque number is not a transaction id: start the box again
+                if (v != _method && (v == 'Cheque' || _method == 'Cheque')) _reference.clear();
+                _method = v ?? _method;
+              }),
             ),
           ),
           const SizedBox(width: 10),
@@ -460,11 +533,29 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
           const SizedBox(height: 10),
           TextField(
             controller: _reference,
-            maxLength: 100,
+            key: ValueKey(_method == 'Cheque'),
+            maxLength: _method == 'Cheque' ? 6 : 100,
+            keyboardType: _method == 'Cheque' ? TextInputType.number : TextInputType.text,
+            inputFormatters: [if (_method == 'Cheque') FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(
-                labelText: _method == 'Cheque' ? 'Cheque no. and bank' : 'Reference / transaction id (optional)',
+                labelText: _method == 'Cheque' ? 'Cheque no. (6 digits)' : 'Reference / transaction id (optional)',
                 border: const OutlineInputBorder(),
                 isDense: true),
+          ),
+        ],
+        if (_method == 'Cheque') ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _bank,
+            maxLength: 100,
+            decoration: const InputDecoration(
+                labelText: 'Bank', hintText: 'e.g. State Bank of India', border: OutlineInputBorder(), isDense: true, counterText: ''),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _pickChequeDate,
+            icon: const Icon(Icons.edit_calendar_outlined),
+            label: Text('Date on the cheque: ${_date(_chequeDate)}'),
           ),
         ],
         const SizedBox(height: 10),
@@ -492,7 +583,7 @@ class _FeeCounterScreenState extends ConsumerState<FeeCounterScreen> {
           icon: _saving
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.receipt_long_outlined),
-          label: const Text('Collect and make receipt'),
+          label: Text(_method == 'Cheque' ? 'Save the cheque' : 'Collect and make receipt'),
         ),
         if (s.receipts.isNotEmpty) ...[
           const SizedBox(height: 20),

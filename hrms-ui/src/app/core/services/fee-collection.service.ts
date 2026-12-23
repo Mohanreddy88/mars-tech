@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { FeeCheque } from './fee-cheques.service';
 import { environment } from '../../../environments/environment';
 
 // ── Fee Collection (India schools): collect several months at once, split payments, advance ──
@@ -43,7 +44,7 @@ export interface DueMonth {
 
 export interface CollectionStudent {
   student: {
-    id: number; fullName: string; admissionNo: string | null; isActive: boolean; className: string | null;
+    id: number; fullName: string; admissionNo: string | null; isActive: boolean; className: string | null; classId?: number | null;
     gender?: string | null; photoUpdatedAt?: string | null;
     parents: { fullName: string; relationship: string; phone: string | null }[];
   };
@@ -53,11 +54,17 @@ export interface CollectionStudent {
   advance: number;
   advanceHistory: { createdAt: string; amount: number; description: string }[];
   receipts: { id: number; receiptNo: string; familyReceiptNo?: string | null; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
+  /** Cheques waiting for the bank; their fees are still due. */
+  cheques?: FeeCheque[];
   today: string;
   methods: string[];
 }
 
-export interface CollectPayment { method: string; amount: number; reference: string | null; }
+export interface CollectPayment {
+  method: string; amount: number; reference: string | null;
+  /** Cheque: its bank and the date written on it (reference = its number). */
+  bankName?: string | null; chequeDate?: string | null;
+}
 
 export interface CollectBody {
   studentId: number;
@@ -103,6 +110,8 @@ export interface FeeReceiptView {
   parentName: string | null;
   advanceBalance: number;
   months: { month: string; fees: string; paid: number; balanceLeft: number }[];
+  /** Cheques taken with this collection: they wait for the bank. Only cheques = no receipt yet (id 0). */
+  cheques?: FeeCheque[];
   /** Family payment: the family receipt number and each child's receipt in it. */
   familyReceiptNo?: string | null;
   children?: { id: number; receiptNo: string; studentId: number; studentName: string; amountReceived: number; advanceUsed: number; advanceAdded: number; status: string }[];

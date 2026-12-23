@@ -9,6 +9,7 @@ import {
 import { FeeStructureComponent } from '../../components/fee-structure/fee-structure.component';
 import { FeeCollectionComponent } from '../fee-collection/fee-collection.component';
 import { country } from '../../../../core/country';
+import { CHEQUE_ERROR, validChequeNo } from '../../../../shared/india-ids';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
@@ -16,10 +17,12 @@ import { InputModalComponent } from '../../../../shared/components/input-modal/i
 import { PriceListsComponent } from '../../components/price-lists/price-lists.component';
 import { DepositsComponent } from '../../components/deposits/deposits.component';
 import { OnlinePaymentsComponent } from '../../components/online-payments/online-payments.component';
+import { FeeChequesComponent } from '../../components/fee-cheques/fee-cheques.component';
+import { FeeChequesService } from '../../../../core/services/fee-cheques.service';
 import { WhatsAppComponent } from '../../components/whatsapp/whatsapp.component';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
-type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'online' | 'whatsapp' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
+type Tab = 'master' | 'collection' | 'cheques' | 'invoices' | 'claims' | 'online' | 'whatsapp' | 'prices' | 'deposits' | 'items' | 'addons' | 'settings';
 
 /**
  * School → Fees (admin). Monthly invoices per child (session fee + add-ons − sibling discount),
@@ -29,7 +32,7 @@ type Tab = 'master' | 'collection' | 'invoices' | 'claims' | 'online' | 'whatsap
   selector: 'app-school-fees',
   standalone: true,
   imports: [DateInputComponent, CommonModule, FormsModule, RouterModule, ConfirmModalComponent, InputModalComponent, PriceListsComponent, DepositsComponent,
-    FeeStructureComponent, FeeCollectionComponent, OnlinePaymentsComponent, WhatsAppComponent],
+    FeeStructureComponent, FeeCollectionComponent, OnlinePaymentsComponent, WhatsAppComponent, FeeChequesComponent],
   templateUrl: './school-fees.component.html',
   styleUrls: ['../../school-shared.scss', './school-fees.component.scss']
 })
@@ -75,7 +78,7 @@ export class SchoolFeesComponent implements OnInit {
   detailNotes = '';
   detailError = '';
   detailSaving = false;
-  pay = { amount: 0, paidOn: schoolToday(), method: 'Cash', reference: '' };
+  pay = { amount: 0, paidOn: schoolToday(), method: 'Cash', reference: '', bankName: '', chequeDate: '' };
   askVoid = false;
   confirmPaymentDelete: number | null = null;
 
@@ -122,13 +125,16 @@ export class SchoolFeesComponent implements OnInit {
   get sessionItems(): FeeItem[] { return this.items.filter(i => i.kind === 'Session'); }
   get addOnFeeItems(): FeeItem[] { return this.items.filter(i => i.kind === 'AddOn'); }
   get detailTotal(): number { return this.detailLines.reduce((s, l) => s + (+l.amount || 0), 0); }
-  get editable(): boolean { return !!this.detail && this.detail.status !== 'Void'; }
+  /** Not a void one, nor fees paid together shown as one invoice (that one changes by cancelling its receipt). */
+  get editable(): boolean { return !!this.detail && this.detail.status !== 'Void' && !this.detail.combined; }
+  /** India: paying by cheque needs the 6-digit cheque number. */
+  get cheque(): boolean { return this.isIndia && this.pay.method === 'Cheque'; }
 
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap;
     const t = qp.get('tab') as Tab | null;
     // India: one Fees page — Fees Master, Fee Collection, Deposits, Invoices, To confirm (opens on Fees Master)
-    if (this.isIndia) this.tab = t && ['master', 'collection', 'deposits', 'invoices', 'claims', 'online', 'whatsapp'].includes(t) ? t : 'master';
+    if (this.isIndia) this.tab = t && ['master', 'collection', 'cheques', 'deposits', 'invoices', 'claims', 'online', 'whatsapp'].includes(t) ? t : 'master';
     else if (t && ['invoices', 'claims', 'prices', 'deposits', 'items', 'addons', 'settings'].includes(t)) this.tab = t;
     this.school.getClasses().subscribe({ next: c => { this.classes = c.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     this.fees.getPriceLists().subscribe({ next: l => { this.hasPriceList = l.length > 0; this.cdr.markForCheck(); }, error: () => {} });
@@ -137,9 +143,18 @@ export class SchoolFeesComponent implements OnInit {
     this.loadTab();
     // India opens on Fees Master: still load the counts, for the "To confirm" badge
     if (this.isIndia && this.tab !== 'invoices') this.loadInvoices(true);
+    this.countCheques();
+  }
+
+  /** India: cheques waiting for the bank (the badge on the tab). */
+  chequesPending = 0;
+  private chequesApi = inject(FeeChequesService);
+  private countCheques(): void {
+    if (this.isIndia) this.chequesApi.list('Pending').subscribe({ next: c => { this.chequesPending = c.pending; this.cdr.markForCheck(); }, error: () => {} });
   }
 
   setTab(t: Tab): void {
+    if (this.tab === 'collection' || this.tab === 'invoices') this.countCheques();
     this.tab = t;
     this.syncUrl();
     this.loadTab();
@@ -260,7 +275,7 @@ export class SchoolFeesComponent implements OnInit {
     this.detailLines = d.lines.map(l => ({ ...l }));
     this.detailDue = d.dueDate;
     this.detailNotes = d.notes ?? '';
-    this.pay = { amount: d.balance, paidOn: schoolToday(), method: this.pay.method, reference: '' };
+    this.pay = { amount: d.balance, paidOn: schoolToday(), method: this.pay.method, reference: '', bankName: '', chequeDate: schoolToday() };
     this.cdr.markForCheck();
   }
 
@@ -290,13 +305,18 @@ export class SchoolFeesComponent implements OnInit {
     const d = this.detail;
     if (!d) return;
     if (!(this.pay.amount > 0)) { this.detailError = 'Enter the amount received.'; return; }
+    if (this.cheque && !validChequeNo(this.pay.reference)) { this.detailError = CHEQUE_ERROR; return; }
+    if (this.cheque && !this.pay.bankName.trim()) { this.detailError = "Enter the bank's name from the cheque."; return; }
+    const byCheque = this.cheque;
     this.detailSaving = true;
     this.detailError = '';
-    this.fees.addPayment(d.id, { ...this.pay, amount: +this.pay.amount, reference: this.pay.reference.trim() || null }).subscribe({
+    this.fees.addPayment(d.id, { ...this.pay, amount: +this.pay.amount, reference: this.pay.reference.trim() || null,
+      bankName: byCheque ? this.pay.bankName.trim() : null, chequeDate: byCheque ? this.pay.chequeDate || null : null }).subscribe({
       next: r => {
         this.detailSaving = false;
         const p = r.payments[r.payments.length - 1];
-        this.toast.success('Payment recorded', `Receipt ${p?.receiptNo ?? ''}: ${rm(p?.amount)}.`);
+        if (byCheque) { this.countCheques(); this.toast.success('Cheque saved', 'It waits for the bank under Cheques. The receipt is made when it clears.'); }
+        else this.toast.success('Payment recorded', `Receipt ${p?.receiptNo ?? ''}: ${rm(p?.amount)}.`);
         this.showDetail(r);
       },
       error: err => { this.detailSaving = false; this.detailError = err?.error?.message ?? 'Could not record the payment.'; this.cdr.markForCheck(); }

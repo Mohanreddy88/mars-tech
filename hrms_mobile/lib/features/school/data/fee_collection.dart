@@ -115,16 +115,59 @@ class ReceiptRow {
       );
 }
 
+/// A cheque waiting for the bank (India): the fees stay due and the receipt is made when it clears.
+class FeeCheque {
+  const FeeCheque({required this.id, required this.slipNo, required this.studentName, required this.paidFor, required this.amount,
+      required this.chequeNo, this.bankName, required this.chequeDate, required this.receivedOn});
+  final int id;
+  final String slipNo;
+  final String studentName;
+  final String paidFor;
+  final double amount;
+  final String chequeNo;
+  final String? bankName;
+  final String chequeDate; // yyyy-MM-dd
+  final String receivedOn;
+
+  factory FeeCheque.fromJson(Map<String, dynamic> j) => FeeCheque(
+        id: _i(j['id']),
+        slipNo: j['slipNo'] as String? ?? '',
+        studentName: j['studentName'] as String? ?? '',
+        paidFor: j['paidFor'] as String? ?? '',
+        amount: _d(j['amount']),
+        chequeNo: j['chequeNo'] as String? ?? '',
+        bankName: _s(j['bankName']),
+        chequeDate: j['chequeDate'] as String? ?? '',
+        receivedOn: j['receivedOn'] as String? ?? '',
+      );
+}
+
+class ChequeList {
+  const ChequeList({required this.today, required this.pending, required this.pendingAmount, required this.cheques});
+  final String today;
+  final int pending;
+  final double pendingAmount;
+  final List<FeeCheque> cheques;
+  factory ChequeList.fromJson(Map<String, dynamic> j) => ChequeList(
+        today: j['today'] as String? ?? '',
+        pending: _i(j['pending']),
+        pendingAmount: _d(j['pendingAmount']),
+        cheques: _list(j['cheques'], FeeCheque.fromJson),
+      );
+}
+
 class FeeStudent {
   const FeeStudent({required this.id, required this.fullName, this.admissionNo, this.className, required this.parents,
       required this.totals, required this.due, required this.advance, required this.receipts, required this.today,
-      required this.methods, this.gender, this.photoUpdatedAt});
+      required this.methods, this.gender, this.photoUpdatedAt, this.cheques = const []});
   final int id;
   final String fullName;
   final String? admissionNo;
   final String? className;
   final String? gender;
   final String? photoUpdatedAt;
+  /// Waiting for the bank; their fees are still in [due].
+  final List<FeeCheque> cheques;
   final List<({String name, String? relationship, String? phone})> parents;
   final List<FeeKindTotal> totals;
   final List<DueItem> due;
@@ -153,6 +196,7 @@ class FeeStudent {
       due: _list(j['months'], DueItem.fromJson),
       advance: _d(j['advance']),
       receipts: _list(j['receipts'], ReceiptRow.fromJson),
+      cheques: _list(j['cheques'], FeeCheque.fromJson),
       today: j['today'] as String? ?? '',
       methods: (j['methods'] as List? ?? const []).whereType<String>().toList(),
     );
@@ -161,13 +205,15 @@ class FeeStudent {
 
 class CollectedReceipt {
   const CollectedReceipt({required this.id, required this.receiptNo, required this.amount, required this.advanceUsed,
-      required this.advanceAdded, required this.paidFor});
+      required this.advanceAdded, required this.paidFor, this.cheques = const []});
+  /// 0 = no receipt yet, only cheques.
   final int id;
   final String receiptNo;
   final double amount;
   final double advanceUsed;
   final double advanceAdded;
   final String? paidFor;
+  final List<FeeCheque> cheques;
   factory CollectedReceipt.fromJson(Map<String, dynamic> j) => CollectedReceipt(
         id: _i(j['id']),
         receiptNo: j['receiptNo'] as String? ?? '',
@@ -175,6 +221,7 @@ class CollectedReceipt {
         advanceUsed: _d(j['advanceUsed']),
         advanceAdded: _d(j['advanceAdded']),
         paidFor: _s(j['paidFor']),
+        cheques: _list(j['cheques'], FeeCheque.fromJson),
       );
 }
 
@@ -213,6 +260,8 @@ class FeeCollectionRepository {
     required String method,
     required double amount,
     String? reference,
+    String? bankName,
+    String? chequeDate,
     required bool useAdvance,
     required String paidOn,
     String? note,
@@ -221,7 +270,8 @@ class FeeCollectionRepository {
       'studentId': studentId,
       'invoiceIds': invoiceIds,
       'payments': [
-        if (amount > 0) {'method': method, 'amount': amount, 'reference': method == 'Cash' ? null : reference},
+        if (amount > 0) {'method': method, 'amount': amount, 'reference': method == 'Cash' ? null : reference,
+          if (method == 'Cheque') ...{'bankName': bankName, 'chequeDate': chequeDate}},
       ],
       'useAdvance': useAdvance,
       'paidOn': paidOn,
@@ -237,6 +287,26 @@ class FeeCollectionRepository {
     return Uint8List.fromList(r.data ?? const []);
   }
 
+  // ── Cheques waiting for the bank ──
+  static const _cheques = 'school/fee-cheques';
+
+  Future<ChequeList> cheques() async {
+    final r = await _dio.get<Map<String, dynamic>>(_cheques);
+    return ChequeList.fromJson(r.data ?? const {});
+  }
+
+  Future<void> clearCheque(int id, String date) => _dio.post<void>('$_cheques/$id/clear', data: {'date': date});
+
+  Future<void> bounceCheque(int id, String reason, {required bool tellParents}) =>
+      _dio.post<void>('$_cheques/$id/bounce', data: {'reason': reason, 'tellParents': tellParents});
+
+  Future<Uint8List> chequeSlip(int id) async {
+    final r = await _dio.get<List<int>>('$_cheques/$id/slip',
+        queryParameters: {'format': 'a5'},
+        options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 60)));
+    return Uint8List.fromList(r.data ?? const []);
+  }
+
   Future<void> cancel(int id, String reason) => _dio.post<void>('$_base/receipts/$id/cancel', data: {'reason': reason});
 
   Future<FeeDay> day([String? date]) async {
@@ -247,5 +317,8 @@ class FeeCollectionRepository {
 
 final feeCollectionRepositoryProvider =
     Provider<FeeCollectionRepository>((ref) => FeeCollectionRepository(ref.watch(dioProvider)));
+
+/// Cheques waiting for the bank (none when it can't be read, e.g. an older server).
+final feeChequesProvider = FutureProvider.autoDispose<ChequeList>((ref) => ref.watch(feeCollectionRepositoryProvider).cheques());
 
 final feeDayProvider = FutureProvider.autoDispose<FeeDay>((ref) => ref.watch(feeCollectionRepositoryProvider).day());

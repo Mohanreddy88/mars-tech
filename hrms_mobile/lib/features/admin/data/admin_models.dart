@@ -373,7 +373,8 @@ class EmployeeDraft {
     ..phone = e.phone ?? ''
     ..gender = e.gender
     ..dateOfBirth = e.dateOfBirth
-    ..idType = e.idType == idPassport ? idPassport : idNric
+    ..idType = idTypes.contains(e.idType) ? e.idType! : idNric
+    ..savedAadhaar = e.idType == idAadhaar ? e.icPassport : null
     ..idNumber = e.icPassport ?? ''
     ..idCountry = e.idCountry ?? ''
     ..departmentId = e.departmentId
@@ -391,6 +392,10 @@ class EmployeeDraft {
 
   static const idNric = 'NRIC';
   static const idPassport = 'Passport';
+  /// India: Aadhaar is the main ID; PAN is also accepted.
+  static const idAadhaar = 'Aadhaar';
+  static const idPan = 'PAN';
+  static const idTypes = [idNric, idPassport, idAadhaar, idPan];
   static const genders = ['Male', 'Female', 'Other'];
   static const minimumAge = 15;
 
@@ -402,6 +407,8 @@ class EmployeeDraft {
   DateTime? dateOfBirth;
   String idType = idNric;
   String idNumber = '';
+  /// The masked number already saved ("XXXX XXXX 1234"): sent back unchanged = keep it.
+  String? savedAadhaar;
   String idCountry = '';
   /// School groups: the branch (sent only when the head office set it on the form; 0 = none).
   int? branchId;
@@ -418,9 +425,13 @@ class EmployeeDraft {
   double? epfEmployeeRateOverride;
   double? epfEmployerRateOverride;
 
-  String get _idClean => idType == idNric
-      ? idNumber.replaceAll(RegExp(r'[\s-]'), '')
-      : idNumber.trim().toUpperCase();
+  bool get _aadhaarKept => idType == idAadhaar && savedAadhaar != null && idNumber.trim() == savedAadhaar;
+
+  String get _idClean => _aadhaarKept
+      ? savedAadhaar!
+      : idType == idNric || idType == idAadhaar
+          ? idNumber.replaceAll(RegExp(r'[\s-]'), '')
+          : idNumber.trim().toUpperCase();
 
   String get _phoneClean => phone.replaceAll(RegExp(r'[\s\-()]'), '');
 
@@ -437,6 +448,15 @@ class EmployeeDraft {
     }
     if (idType == idNric) {
       if (!RegExp(r'^\d{12}$').hasMatch(_idClean)) return 'NRIC must be exactly 12 digits.';
+    } else if (idType == idAadhaar) {
+      // The check digit is verified by the server
+      if (!_aadhaarKept && !RegExp(r'^[2-9]\d{11}$').hasMatch(_idClean)) {
+        return 'Aadhaar must be 12 digits and can\'t start with 0 or 1.';
+      }
+    } else if (idType == idPan) {
+      if (!RegExp(r'^[A-Z]{5}\d{4}[A-Z]$').hasMatch(_idClean)) {
+        return 'PAN has 10 characters: 5 letters, 4 digits, 1 letter.';
+      }
     } else {
       if (!RegExp(r'^[A-Z0-9]{8,10}$').hasMatch(_idClean)) {
         return 'Passport number must be 8–10 letters or numbers.';
@@ -473,7 +493,11 @@ class EmployeeDraft {
         'isActive': isActive,
         'icPassport': _idClean,
         'idType': idType,
-        'idCountry': idType == idNric ? 'Malaysia' : idCountry.trim(),
+        'idCountry': idType == idNric
+            ? 'Malaysia'
+            : idType == idPassport
+                ? idCountry.trim()
+                : 'India',
         'taxNumber': taxNumber.trim(),
         'bankId': bankId,
         'accountNumber': accountNumber.trim(),

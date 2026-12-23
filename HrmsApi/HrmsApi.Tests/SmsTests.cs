@@ -15,6 +15,7 @@ namespace HrmsApi.Tests;
 /// values (no ₹, at most 30 characters); Indian mobiles only.
 ///   Diya (1): mother Swathi +91 98765 43210, father Ravi +60 12-345 6789 (not Indian), admission no. GMS/1024.
 /// </summary>
+[Collection("Message sending")]   // one sender at a time (a shared lock), so never beside WhatsAppTests
 public class SmsTests
 {
     private const string JwtKey = "test-jwt-key-for-sms-messages-0123456789abc";
