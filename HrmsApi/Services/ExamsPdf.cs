@@ -463,7 +463,7 @@ public static class ExamsPdf
     /// Two hall tickets per A4 page, each: the school's letterhead, a title band with the exam, the photo with the
     /// ticket number under it and beside them the candidate's details in a grid (name; parent, date of birth; class,
     /// roll and admission no.; exam centre, reporting time), the schedule (date, day, subject, time and a box for the
-    /// invigilator's signature; blank rows where no date is set), the candidate's, class teacher's and principal's
+    /// invigilator's signature; blank rows where no date is set), the class teacher's and principal's
     /// signatures (with the school seal) and the exam's instructions (three standard ones when the exam has none).
     /// </summary>
     public static byte[] HallTickets(CompanySettings company, Exam exam, IReadOnlyList<HallTicket> tickets, IReadOnlyList<ExamPaper> papers,
@@ -602,7 +602,6 @@ public static class ExamsPdf
                     c.Item().Width(130).LineHorizontal(0.5f).LineColor(Colors.Grey.Medium);
                     c.Item().Text(label).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
                 });
-                SignLine(r, "Signature of candidate");
                 SignLine(r, "Class teacher's signature");
                 r.ConstantItem(160).Element(x => PrincipalSign(x, company, 34));
             });

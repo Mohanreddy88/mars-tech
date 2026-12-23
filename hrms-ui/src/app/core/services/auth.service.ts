@@ -56,6 +56,9 @@ export class AuthService {
   }
 
   logout(): void {
+    // Ends this browser's login on the server too; the user's other browsers and phones stay signed in
+    if (this.getToken() && this.getUser()?.role !== 'SuperAdmin')
+      this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ error: () => { /* signed out here anyway */ } });
     this.clearSession();
     this.router.navigate(['/login']);
   }

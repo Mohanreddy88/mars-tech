@@ -17,8 +17,9 @@ Marks & Results (`school/presentation/exams_screen.dart`), Fees → Fee collecti
 student page (`student_screen.dart`; new child's admission no. is a read-only preview from `admission/next-number`); set-up
 pages (fee structure, exams/date sheet, admission, TC) stay web-only. Never commit keystores,
 `key.properties` (upload key is in `%USERPROFILE%\.android-keys\`) or `google-services.json`.
-Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, hash on `Users`, revoked by
-a new login, password reset/admin password set, `/api/auth/logout`). Push: `DeviceTokens` + `PushService` (FCM), off
+Auth: login/refresh return an access token + rotating refresh token (`/api/auth/refresh`, one `UserSessions` row per browser /
+phone, many at once; its id is the token's `sid`, checked on every request; logout ends only its own row, a password reset / set by an admin ends all,
+changing your own password ends the others — `Services/LoginSessions.cs`). Push: `DeviceTokens` + `PushService` (FCM), off
 until `FIREBASE_CREDENTIALS_JSON` is set in the server `.env` files.
 
 ## Branches and releases (the user's chosen process — keep it)
@@ -131,7 +132,7 @@ Sidebar → Students (`school/student-list`, `school/student/:id`): list + one s
 (`registrations/children?edit=<id>&from=profile`, closing returns to the page).
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks
 (admin + class teachers of the class), editable grade scale (`GradeBands`, Telangana A1–E seeded), progress cards, hall tickets.
-Attendance on the marks sheet (`ExamAttendances`: present / working days per exam × child, year start to that exam) prints on progress
+Attendance on the marks sheet (web grid; mobile: "Attendance" chip in Enter marks) (`ExamAttendances`: present / working days per exam × child, year start to that exam) prints on progress
 cards; empty = counted from the daily register (`ExamResults.CardAttendanceAsync`).
 Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; saved for several classes at once, no
 overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also

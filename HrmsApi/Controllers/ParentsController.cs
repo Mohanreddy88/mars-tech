@@ -98,8 +98,7 @@ public class ParentsController : ControllerBase
             {
                 p.User.PasswordHash          = BCrypt.Net.BCrypt.HashPassword(req.Password);
                 p.User.MustChangePassword    = true;
-                p.User.RefreshTokenHash      = null;
-                p.User.RefreshTokenExpiresAt = null;
+                await LoginSessions.EndAllAsync(_db, p.User.Id);
             }
         }
         await _db.SaveChangesAsync();

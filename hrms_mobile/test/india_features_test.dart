@@ -42,6 +42,36 @@ void main() {
     expect(marksText(20), '20');
   });
 
+  test('attendance rows: what is saved and what is wrong', () {
+    final s = AttendanceSheet.fromJson({
+      'exam': {'id': 9, 'isLocked': false},
+      'students': [
+        {'id': 1, 'name': 'Asha', 'presentDays': 90, 'workingDays': 100},
+        {'id': 2, 'name': 'Ravi', 'presentDays': null, 'workingDays': null, 'registerPresentDays': 40, 'registerWorkingDays': 45},
+      ],
+    });
+    final asha = s.rows[0], ravi = s.rows[1];
+    expect(asha.changed, isFalse);
+    asha.present = 101;
+    expect(asha.problem, contains('more than'));
+    asha.present = null;
+    expect(asha.problem, contains('both'));
+    asha.working = null; // both cleared = back to the register
+    expect(asha.changed, isTrue);
+    expect(asha.problem, isNull);
+
+    expect(ravi.registerWorking, 45);
+    ravi.working = 100; // "Fill for all" only: waits for the days present
+    expect(ravi.waitingForPresent, isTrue);
+    expect(ravi.changed, isFalse);
+    expect(ravi.problem, isNull);
+    ravi.present = 0;
+    expect(ravi.changed, isTrue);
+    expect(ravi.problem, isNull);
+    ravi.working = 367;
+    expect(ravi.problem, contains('366'));
+  });
+
   test('grade of a percentage follows the scale', () {
     final r = ExamResults.fromJson({
       'exam': {'name': 'SA-1', 'isLocked': false},

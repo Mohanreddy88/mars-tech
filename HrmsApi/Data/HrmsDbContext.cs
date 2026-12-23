@@ -30,6 +30,7 @@ public class HrmsDbContext : DbContext
     public DbSet<StatutoryRateSet>      StatutoryRateSets     => Set<StatutoryRateSet>();
     public DbSet<IndiaStatutoryRateSet> IndiaStatutoryRateSets => Set<IndiaStatutoryRateSet>();
     public DbSet<LeaveAttachment>       LeaveAttachments      => Set<LeaveAttachment>();
+    public DbSet<UserSession>           UserSessions          => Set<UserSession>();
     public DbSet<DeviceToken>           DeviceTokens          => Set<DeviceToken>();
 
     // ── School features ──
@@ -433,7 +434,14 @@ public class HrmsDbContext : DbContext
              .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── User: current login session (one login at a time) ──
+        // ── Login sessions: one per signed-in browser / phone ──
+        modelBuilder.Entity<UserSession>(e =>
+        {
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.RefreshTokenHash).IsRequired().HasMaxLength(64);
+            e.HasIndex(x => x.RefreshTokenHash).IsUnique();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<User>().Property(x => x.CurrentSessionId).HasMaxLength(64);
         modelBuilder.Entity<User>().Property(x => x.RefreshTokenHash).HasMaxLength(64);
 
