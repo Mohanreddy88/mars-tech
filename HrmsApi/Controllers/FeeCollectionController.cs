@@ -191,7 +191,7 @@ public class FeeCollectionController : ControllerBase
     [HttpGet("students/{id:int}")]
     public async Task<IActionResult> Student(int id)
     {
-        var (today, _) = await TodayAsync();
+        var (today, country) = await TodayAsync();
         var s = await _db.Students.AsNoTracking().Where(x => x.Id == id)
             .Select(x => new
             {
@@ -244,6 +244,8 @@ public class FeeCollectionController : ControllerBase
             receipts,
             // Cheques waiting for the bank: their fees are still due
             cheques = await FeeCheques.ListAsync(_db, FeeCheque.Pending, id, today: today),
+            // What the counter shows first: collect, all collected, nothing due yet, a cheque waiting (null = as before)
+            status = country.Code == Countries.IndiaCode ? await CounterStatus.OfAsync(_db, id, today) : null,
             today = today.ToString("yyyy-MM-dd"),
             methods = FeeCollectionService.IndiaMethods
         });

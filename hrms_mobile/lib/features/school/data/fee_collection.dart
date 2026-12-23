@@ -156,10 +156,42 @@ class ChequeList {
       );
 }
 
+/// What the counter shows before money is taken; the payment boxes open by themselves only for 'Due'.
+class CounterStatus {
+  const CounterStatus({required this.state, this.year, required this.paid, this.lastReceipt, this.nextLabel,
+      required this.nextBalance, required this.nextDue, required this.invoices});
+  /// Due, Paid, NotDueYet, ChequeWaiting, NoFees
+  final String state;
+  final String? year;
+  final double paid;
+  final ({int id, String no, String paidOn})? lastReceipt;
+  final String? nextLabel;
+  final double nextBalance;
+  final String nextDue;
+  /// All paid: the year's invoices (fees paid together are one).
+  final List<({int id, String no, String label, double total})> invoices;
+
+  factory CounterStatus.fromJson(Map<String, dynamic> j) {
+    final r = (j['lastReceipt'] as Map?)?.cast<String, dynamic>();
+    final n = (j['next'] as Map?)?.cast<String, dynamic>();
+    return CounterStatus(
+      state: j['state'] as String? ?? 'Due',
+      year: _s(j['year']),
+      paid: _d(j['paid']),
+      lastReceipt: r == null ? null : (id: _i(r['id']), no: r['receiptNo'] as String? ?? '', paidOn: r['paidOn'] as String? ?? ''),
+      nextLabel: _s(n?['label']),
+      nextBalance: _d(n?['balance']),
+      nextDue: n?['dueDate'] as String? ?? '',
+      invoices: _list(j['invoices'],
+          (i) => (id: _i(i['id']), no: i['invoiceNo'] as String? ?? '', label: i['label'] as String? ?? '', total: _d(i['total']))),
+    );
+  }
+}
+
 class FeeStudent {
   const FeeStudent({required this.id, required this.fullName, this.admissionNo, this.className, required this.parents,
       required this.totals, required this.due, required this.advance, required this.receipts, required this.today,
-      required this.methods, this.gender, this.photoUpdatedAt, this.cheques = const []});
+      required this.methods, this.gender, this.photoUpdatedAt, this.cheques = const [], this.status});
   final int id;
   final String fullName;
   final String? admissionNo;
@@ -168,6 +200,8 @@ class FeeStudent {
   final String? photoUpdatedAt;
   /// Waiting for the bank; their fees are still in [due].
   final List<FeeCheque> cheques;
+  /// Null from an older server: the payment boxes always show.
+  final CounterStatus? status;
   final List<({String name, String? relationship, String? phone})> parents;
   final List<FeeKindTotal> totals;
   final List<DueItem> due;
@@ -197,6 +231,7 @@ class FeeStudent {
       advance: _d(j['advance']),
       receipts: _list(j['receipts'], ReceiptRow.fromJson),
       cheques: _list(j['cheques'], FeeCheque.fromJson),
+      status: j['status'] is Map ? CounterStatus.fromJson((j['status'] as Map).cast<String, dynamic>()) : null,
       today: j['today'] as String? ?? '',
       methods: (j['methods'] as List? ?? const []).whereType<String>().toList(),
     );

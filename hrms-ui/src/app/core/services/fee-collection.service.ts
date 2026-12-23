@@ -42,6 +42,19 @@ export interface DueMonth {
   isOverdue: boolean;
 }
 
+/** What the counter shows before money is taken; the payment boxes open by themselves only for "Due". */
+export interface CounterStatus {
+  state: 'Due' | 'Paid' | 'NotDueYet' | 'ChequeWaiting' | 'NoFees';
+  /** "2026-27", the latest year with fees; billed and paid are of that year. */
+  year: string | null;
+  billed: number;
+  paid: number;
+  lastReceipt: { id: number; receiptNo: string; familyReceiptNo: string | null; paidOn: string } | null;
+  next: { label: string; balance: number; dueDate: string } | null;
+  /** All paid: the year's invoices (fees paid together are one). */
+  invoices: { id: number; invoiceNo: string; label: string; total: number }[];
+}
+
 export interface CollectionStudent {
   student: {
     id: number; fullName: string; admissionNo: string | null; isActive: boolean; className: string | null; classId?: number | null;
@@ -56,6 +69,8 @@ export interface CollectionStudent {
   receipts: { id: number; receiptNo: string; familyReceiptNo?: string | null; paidOn: string; amountReceived: number; advanceUsed: number; advanceAdded: number; methods: string; status: string }[];
   /** Cheques waiting for the bank; their fees are still due. */
   cheques?: FeeCheque[];
+  /** India; missing from an older server = the payment boxes always show. */
+  status?: CounterStatus | null;
   today: string;
   methods: string[];
 }

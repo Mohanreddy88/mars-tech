@@ -164,6 +164,8 @@ Cheques to clear): a cheque at the counter or on an invoice is saved as Pending 
 ordinary receipt via `FeeCollectionService` (not before the cheque's date, not over 3 months old); "Bounced" needs a reason; "Removed" = entered by
 mistake. Cancelling a cleared cheque's receipt puts the cheque back to Pending. `Status` is a concurrency token + unique (StudentId, ChequeNo) while
 Pending, so double clicks save once. A parent's "I've paid" claim makes a receipt directly: confirm a cheque there only after it clears. MY cheques unchanged.
+Counter status (`Services/CounterStatus.cs`, `status` on `fee-collection/students/{id}`, India): Due / Paid / NotDueYet / ChequeWaiting / NoFees. Web and mobile
+show the payment boxes by themselves only for Due; otherwise a box ("All fees collected for 2026-27") with "Take advance payment" / "Collect early" to open them.
 Staff in India: identification types Aadhaar (first; `Employee.AadhaarEncrypted`, masked, `GET employees/{id}/aadhaar` is audited) / PAN / passport;
 staff ID cards, one or many (`POST employees/id-cards`, `StaffIdCardsPdf`). ID format rules on the web: `shared/india-ids.ts`; number-only boxes: `appDigitsOnly`.
 India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`, Fees → WhatsApp): each school connects its OWN

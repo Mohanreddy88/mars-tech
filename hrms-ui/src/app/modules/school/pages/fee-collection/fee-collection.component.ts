@@ -8,6 +8,8 @@ import { SchoolService } from '../../../../core/services/school.service';
 import {
   CollectionDay, CollectionStudent, CollectionStudentRow, DueMonth, FamilyMember, FeeCollectionService, FeeReceiptView, ReceiptFormat
 } from '../../../../core/services/fee-collection.service';
+import { SchoolFeesService } from '../../../../core/services/school-fees.service';
+import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { FeeCheque, FeeChequesService } from '../../../../core/services/fee-cheques.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { money } from '../../../../core/country';
@@ -46,7 +48,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
 @Component({
   selector: 'app-fee-collection',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent, SetFeesDialogComponent, DigitsOnlyDirective],
+  imports: [DateInputComponent, CommonModule, FormsModule, RouterLink, MoneyPipe, SchoolAvatarComponent, SetFeesDialogComponent, DigitsOnlyDirective, ConfirmModalComponent],
   templateUrl: './fee-collection.component.html',
   styleUrls: ['../../school-shared.scss', './fee-collection.component.scss']
 })
@@ -126,6 +128,31 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     const kinds = [...new Set(keys)].sort((a, b) => order(a) - order(b));
     return kinds.length > 1 ? ['All', ...kinds] : kinds;
   }
+
+  // ── Nothing to collect now: all paid, not due yet, a cheque waiting ──
+  private feesApi = inject(SchoolFeesService);
+  /** The office chose to take money although nothing has to be collected now (advance, early, besides a cheque). */
+  payOpen = false;
+  showInvoices = false;
+  confirmPay = false;
+
+  /** The payment boxes: when a child at the counter owes something now, or the office asked for them. */
+  get showPay(): boolean {
+    return this.payOpen || this.children.some(c => !c.status || c.status.state === 'Due')
+      || [...this.together.values()].some(c => c.status?.state === 'NotDueYet');
+  }
+
+  openPay(): void {
+    this.confirmPay = false;
+    this.payOpen = true;
+    const months = this.allMonths;
+    const now = months.filter(m => !m.isFuture);
+    // Terms: all of them, the money clears the earliest first. Months: those due, else the next one
+    this.selected = new Set((months.some(m => !!m.category) ? months : now.length ? now : months.slice(0, 1)).map(m => m.id));
+    this.refreshAmounts();
+  }
+
+  invoicePdf(i: { id: number; invoiceNo: string }): void { this.school.openBlob(this.feesApi.invoicePdf(i.id), `${i.invoiceNo}.pdf`); }
 
   // ── Fee concession: on tuition, given once (then read-only: who gave it and when) ──
   concession: { mode: 'amount' | 'percent'; value: number | null; reason: string; busy: boolean; error: string } | null = null;
@@ -306,7 +333,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
       next: s => {
         this.loadingSibling = null;
         this.together.set(m.id, s);
-        s.months.filter(x => this.inPayFor(x) && (!!x.category || !x.isFuture)).forEach(x => this.selected.add(x.id));
+        if (s.status?.state !== 'ChequeWaiting') s.months.filter(x => this.inPayFor(x) && (!!x.category || !x.isFuture)).forEach(x => this.selected.add(x.id));
         this.refreshAmounts();
         this.cdr.markForCheck();
       },
@@ -446,6 +473,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
     this.api.student(id).subscribe({
       next: s => {
         this.current = s;
+        this.payOpen = this.showInvoices = this.confirmPay = false;
         this.loadPlans(id);   // after the student, so the answer is kept for them
         this.loadingStudent = false;
         this.paidOn = s.today;
@@ -467,6 +495,8 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
           this.payFor = 'All';
           this.selected = new Set(s.months.filter(m => !m.isFuture).map(m => m.id));
         }
+        // A cheque pays these once it clears: never ticked by themselves (e.g. when a brother or sister is added)
+        if (s.status?.state === 'ChequeWaiting') this.selected = new Set();
         this.refreshAmounts();
         this.cdr.markForCheck();
         // Brothers and sisters, for paying together
