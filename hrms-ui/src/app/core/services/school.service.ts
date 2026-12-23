@@ -154,7 +154,15 @@ export interface AdmissionDetails {
   leavingReason?: string | null;
 }
 
+/** Two sections of one class ("6th-A" and "6th-B", same branch): students may move between them during the year. */
+export function sameStandard(a: SchoolClass, b: SchoolClass): boolean {
+  const of = (c: SchoolClass) => (c.standard ?? (c.name.lastIndexOf('-') > 0 ? c.name.slice(0, c.name.lastIndexOf('-')) : c.name)).trim().toLowerCase();
+  return (a.branchId ?? null) === (b.branchId ?? null) && of(a) === of(b);
+}
+
 export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' | 'parents' | 'siblings' | 'rollNo'> & {
+  /** India, Edit: why the child goes to a different class (not just another section). */
+  classChangeReason?: string;
   /** Parents to link; null/undefined leaves the links unchanged. */
   parentIds?: number[] | null;
   /** Save even if a child with the same name and date of birth exists. */

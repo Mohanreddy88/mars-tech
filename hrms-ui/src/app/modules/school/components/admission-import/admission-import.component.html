@@ -12,32 +12,103 @@
             @if (downloading) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-download"></i> }
             Download the template
           </button>
-          <span class="hint">One child per row. Your classes, categories and Telangana districts are drop-down lists.</span>
+          <span class="hint">Only if you are typing a new list. Another school's own file can be used as it is.</span>
         </li>
         <li>
           <label class="btn btn-sm btn-primary mb-0" [class.disabled]="checking || importing">
-            <i class="bi bi-folder2-open"></i> Choose the filled file
-            <input type="file" accept=".xlsx" hidden (change)="choose($any($event.target))" [disabled]="checking || importing" />
+            <i class="bi bi-folder2-open"></i> Choose the file
+            <input type="file" accept=".xlsx,.xls,.csv" hidden (change)="choose($any($event.target))" [disabled]="busy" />
           </label>
-          @if (file) { <span class="hint">{{ file.name }}</span> }
+          <span class="hint">{{ file ? file.name : 'Excel (.xlsx, .xls) or CSV, with any headings: Name, DOB, Std…' }}</span>
         </li>
-        <li><span class="hint">Check the rows below, then import. Nothing is saved until you press Import.</span></li>
+        <li><span class="hint">Check below, then import. Nothing is saved until you press Import. Details the file doesn't have can be filled in later.</span></li>
       </ol>
 
       @if (error) { <div class="alert alert-danger py-2">{{ error }}</div> }
-      @if (checking) {
+      @if (preview?.problem; as problem) { <div class="alert alert-warning py-2">{{ problem }}</div> }
+      @if (checking && !preview) {
         <div class="text-center py-4"><div class="spinner-border text-primary"></div><p class="text-muted mt-2">Checking every row…</p></div>
       }
 
       @if (preview; as p) {
+        @if (p.sheets.length > 1) {
+          <div class="summary">
+            <label for="imp-sheet" class="mb-0">Sheet</label>
+            <select id="imp-sheet" class="form-select form-select-sm sheet" [ngModel]="p.sheet" (ngModelChange)="setSheet($event)" [disabled]="busy">
+              @for (s of p.sheets; track s) { <option [ngValue]="s">{{ s }}</option> }
+            </select>
+          </div>
+        }
+
+        <div class="block">
+          <button type="button" class="block-head" (click)="showColumns = !showColumns" [attr.aria-expanded]="showColumns">
+            <i class="bi" [class.bi-chevron-down]="showColumns" [class.bi-chevron-right]="!showColumns"></i>
+            <strong>Columns</strong>
+            <span class="cell-sub">{{ matched }} of {{ p.columns.length }} will be imported (headings found in row {{ p.headingRow }})</span>
+            @if (toCheck) { <span class="tag warn">{{ toCheck }} to check</span> }
+          </button>
+          @if (showColumns) {
+            <div class="map-table">
+              <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Column in the file</th><th>Example</th><th>Goes to</th></tr></thead>
+                <tbody>
+                  @for (c of p.columns; track c.col) {
+                    <tr [class.row-off]="!c.field">
+                      <td><span class="text-muted">{{ c.letter }}</span> {{ c.heading || '(no heading)' }}</td>
+                      <td class="cell-sub sample">{{ c.samples.join(' · ') || 'empty' }}</td>
+                      <td>
+                        <div class="goes">
+                          <select class="form-select form-select-sm" [ngModel]="c.field" (ngModelChange)="setColumn(c, $event)" [disabled]="busy" [attr.aria-label]="'Field for ' + c.heading">
+                            <option [ngValue]="null">Don't import</option>
+                            @for (f of p.fields; track f) { <option [ngValue]="f" [disabled]="taken(f, c)">{{ f }}</option> }
+                          </select>
+                          @if (c.check) { <span class="tag warn">Please check</span> }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+
+        @if (unknownClasses.length) {
+          <div class="block pad">
+            <div class="summary">
+              <strong>Classes not found in your school</strong>
+              @if (newClasses.length) {
+                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" (click)="createClasses()" [disabled]="busy">
+                  @if (creating) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-plus-lg"></i> }
+                  Add {{ newClasses.length === 1 ? 'this class' : 'these classes' }}:
+                  @for (c of newClasses; track c.key) { {{ className(c) }}{{ $last ? '' : ', ' }} }
+                </button>
+              }
+            </div>
+            @for (c of unknownClasses; track c.key) {
+              <div class="class-line">
+                <span><strong>{{ c.label }}</strong> <span class="cell-sub">{{ c.count }} {{ c.count === 1 ? 'student' : 'students' }}</span></span>
+                <i class="bi bi-arrow-right text-muted"></i>
+                <select class="form-select form-select-sm" [ngModel]="null" (ngModelChange)="setClass(c, $event)" [disabled]="busy" [attr.aria-label]="'Class for ' + c.label">
+                  <option [ngValue]="null">Choose the class</option>
+                  @for (k of classes; track k.id) { <option [ngValue]="k.id">{{ k.name }}{{ k.branchName ? ' · ' + k.branchName : '' }}</option> }
+                </select>
+              </div>
+            }
+          </div>
+        }
+
+        @if (!p.problem) {
         <div class="summary">
           <span class="tag ok"><i class="bi bi-check-circle"></i> {{ p.ok }} ready</span>
           @if (p.withErrors) { <span class="tag warn"><i class="bi bi-exclamation-triangle"></i> {{ p.withErrors }} with problems (skipped)</span> }
           <span class="text-muted small">{{ p.total }} rows</span>
-          @if (p.withErrors) {
-            <label class="check ms-auto"><input type="checkbox" [checked]="problemsOnly" (change)="problemsOnly = !problemsOnly" /> Only rows with problems</label>
+          @if (checking) { <span class="spinner-border spinner-border-sm text-primary" aria-label="Checking"></span> }
+          @if (p.withErrors || warned) {
+            <label class="check ms-auto"><input type="checkbox" [checked]="problemsOnly" (change)="problemsOnly = !problemsOnly" /> Only rows to look at</label>
           }
         </div>
+        @if (toFill) { <p class="cell-sub mb-2">To fill in by hand after the import: {{ toFill }}. Find these students under Students → "Details to fill in".</p> }
         <div class="preview-table">
           <table class="table table-sm align-middle mb-0">
             <thead>
@@ -67,6 +138,7 @@
                   <td>
                     @if (r.ok) { <span class="text-success"><i class="bi bi-check-lg"></i> OK</span> }
                     @for (e of r.errors; track $index) { <div class="field-error mt-0">{{ e }}</div> }
+                    @for (w of r.warnings; track $index) { <div class="cell-sub warn-line"><i class="bi bi-exclamation-triangle"></i> {{ w }}</div> }
                     @for (n of r.notes; track $index) { <div class="cell-sub"><i class="bi bi-link-45deg"></i> {{ n }}</div> }
                   </td>
                 </tr>
@@ -74,12 +146,13 @@
             </tbody>
           </table>
         </div>
+        }
       }
     </div>
 
     <div class="modal-footer-row">
       <button class="btn btn-secondary" (click)="close()">Close</button>
-      <button class="btn btn-primary" (click)="import()" [disabled]="!preview || preview.ok === 0 || importing || checking">
+      <button class="btn btn-primary" (click)="import()" [disabled]="!preview || !!preview.problem || preview.ok === 0 || busy">
         @if (importing) { <span class="spinner-border spinner-border-sm me-1"></span> }
         Import {{ preview?.ok ?? 0 }} child{{ preview?.ok === 1 ? '' : 'ren' }}
       </button>

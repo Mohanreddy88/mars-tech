@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.ComponentModel.DataAnnotations;
 using ClosedXML.Excel;
 using HrmsApi.Data;
 using HrmsApi.Models;
@@ -23,6 +23,12 @@ public sealed class ImportRow
     public List<string> Errors { get; set; } = new();
     /// <summary>Saved anyway, but worth a look (e.g. "father already on the list: linked").</summary>
     public List<string> Notes { get; set; } = new();
+    /// <summary>Values that couldn't be used: the child is still added, with these left empty to fill in later.</summary>
+    public List<string> Warnings { get; set; } = new();
+    /// <summary>The class as written in the file (<see cref="ImportClass.Key"/>).</summary>
+    public string ClassKey { get; set; } = "";
+    /// <summary>Kept on the child's record, e.g. a mobile that already belongs to another family.</summary>
+    public string? StudentNotes { get; set; }
     public bool Ok => Errors.Count == 0;
 }
 
@@ -31,15 +37,29 @@ public sealed class ImportParent
     public string FullName { get; set; } = "";
     public string? Phone { get; set; }
     public string? Occupation { get; set; }
+    public string? Email { get; set; }
     /// <summary>An existing parent (same relationship and mobile) the child is linked to instead of adding one.</summary>
     public int? ExistingId { get; set; }
+}
+
+/// <summary>A file as read: how its columns and classes were understood, and its rows.</summary>
+public sealed class ImportFile
+{
+    public string? Error { get; set; }
+    public List<string> Sheets { get; set; } = new();
+    public string? Sheet { get; set; }
+    public int HeadingRow { get; set; }
+    public List<ImportColumn> Columns { get; set; } = new();
+    public List<ImportClass> Classes { get; set; } = new();
+    public List<ImportRow> Rows { get; set; } = new();
 }
 
 /// <summary>
 /// Admission → Import from Excel (India): the template (with drop-down lists), reading and checking
 /// a filled file (the same checks as the admission form), and adding the good rows — children,
 /// their admission details, and fathers / mothers (a parent already on the list with the same
-/// mobile is linked, so brothers and sisters share parents).
+/// mobile is linked, so brothers and sisters share parents). Other schools' own files are read too
+/// (<see cref="ImportColumns"/>): what the file has is taken, the rest is filled in by the office later.
 /// </summary>
 public static class AdmissionImport
 {
@@ -54,8 +74,6 @@ public static class AdmissionImport
         "Identification Mark 1", "Identification Mark 2", "CWSN", "Class Admitted To", "Previous School", "Previous Class",
         "TC No", "Address", "Village / Town", "Mandal", "District", "State", "PIN"
     };
-
-    private static string Key(string heading) => new string(heading.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
     // ── Template ────────────────────────────────────────────────────
 
@@ -120,6 +138,7 @@ public static class AdmissionImport
             "7. Category: OC, BC-A, BC-B, BC-C, BC-D, BC-E, SC or ST. EWS: Yes or No.",
             "8. Upload the file under School → Admission → Import from Excel. You see every row checked before anything is saved;",
             "   rows with problems are skipped, so you can correct them and import the file again (rows already added are refused as duplicates).",
+            "9. Another school's own Excel can be uploaded as it is: its columns are matched to ours and you can correct them on the screen.",
         };
         for (var i = 0; i < lines.Length; i++) help.Cell(i + 1, 1).Value = lines[i];
         help.Cell(1, 1).Style.Font.Bold = true;
@@ -133,83 +152,133 @@ public static class AdmissionImport
 
     // ── Reading and checking ────────────────────────────────────────
 
-    /// <summary>Reads the first sheet with a "Student Name" heading. Returns the rows, or a problem with the whole file.</summary>
+    /// <summary>Reads a file with everything matched automatically. Returns the rows, or a problem with the whole file.</summary>
     public static async Task<(List<ImportRow> rows, string? fileError)> ReadAsync(HrmsDbContext db, Stream file)
     {
-        XLWorkbook wb;
-        try { wb = new XLWorkbook(file); }
-        catch { return (new(), "This isn't an Excel file (.xlsx). Download the template and fill that."); }
-        using var _ = wb;
+        var f = await ReadFileAsync(db, file, null);
+        return (f.Rows, f.Error);
+    }
 
-        IXLWorksheet? ws = null;
-        Dictionary<string, int> cols = new();
-        foreach (var sheet in wb.Worksheets)
+    /// <summary>
+    /// Reads the student list in the file: finds the headings, matches the columns and classes (or uses the
+    /// office's choices) and checks every row. Only a missing name or class, or a child already on the list,
+    /// stops a row; any other value that can't be used is left empty with a warning.
+    /// </summary>
+    public static async Task<ImportFile> ReadFileAsync(HrmsDbContext db, Stream file, ImportChoices? choices)
+    {
+        var result = new ImportFile();
+        ImportFile Fail(string error) { result.Error = error; return result; }
+
+        using var wb = ImportWorkbook.Open(file);
+        if (wb == null) return Fail("This isn't an Excel or CSV file we can read. Open it in Excel and save it as .xlsx.");
+
+        // The sheet that looks most like a student list, unless the office picked one
+        var sheets = wb.Worksheets.Where(w => w.Visibility == XLWorksheetVisibility.Visible && w.LastRowUsed() != null).ToList();
+        result.Sheets = sheets.Select(w => w.Name).ToList();
+        var candidates = sheets.Where(w => choices?.Sheet == null || w.Name == choices.Sheet)
+            .Select(w => (ws: w, head: ImportColumns.FindHeadings(w))).Where(x => x.head != null).ToList();
+        if (candidates.Count == 0) return Fail("No student list found: the file needs a row of headings, e.g. Name, Class, Date of Birth.");
+        var (ws, head) = candidates.OrderByDescending(x => x.head!.Value.score).First();
+        result.Sheet = ws.Name;
+        var headingRow = result.HeadingRow = head!.Value.row;
+
+        var lastRow = ws.LastRowUsed()!.RowNumber();
+        if (lastRow - headingRow > MaxRows) return Fail($"The file has more than {MaxRows} rows. Split it into smaller files.");
+
+        result.Columns = ImportColumns.Match(ws, headingRow, lastRow);
+        if (choices?.Columns != null)
         {
-            var header = sheet.Row(1).CellsUsed().ToDictionary(c => Key(c.GetString()), c => c.Address.ColumnNumber);
-            if (header.ContainsKey(Key("Student Name"))) { ws = sheet; cols = header; break; }
+            foreach (var c in result.Columns)
+            {
+                var guess = c.Field;
+                c.Field = choices.Columns.TryGetValue(c.Col, out var f) && ImportColumns.Fields.Contains(f) ? f : null;
+                c.Check = c.Check && c.Field == guess;
+            }
+            var twice = result.Columns.Where(c => c.Field != null).GroupBy(c => c.Field).FirstOrDefault(g => g.Count() > 1);
+            if (twice != null)
+                return Fail($"Two columns are set to {twice.Key} ({string.Join(" and ", twice.Select(c => c.Letter))}). Choose it for one of them only.");
         }
-        if (ws == null) return (new(), "No \"Student Name\" heading found in row 1. Use the template.");
-        if (!cols.ContainsKey(Key("Class"))) return (new(), "No \"Class\" heading found in row 1. Use the template.");
-
-        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
-        if (lastRow - 1 > MaxRows) return (new(), $"The file has more than {MaxRows} rows. Split it into smaller files.");
+        var cols = result.Columns.Where(c => c.Field != null).ToDictionary(c => c.Field!, c => c.Col);
+        // The office can still choose the columns: the screen shows them with this message
+        if (!cols.ContainsKey("Student Name")) return Fail("Choose which column has the student's name.");
 
         // What's already in the school, to find unknown classes and duplicates
-        var classes = await db.SchoolClasses.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync();
-        string ClassKey(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        var classByKey = classes.GroupBy(c => ClassKey(c.Name)).ToDictionary(g => g.Key, g => g.First());
+        var classes = await db.SchoolClasses.AsNoTracking().Where(c => c.IsActive).ToListAsync();
         var existing = await db.Students.AsNoTracking().Select(s => new { s.FullName, s.DateOfBirth, s.AdmissionNo }).ToListAsync();
         var usedAdmissionNos = existing.Where(s => s.AdmissionNo != null).Select(s => s.AdmissionNo!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var usedPens = (await db.StudentAdmissions.AsNoTracking().Where(a => a.Pen != null).Select(a => a.Pen!).ToListAsync()).ToHashSet();
         var usedApaar = (await db.StudentAdmissions.AsNoTracking().Where(a => a.ApaarId != null).Select(a => a.ApaarId!).ToListAsync()).ToHashSet();
-        var parents = await db.Parents.AsNoTracking().Where(p => p.Phone != null)
-            .Select(p => new { p.Id, p.Phone, p.Relationship, p.FullName }).ToListAsync();
+        var usedEmails = (await db.Parents.AsNoTracking().Where(p => p.Email != null).Select(p => p.Email!).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Whose mobile is it? One mobile belongs to one parent (as under School → Parents)
+        var owners = new Dictionary<string, Owner>();
+        foreach (var p in await db.Parents.AsNoTracking().Where(p => p.Phone != null)
+                     .Select(p => new { p.Id, p.Phone, p.Relationship, p.FullName }).ToListAsync())
+            owners.TryAdd(PhoneNumbers.Key(p.Phone)!, new Owner(p.Relationship, p.FullName, p.Id, 0));
 
-        var rows = new List<ImportRow>();
+        string? Cell(int r, string field) => cols.TryGetValue(field, out var c) ? ImportColumns.Text(ws.Cell(r, c)) : null;
+        bool MonthFirst(string field) => cols.ContainsKey(field) && ImportColumns.IsMonthFirst(
+            Enumerable.Range(headingRow + 1, lastRow - headingRow).Select(r => Cell(r, field)).Where(v => v != null).Select(v => v!));
+        var monthFirst = new[] { "Date of Birth", "Date of Admission" }.ToDictionary(f => f, MonthFirst);
+
+        var rows = result.Rows;
+        var found = new Dictionary<string, ImportClass>();
         var seenAdmissionNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenChildren = new HashSet<string>();
         var seenPens = new HashSet<string>();
         var seenApaar = new HashSet<string>();
 
-        for (var r = 2; r <= lastRow; r++)
+        for (var r = headingRow + 1; r <= lastRow; r++)
         {
-            var xr = ws.Row(r);
-            string? Get(string heading) => cols.TryGetValue(Key(heading), out var c) ? Text(xr.Cell(c)) : null;
-            DateTime? GetDate(string heading, ImportRow row)
-            {
-                if (!cols.TryGetValue(Key(heading), out var c)) return null;
-                var cell = xr.Cell(c);
-                if (cell.IsEmpty()) return null;
-                var d = ReadDate(cell);
-                if (d == null) row.Errors.Add($"{heading}: write the date as 15-06-2019.");
-                return d;
-            }
+            string? Get(string field) => Cell(r, field);
+            if (cols.Keys.All(f => Get(f) == null)) continue;   // empty row
 
-            if (Columns.All(h => string.IsNullOrWhiteSpace(Get(h.TrimEnd('*'))))) continue;   // empty row
-
-            var row = new ImportRow { RowNo = r, FullName = Get("Student Name") ?? "" };
+            var name = string.Join(" ", new[] { Get("Student Name"), Get("Surname") }.Where(x => x != null));
+            var row = new ImportRow { RowNo = r, FullName = name };
             if (row.FullName.Length == 0) row.Errors.Add("Student Name is empty.");
             else if (row.FullName.Length > 150) row.Errors.Add("Student Name is longer than 150 characters.");
 
-            // Class
-            var className = Get("Class");
-            if (string.IsNullOrEmpty(className)) row.Errors.Add("Class is empty.");
-            else if (classByKey.TryGetValue(ClassKey(className), out var cls)) { row.ClassId = cls.Id; row.ClassName = cls.Name; }
-            else { row.ClassName = className; row.Errors.Add($"Class \"{className}\" doesn't exist. Add it under Classes or correct the name."); }
+            DateTime? GetDate(string field)
+            {
+                if (!cols.TryGetValue(field, out var c)) return null;
+                var text = Get(field);
+                if (text == null) return null;
+                var d = ReadDate(ws.Cell(r, c), text, monthFirst[field]);
+                if (d == null) row.Warnings.Add($"{field} \"{Short(text)}\" isn't a date: left empty.");
+                return d;
+            }
+
+            // Class: as the office chose, the same name, or the same standard and section ("VI" + "A" → "6th-A")
+            string? rawClass = Get("Class"), rawSection = Get("Section");
+            if (rawClass == null) row.Errors.Add("Class is empty.");
+            else
+            {
+                row.ClassKey = ImportColumns.Key(rawClass) + "|" + ImportColumns.Key(rawSection);
+                if (!found.TryGetValue(row.ClassKey, out var cls))
+                {
+                    var (standard, section) = ImportColumns.ParseClass(rawClass, rawSection);
+                    cls = new ImportClass
+                    {
+                        Key = row.ClassKey, Label = rawSection == null ? rawClass : $"{rawClass} - {rawSection}",
+                        ClassId = choices?.Classes != null && choices.Classes.TryGetValue(row.ClassKey, out var chosen) && classes.Any(c => c.Id == chosen)
+                            ? chosen : FindClass(classes, rawClass, rawSection, standard, section)
+                    };
+                    if (cls.ClassId == null && standard != null && !classes.Any(c => SameClass(c, standard, section)))
+                        (cls.Standard, cls.Section) = (standard, section is { Length: > 10 } ? null : section);
+                    found[row.ClassKey] = cls;
+                }
+                cls.Count++;
+                row.ClassId = cls.ClassId;
+                row.ClassName = classes.FirstOrDefault(c => c.Id == cls.ClassId)?.Name ?? cls.Label;
+                if (row.ClassId == null) row.Errors.Add($"Class \"{cls.Label}\" doesn't exist. Choose the class for it, or add it under Classes.");
+            }
 
             // Gender, dates
-            var gender = Get("Gender")?.ToLowerInvariant();
-            row.Gender = gender switch
-            {
-                null or "" => null,
-                "boy" or "male" or "m" or "b" => "Boy",
-                "girl" or "female" or "f" or "g" => "Girl",
-                _ => null
-            };
-            if (!string.IsNullOrEmpty(gender) && row.Gender == null) row.Errors.Add("Gender: write Boy or Girl.");
-            row.DateOfBirth = GetDate("Date of Birth", row);
-            if (row.DateOfBirth > SchoolClock.Today) row.Errors.Add("Date of Birth is in the future.");
-            row.JoinedOn = GetDate("Date of Admission", row);
+            var gender = Get("Gender");
+            row.Gender = ImportColumns.Gender(gender);
+            if (gender != null && row.Gender == null) row.Warnings.Add($"Gender \"{Short(gender)}\" isn't Boy or Girl: left empty.");
+            row.DateOfBirth = GetDate("Date of Birth");
+            if (row.DateOfBirth > SchoolClock.Today) { row.DateOfBirth = null; row.Warnings.Add("Date of Birth is in the future: left empty."); }
+            row.JoinedOn = GetDate("Date of Admission");
 
             // Admission number
             row.AdmissionNo = Get("Admission No");
@@ -220,85 +289,180 @@ public static class AdmissionImport
                 else if (!seenAdmissionNos.Add(row.AdmissionNo)) row.Errors.Add($"Admission No {row.AdmissionNo} is twice in the file.");
             }
 
-            // Same child already on the list, or twice in the file
+            // Same child already on the list, or twice in the file (no date of birth: told apart by class and father)
             if (row.FullName.Length > 0)
             {
-                var name = row.FullName.ToLowerInvariant();
-                if (existing.Any(s => s.FullName.ToLower() == name && (row.DateOfBirth == null || s.DateOfBirth == null || s.DateOfBirth == row.DateOfBirth)))
+                var lower = row.FullName.ToLowerInvariant();
+                if (existing.Any(s => s.FullName.ToLowerInvariant() == lower && (row.DateOfBirth == null || s.DateOfBirth == null || s.DateOfBirth == row.DateOfBirth)))
                     row.Errors.Add($"{row.FullName}{(row.DateOfBirth != null ? $" (born {row.DateOfBirth:dd-MM-yyyy})" : "")} is already on the list.");
-                else if (!seenChildren.Add($"{name}|{row.DateOfBirth:yyyyMMdd}"))
+                else if (!seenChildren.Add(row.DateOfBirth != null ? $"{lower}|{row.DateOfBirth:yyyyMMdd}" : $"{lower}||{row.ClassKey}|{ImportColumns.Key(Get("Father's Name"))}"))
                     row.Errors.Add($"{row.FullName} is twice in the file.");
             }
 
-            // Parents
-            row.Father = ReadParent(row, "Father", Get("Father's Name"), Get("Father's Mobile"), Get("Father's Occupation"));
-            row.Mother = ReadParent(row, "Mother", Get("Mother's Name"), Get("Mother's Mobile"), Get("Mother's Occupation"));
-            foreach (var (p, rel) in new[] { (row.Father, "Father"), (row.Mother, "Mother") })
-            {
-                if (p?.Phone == null) continue;
-                var match = parents.FirstOrDefault(x => x.Phone == p.Phone && x.Relationship == rel);
-                if (match != null)
-                {
-                    p.ExistingId = match.Id;
-                    row.Notes.Add($"{rel} {match.FullName} ({p.Phone}) is already on the list: linked.");
-                }
-            }
-
-            // Admission details: the same checks as the admission form
-            var ews = Get("EWS")?.ToLowerInvariant();
-            if (ews is not (null or "" or "yes" or "no" or "y" or "n")) row.Errors.Add("EWS: write Yes or No.");
-            row.Admission = new AdmissionDetailsRequest
-            {
-                Religion = Match(Get("Religion"), IndiaSchool.Religions),
-                Category = Match(Get("Category"), IndiaSchool.Categories),
-                SubCaste = Get("Sub-caste"),
-                IsEws = ews is "yes" or "y",
-                MotherTongue = Get("Mother Tongue"),
-                BloodGroup = Match(Get("Blood Group")?.Replace(" ", "").Replace("ve", "", StringComparison.OrdinalIgnoreCase), IndiaSchool.BloodGroups),
-                Nationality = Get("Nationality") ?? "Indian",
-                Aadhaar = Get("Aadhaar"),
-                Pen = Get("PEN"),
-                ApaarId = Get("APAAR ID"),
-                ChildInfoId = Get("Child Info ID"),
-                IdentificationMark1 = Get("Identification Mark 1"),
-                IdentificationMark2 = Get("Identification Mark 2"),
-                Cwsn = Get("CWSN")?.ToLowerInvariant() is "no" or "none" ? null : Match(Get("CWSN"), IndiaSchool.CwsnTypes),
-                AdmittedClass = Get("Class Admitted To") ?? row.ClassName,
-                PreviousSchool = Get("Previous School"),
-                PreviousClass = Get("Previous Class"),
-                PreviousTcNo = Get("TC No"),
-                AddressLine = Get("Address"),
-                Village = Get("Village / Town"),
-                Mandal = Get("Mandal"),
-                District = Match(Get("District"), IndiaSchool.TelanganaDistricts),
-                State = Get("State") ?? IndiaSchool.Telangana,
-                PinCode = Get("PIN"),
-            };
-            if (AdmissionForm.Validate(row.Admission) is { } problem)
-                row.Errors.Add((string)problem.GetType().GetProperty("message")!.GetValue(problem)!);
-            var tooLong = TooLong(row.Admission);
-            if (tooLong != null) row.Errors.Add(tooLong);
-
+            ReadAdmission(row, Get);
             var pen = IndiaSchool.Digits(row.Admission.Pen);
             if (pen.Length > 0 && (usedPens.Contains(pen) || !seenPens.Add(pen))) row.Errors.Add($"PEN {pen} is already on another child.");
             var apaar = IndiaSchool.Digits(row.Admission.ApaarId);
             if (apaar.Length > 0 && (usedApaar.Contains(apaar) || !seenApaar.Add(apaar))) row.Errors.Add($"APAAR ID {apaar} is already on another child.");
 
+            // Parents
+            row.Father = ReadParent(row, "Father", Get("Father's Name"), Get("Father's Mobile"), Get("Father's Occupation"));
+            row.Mother = ReadParent(row, "Mother", Get("Mother's Name"), Get("Mother's Mobile"), Get("Mother's Occupation"));
+            foreach (var (p, rel) in new[] { (row.Father, "Father"), (row.Mother, "Mother") })
+                if (p?.Phone != null) CheckOwner(row, p, rel, owners);
+            if (Get("Father's Email") is { } email && row.Father is { ExistingId: null } father)
+            {
+                if (email.Length > 100 || !new EmailAddressAttribute().IsValid(email) || !email.Contains('.')) row.Warnings.Add($"Email \"{Short(email)}\" isn't valid: left empty.");
+                else if (!usedEmails.Contains(email)) { father.Email = email; if (row.Ok) usedEmails.Add(email); }
+            }
+
             rows.Add(row);
         }
-        if (rows.Count == 0) return (rows, "The file has no children in it (fill from row 2).");
-        return (rows, null);
+        result.Classes = found.Values.ToList();
+        if (rows.Count == 0) return Fail("The file has no children in it.");
+        return result;
     }
+
+    private sealed record Owner(string Relationship, string FullName, int? ParentId, int RowNo);
+
+    /// <summary>
+    /// The mobile already belongs to someone: the same parent (another child of theirs) is linked; anyone else
+    /// keeps their name without the mobile, which is noted on the child for the office to sort out.
+    /// </summary>
+    private static void CheckOwner(ImportRow row, ImportParent p, string rel, Dictionary<string, Owner> owners)
+    {
+        var key = PhoneNumbers.Key(p.Phone)!;
+        if (!owners.TryGetValue(key, out var owner))
+        {
+            if (row.Ok) owners[key] = new Owner(rel, p.FullName, null, row.RowNo);
+            return;
+        }
+        if (owner.Relationship == rel && ImportColumns.SamePerson(owner.FullName, p.FullName))
+        {
+            p.ExistingId = owner.ParentId;
+            row.Notes.Add(owner.ParentId != null ? $"{rel} {owner.FullName} ({p.Phone}) is already on the list: linked."
+                : $"Same {rel.ToLower()} as row {owner.RowNo} ({owner.FullName}).");
+            return;
+        }
+        var where = owner.ParentId != null ? "already on the list" : $"row {owner.RowNo}";
+        row.Warnings.Add($"{rel}'s Mobile {p.Phone} is also {owner.FullName}'s ({where}): {p.FullName} is added without a mobile.");
+        var note = $"Mobile of {p.FullName} in the imported list: {p.Phone} (also {owner.FullName}'s)";
+        row.StudentNotes = row.StudentNotes == null ? note : row.StudentNotes + "\n" + note;
+        p.Phone = null;
+    }
+
+    private static bool SameClass(SchoolClass c, string standard, string? section) =>
+        IndiaSchool.KnownStandard(c) == standard && (IndiaSchool.SectionOf(c) ?? "") == (section ?? "");
+
+    /// <summary>The one class it can mean; null when none does, or several do (two branches' "1st-A").</summary>
+    private static int? FindClass(List<SchoolClass> classes, string raw, string? rawSection, string? standard, string? section)
+    {
+        int? Only(IEnumerable<SchoolClass> matches) => matches.Take(2).ToList() is [var one] ? one.Id : null;
+        var key = ImportColumns.Key(raw + rawSection);
+        var same = classes.Where(c => ImportColumns.Key(c.Name) == key).ToList();
+        if (same.Count > 0) return Only(same);
+        if (standard == null) return null;
+        same = classes.Where(c => SameClass(c, standard, section)).ToList();
+        if (same.Count > 0) return Only(same);
+        // No section in the file, and the school has just one class of that standard
+        return section == null ? Only(classes.Where(c => IndiaSchool.KnownStandard(c) == standard)) : null;
+    }
+
+    /// <summary>The admission form's details, with the form's own checks: a value it refuses is left empty.</summary>
+    private static void ReadAdmission(ImportRow row, Func<string, string?> get)
+    {
+        // A choice from a list: ours, or left empty with a warning
+        string? Pick(string field, Func<string?, string?> read, string? why = null)
+        {
+            var text = get(field);
+            var value = read(text);
+            if (text != null && value == null) row.Warnings.Add($"{field} \"{Short(text)}\" {why ?? "isn't in our list"}: left empty.");
+            return value;
+        }
+        string? FromList(string? text, string[] list) => text == null ? null : list.FirstOrDefault(v => ImportColumns.Key(v) == ImportColumns.Key(text));
+
+        var state = get("State") ?? IndiaSchool.Telangana;
+        if (ImportColumns.Key(state) == ImportColumns.Key(IndiaSchool.Telangana)) state = IndiaSchool.Telangana;
+        var aadhaar = get("Aadhaar");
+        if (aadhaar != null && ImportColumns.IsMaskedAadhaar(aadhaar)) aadhaar = null;   // "********4320": no full number to save
+        var ews = get("EWS")?.ToLowerInvariant();
+        var cwsn = get("CWSN");
+        var a = row.Admission = new AdmissionDetailsRequest
+        {
+            Religion = Pick("Religion", ImportColumns.Religion),
+            Category = Pick("Category", ImportColumns.Category,
+                ImportColumns.Key(get("Category")) is "obc" or "bc" ? "doesn't say which BC group" : null),
+            SubCaste = get("Sub-caste"),
+            IsEws = ews is "yes" or "y" or "true" or "1",
+            MotherTongue = ImportColumns.MotherTongue(get("Mother Tongue")),
+            BloodGroup = Pick("Blood Group", ImportColumns.BloodGroup),
+            Nationality = "Indian",
+            Aadhaar = aadhaar,
+            Pen = get("PEN"),
+            ApaarId = get("APAAR ID"),
+            ChildInfoId = get("Child Info ID"),
+            IdentificationMark1 = get("Identification Mark 1"),
+            IdentificationMark2 = get("Identification Mark 2"),
+            Cwsn = ImportColumns.Key(cwsn) is "" or "no" or "none" or "n" ? null : Pick("CWSN", t => FromList(t, IndiaSchool.CwsnTypes)),
+            AdmittedClass = get("Class Admitted To") ?? row.ClassName,
+            PreviousSchool = get("Previous School"),
+            PreviousClass = get("Previous Class"),
+            PreviousTcNo = get("TC No"),
+            AddressLine = get("Address"),
+            Village = get("Village / Town"),
+            Mandal = get("Mandal"),
+            District = state == IndiaSchool.Telangana ? Pick("District", t => FromList(t, IndiaSchool.TelanganaDistricts)) : get("District"),
+            State = state,
+            PinCode = get("PIN")?.Replace(" ", ""),
+        };
+
+        foreach (var (field, max) in MaxLengths)
+        {
+            var prop = typeof(AdmissionDetailsRequest).GetProperty(field)!;
+            if (prop.GetValue(a) is not string v || v.Length <= max) continue;
+            prop.SetValue(a, v[..max]);
+            row.Warnings.Add($"\"{Short(v)}\" is longer than {max} characters: shortened.");
+        }
+        // Aadhaar, PEN, APAAR, PIN …: each problem names its field, which is emptied
+        for (var i = 0; i < 20 && AdmissionForm.Validate(a) is { } problem; i++)
+        {
+            string Read(string n) => (string)problem.GetType().GetProperty(n)!.GetValue(problem)!;
+            var prop = typeof(AdmissionDetailsRequest).GetProperty(Read("field").Replace("admission.", ""),
+                System.Reflection.BindingFlags.IgnoreCase | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)!;
+            prop.SetValue(a, null);
+            row.Warnings.Add($"{Read("message")} Left empty.");
+        }
+    }
+
+    private static readonly (string field, int max)[] MaxLengths =
+    {
+        ("SubCaste", 60), ("MotherTongue", 30), ("ChildInfoId", 20), ("IdentificationMark1", 150), ("IdentificationMark2", 150),
+        ("AdmittedClass", 50), ("PreviousSchool", 200), ("PreviousClass", 50), ("PreviousTcNo", 30), ("AddressLine", 250),
+        ("Village", 100), ("Mandal", 100), ("District", 100), ("State", 60)
+    };
+
+    private static string Short(string s) => s.Length > 40 ? s[..40] + "…" : s;
 
     private static ImportParent? ReadParent(ImportRow row, string rel, string? name, string? mobile, string? occupation)
     {
-        if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(mobile)) return null;
-        if (string.IsNullOrEmpty(name)) { row.Errors.Add($"{rel}'s Mobile is given without the {rel.ToLower()}'s name."); return null; }
-        if (name.Length > 150) row.Errors.Add($"{rel}'s Name is longer than 150 characters.");
-        if (occupation is { Length: > 100 }) row.Errors.Add($"{rel}'s Occupation is longer than 100 characters.");
+        // "98765 43210 / 91234 56780": the first one
         var (phone, error) = IndianMobile(mobile);
-        if (error != null) row.Errors.Add($"{rel}'s Mobile: {error}");
-        return new ImportParent { FullName = name, Phone = phone, Occupation = occupation };
+        if (error != null && mobile!.Split('/', ',', ';', '&') is { Length: > 1 } several) (phone, error) = IndianMobile(several[0]);
+        if (name == null)
+        {
+            if (mobile != null)
+            {
+                row.Warnings.Add($"{rel}'s Mobile is given without the {rel.ToLower()}'s name: kept in the child's notes.");
+                row.StudentNotes = $"{rel}'s mobile in the imported list: {Short(mobile)}";
+            }
+            return null;
+        }
+        if (error != null) row.Warnings.Add($"{rel}'s Mobile \"{Short(mobile!)}\" isn't a 10-digit mobile: left empty.");
+        return new ImportParent
+        {
+            FullName = name.Length > 150 ? name[..150] : name, Phone = phone,
+            Occupation = occupation is { Length: > 100 } ? occupation[..100] : occupation
+        };
     }
 
     /// <summary>9876543210 / 09876543210 / +91 98765 43210 → +919876543210; a number with another "+" code is kept.</summary>
@@ -315,41 +479,7 @@ public static class AdmissionImport
             : (null, "write the 10-digit number, e.g. 9876543210.");
     }
 
-    /// <summary>The list value with the right spelling ("bc-a" → "BC-A"); anything else is passed on to be refused.</summary>
-    private static string? Match(string? value, IEnumerable<string> list) =>
-        value == null ? null : list.FirstOrDefault(v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase)) ?? value;
-
-    private static string? TooLong(AdmissionDetailsRequest a)
-    {
-        foreach (var (v, max, label) in new (string?, int, string)[]
-        {
-            (a.SubCaste, 60, "Sub-caste"), (a.MotherTongue, 30, "Mother Tongue"), (a.Nationality, 30, "Nationality"),
-            (a.ChildInfoId, 20, "Child Info ID"), (a.IdentificationMark1, 150, "Identification Mark 1"),
-            (a.IdentificationMark2, 150, "Identification Mark 2"), (a.AdmittedClass, 50, "Class Admitted To"),
-            (a.PreviousSchool, 200, "Previous School"), (a.PreviousClass, 50, "Previous Class"), (a.PreviousTcNo, 30, "TC No"),
-            (a.AddressLine, 250, "Address"), (a.Village, 100, "Village / Town"), (a.Mandal, 100, "Mandal"),
-            (a.District, 100, "District"), (a.State, 60, "State"), (a.Aadhaar, 20, "Aadhaar"), (a.Pen, 20, "PEN"), (a.ApaarId, 20, "APAAR ID")
-        })
-            if (v is { } s && s.Length > max) return $"{label} is longer than {max} characters.";
-        return null;
-    }
-
-    /// <summary>The cell as trimmed text (numbers without ".0" or exponent), null when empty.</summary>
-    private static string? Text(IXLCell cell)
-    {
-        if (cell.IsEmpty()) return null;
-        string s;
-        if (cell.Value.IsNumber) s = cell.Value.GetNumber().ToString("0.##########", CultureInfo.InvariantCulture);
-        else if (cell.Value.IsDateTime) s = cell.Value.GetDateTime().ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
-        else s = cell.GetString();
-        s = s.Trim();
-        return s.Length == 0 ? null : s;
-    }
-
-    private static readonly string[] DateFormats =
-        { "d-M-yyyy", "d/M/yyyy", "d.M.yyyy", "yyyy-M-d", "d-MMM-yyyy", "d MMM yyyy", "d-M-yy", "d/M/yy" };
-
-    private static DateTime? ReadDate(IXLCell cell)
+    private static DateTime? ReadDate(IXLCell cell, string text, bool monthFirst)
     {
         if (cell.Value.IsDateTime) return cell.Value.GetDateTime().Date;
         if (cell.Value.IsNumber)
@@ -357,8 +487,7 @@ public static class AdmissionImport
             var n = cell.Value.GetNumber();
             return n is > 1 and < 80000 ? DateTime.FromOADate(n).Date : null;   // a date typed as an Excel serial number
         }
-        var s = cell.GetString().Trim();
-        return DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : null;
+        return ImportColumns.ParseDate(text, monthFirst);
     }
 
     // ── Adding the good rows ────────────────────────────────────────
@@ -388,6 +517,15 @@ public static class AdmissionImport
         var existingParents = await db.Parents.Where(p => parentIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         // New parents met again later in the file (same relationship and mobile): one record
         var newParents = new Dictionary<string, Parent>();
+        // Mothers without a mobile are the same person when the father and the name are the same
+        var mothersOf = new Dictionary<Parent, List<Parent>>();
+        foreach (var link in await db.StudentParents.Where(f => parentIds.Contains(f.ParentId))
+                     .SelectMany(f => db.StudentParents.Where(m => m.StudentId == f.StudentId && m.Parent.Relationship == "Mother"),
+                         (f, m) => new { f.ParentId, Mother = m.Parent }).ToListAsync())
+        {
+            if (!mothersOf.TryGetValue(existingParents[link.ParentId], out var known)) mothersOf[existingParents[link.ParentId]] = known = new();
+            if (!known.Contains(link.Mother)) known.Add(link.Mother);
+        }
 
         var students = new List<Student>();
         foreach (var r in good)
@@ -403,27 +541,36 @@ public static class AdmissionImport
             var s = new Student
             {
                 FullName = r.FullName, AdmissionNo = admissionNo, DateOfBirth = r.DateOfBirth, Gender = r.Gender,
-                ClassId = r.ClassId, JoinedOn = r.JoinedOn, SessionType = Student.FullDay
+                ClassId = r.ClassId, JoinedOn = r.JoinedOn, SessionType = Student.FullDay, Notes = r.StudentNotes
             };
             db.Students.Add(s);
             var a = new StudentAdmission { Student = s };
             AdmissionForm.Apply(a, r.Admission, serverSecret);
             db.StudentAdmissions.Add(a);
 
+            Parent? father = null;
             foreach (var (p, rel) in new[] { (r.Father, "Father"), (r.Mother, "Mother") })
             {
                 if (p == null) continue;
                 Parent parent;
                 if (p.ExistingId != null) parent = existingParents[p.ExistingId.Value];
                 else if (p.Phone != null && newParents.TryGetValue($"{rel}|{p.Phone}", out var again)) parent = again;
+                else if (rel == "Mother" && p.Phone == null && father != null && mothersOf.TryGetValue(father, out var mothers)
+                         && mothers.FirstOrDefault(m => ImportColumns.SamePerson(m.FullName, p.FullName)) is { } mother) parent = mother;
                 else
                 {
-                    parent = new Parent { FullName = p.FullName, Phone = p.Phone, Relationship = rel, Occupation = p.Occupation };
+                    parent = new Parent { FullName = p.FullName, Phone = p.Phone, Relationship = rel, Occupation = p.Occupation, Email = p.Email };
                     db.Parents.Add(parent);
                     if (p.Phone != null) newParents[$"{rel}|{p.Phone}"] = parent;
                 }
                 if (parent.Occupation == null && p.Occupation != null) parent.Occupation = p.Occupation;
                 db.StudentParents.Add(new StudentParent { Student = s, Parent = parent });
+                if (rel == "Father") father = parent;
+                else if (father != null)
+                {
+                    if (!mothersOf.TryGetValue(father, out var list)) mothersOf[father] = list = new();
+                    if (!list.Contains(parent)) list.Add(parent);
+                }
             }
             students.Add(s);
         }

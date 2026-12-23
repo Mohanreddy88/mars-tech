@@ -164,8 +164,12 @@ public static class IndiaSchool
         return StandardClasses.India.FirstOrDefault(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Two sections of one class (6th-A and 6th-B, in the same branch): children may move between them during the year.</summary>
+    public static bool IsSameStandard(SchoolClass a, SchoolClass b) =>
+        a.BranchId == b.BranchId && string.Equals(StandardOf(a).Trim(), StandardOf(b).Trim(), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>"6th-B" → "B" (the saved section first).</summary>
-    private static string? SectionOf(SchoolClass c) =>
+    internal static string? SectionOf(SchoolClass c) =>
         (c.Section ?? (c.Standard == null && c.Name.LastIndexOf('-') is > 0 and var i ? c.Name[(i + 1)..] : null))?.Trim().ToUpperInvariant();
 
     // ── Words (certificates) ────────────────────────────────────────

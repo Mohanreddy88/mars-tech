@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using System.Text.Json;
 using ClosedXML.Excel;
 using HrmsApi.Data;
 using HrmsApi.Models;
@@ -833,6 +834,68 @@ public class AdmissionController : ControllerBase
         }).ToList();
     }
 
+    // ── Section changes ─────────────────────────────────────────────
+
+    /// <summary>
+    /// POST /api/school/admission/change-section { studentIds, classId } — moves several children to another
+    /// section of the class they are in (all or none). The next class comes only with the year-end promotion.
+    /// </summary>
+    [HttpPost("change-section")]
+    public async Task<IActionResult> ChangeSection([FromBody] ChangeSectionRequest req)
+    {
+        var ids = (req.StudentIds ?? new()).Distinct().ToList();
+        if (ids.Count == 0) return BadRequest(new { message = "Choose the students to move." });
+        if (ids.Count > 500) return BadRequest(new { message = "Move at most 500 students at once." });
+        var to = await _db.SchoolClasses.FirstOrDefaultAsync(c => c.Id == req.ClassId && c.IsActive);
+        if (to == null) return BadRequest(new { message = "Choose the new section.", field = "classId" });
+
+        var students = await _db.Students.Include(s => s.Class).Where(s => ids.Contains(s.Id)).ToListAsync();
+        if (students.Count != ids.Count) return BadRequest(new { message = "One of the students is no longer on the list. Reload the page." });
+        if (students.FirstOrDefault(s => !s.IsActive) is { } left) return BadRequest(new { message = $"{left.FullName} has left the school." });
+        if (students.FirstOrDefault(s => s.Class == null || !IndiaSchool.IsSameStandard(s.Class, to)) is { } other)
+            return BadRequest(new { message = other.Class == null
+                ? $"{other.FullName} has no class yet. Choose it on the student's Edit page."
+                : $"{other.FullName} is in {other.Class.Name}, so can't move to {to.Name}. Only sections of the same class can be chosen; the next class comes with Promotion." });
+
+        var moving = students.Where(s => s.ClassId != to.Id).ToList();
+        if (moving.Count == 0) return BadRequest(new { message = $"The chosen students are already in {to.Name}." });
+        var names = string.Join(", ", moving.Take(20).Select(s => $"{s.FullName} ({s.Class!.Name})")) + (moving.Count > 20 ? " …" : "");
+        foreach (var s in moving) s.ClassId = to.Id;
+        await _db.SaveChangesAsync();
+        await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, moving.Select(s => s.Id).ToList());
+        await Audit("Updated", "SchoolClass", to.Id.ToString(), $"Moved {moving.Count} student(s) to {to.Name}: {names}");
+        return Ok(new { moved = moving.Count });
+    }
+
+    /// <summary>GET /api/school/admission/incomplete — studying children with details still to fill in (e.g. after an import), and which.</summary>
+    [HttpGet("incomplete")]
+    public async Task<IActionResult> Incomplete()
+    {
+        var students = await _db.Students.AsNoTracking().Where(s => s.IsActive).Select(s => new
+        {
+            s.Id, s.DateOfBirth, s.Gender, s.ClassId,
+            Father = s.Parents.Any(p => p.Parent.Relationship == "Father") || s.NoFatherOnRecord,
+            Mother = s.Parents.Any(p => p.Parent.Relationship == "Mother") || s.NoMotherOnRecord,
+            Mobile = s.Parents.Any(p => p.Parent.Phone != null)
+        }).ToListAsync();
+        var admissions = await _db.StudentAdmissions.AsNoTracking()
+            .Select(a => new { a.StudentId, a.Category, a.AadhaarLast4 }).ToDictionaryAsync(a => a.StudentId);
+        return Ok(students.Select(s =>
+        {
+            admissions.TryGetValue(s.Id, out var a);
+            var missing = new List<string>();
+            if (s.ClassId == null) missing.Add("Class");
+            if (s.DateOfBirth == null) missing.Add("Date of birth");
+            if (string.IsNullOrEmpty(s.Gender)) missing.Add("Gender");
+            if (!s.Father) missing.Add("Father");
+            if (!s.Mother) missing.Add("Mother");
+            if (!s.Mobile) missing.Add("Mobile");
+            if (string.IsNullOrEmpty(a?.Category)) missing.Add("Category");
+            if (a?.AadhaarLast4 == null) missing.Add("Aadhaar");
+            return new { s.Id, missing };
+        }).Where(s => s.missing.Count > 0));
+    }
+
     /// <summary>The next TC number: one more than the highest numeric one (TC numbers may also be typed by hand).</summary>
     private async Task<string> NextTcNoAsync()
     {
@@ -862,15 +925,30 @@ public class AdmissionController : ControllerBase
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Admission-Import-Template.xlsx");
     }
 
-    /// <summary>POST /api/school/admission/import/preview — multipart "file": every row checked, nothing saved.</summary>
+    /// <summary>
+    /// POST /api/school/admission/import/preview — multipart "file" (any school's list: .xlsx, .xls, .csv) and
+    /// optional "choices" (JSON <see cref="ImportChoices"/>): how the columns and classes were matched, and every
+    /// row checked. Nothing is saved.
+    /// </summary>
     [HttpPost("import/preview")]
     [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
-    public async Task<IActionResult> ImportPreview(IFormFile? file)
+    public async Task<IActionResult> ImportPreview(IFormFile? file, [FromForm] string? choices = null)
     {
-        var (rows, error) = await ReadImportAsync(file);
-        if (error != null) return BadRequest(new { message = error });
+        var f = await ReadImportAsync(file, choices);
+        // Columns found but not enough of them matched: shown with the message, so the office can choose
+        if (f.Error != null && f.Columns.Count == 0) return BadRequest(new { message = f.Error });
+        var rows = f.Error != null ? new() : f.Rows;
+        var good = rows.Where(r => r.Ok).ToList();
         return Ok(new
         {
+            problem = f.Error, f.Sheets, f.Sheet, f.HeadingRow, f.Columns, f.Classes, fields = ImportColumns.Fields,
+            // What the office fills in later (counted over the rows that will be added)
+            toFill = new
+            {
+                dateOfBirth = good.Count(r => r.DateOfBirth == null), gender = good.Count(r => r.Gender == null),
+                mobile = good.Count(r => r.Father?.Phone == null && r.Mother?.Phone == null),
+                category = good.Count(r => r.Admission.Category == null), aadhaar = good.Count(r => string.IsNullOrWhiteSpace(r.Admission.Aadhaar))
+            },
             total = rows.Count,
             ok = rows.Count(r => r.Ok),
             withErrors = rows.Count(r => !r.Ok),
@@ -881,7 +959,7 @@ public class AdmissionController : ControllerBase
                 mother = r.Mother == null ? null : new { r.Mother.FullName, r.Mother.Phone, linked = r.Mother.ExistingId != null },
                 category = r.Admission.Category,
                 hasAadhaar = !string.IsNullOrWhiteSpace(r.Admission.Aadhaar),
-                r.Ok, r.Errors, r.Notes
+                r.Ok, r.Errors, r.Warnings, r.Notes
             })
         });
     }
@@ -892,10 +970,11 @@ public class AdmissionController : ControllerBase
     /// </summary>
     [HttpPost("import")]
     [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
-    public async Task<IActionResult> Import(IFormFile? file)
+    public async Task<IActionResult> Import(IFormFile? file, [FromForm] string? choices = null)
     {
-        var (rows, error) = await ReadImportAsync(file);
-        if (error != null) return BadRequest(new { message = error });
+        var f = await ReadImportAsync(file, choices);
+        if (f.Error != null) return BadRequest(new { message = f.Error });
+        var rows = f.Rows;
         if (!rows.Any(r => r.Ok)) return BadRequest(new { message = "No row can be added: correct the problems shown and try again." });
 
         var company = await _settings.GetAsync();
@@ -906,14 +985,20 @@ public class AdmissionController : ControllerBase
         return Ok(new { added = ids.Count, skipped = skipped.Count, skippedRows = skipped });
     }
 
-    private async Task<(List<ImportRow> rows, string? error)> ReadImportAsync(IFormFile? file)
+    private async Task<ImportFile> ReadImportAsync(IFormFile? file, string? choices)
     {
-        if (file == null || file.Length == 0) return (new(), "Choose the Excel file.");
-        if (file.Length > MaxDocumentBytes) return (new(), "The file is larger than 5 MB. Split it into smaller files.");
+        if (file == null || file.Length == 0) return new() { Error = "Choose the Excel file." };
+        if (file.Length > MaxDocumentBytes) return new() { Error = "The file is larger than 5 MB. Split it into smaller files." };
+        ImportChoices? chosen = null;
+        if (!string.IsNullOrWhiteSpace(choices))
+        {
+            try { chosen = JsonSerializer.Deserialize<ImportChoices>(choices, new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
+            catch (JsonException) { return new() { Error = "Choose the file again." }; }
+        }
         using var buffer = new MemoryStream();
         await file.CopyToAsync(buffer);
         buffer.Position = 0;
-        return await AdmissionImport.ReadAsync(_db, buffer);
+        return await AdmissionImport.ReadFileAsync(_db, buffer, chosen);
     }
 
     // ── Admission Register ──────────────────────────────────────────
@@ -1038,6 +1123,12 @@ public class AcademicYearRequest
     [StringLength(20)] public string? Name { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+}
+
+public class ChangeSectionRequest
+{
+    public List<int>? StudentIds { get; set; }
+    public int ClassId { get; set; }
 }
 
 public class RollNumbersRequest
