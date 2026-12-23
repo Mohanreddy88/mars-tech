@@ -13,7 +13,7 @@ import { FeePlanFormComponent } from '../fee-plan-form/fee-plan-form.component';
 import { admissionProblemField } from '../../../../shared/india-ids';
 import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
-import { WhatsAppManual, WhatsAppService } from '../../../../core/services/whatsapp.service';
+import { WhatsAppManual, WhatsAppService, whatsAppChatUrl } from '../../../../core/services/whatsapp.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { dobProblem, focusField } from '../../../../core/services/school-day.service';
@@ -47,7 +47,7 @@ interface ParentStep {
  * transport, the one-time fees and the caution deposit, and the final amount — saved as the child's
  * fee plan (term invoices), optionally sent to the parents straight away. Saving also sends
  * "admission confirmed" on WhatsApp to the parents (ticked by default); when WhatsApp isn't connected
- * the wizard ends on a page with "Open in WhatsApp" for each parent instead.
+ * the wizard ends on a page with "Send" for each parent instead.
  */
 @Component({
   selector: 'app-registration-wizard',
@@ -94,6 +94,7 @@ export class RegistrationWizardComponent implements OnInit {
   fees = new FeePlanState(inject(FeeStructureService), () => this.cdr.markForCheck());
   // ── India: "admission confirmed" on WhatsApp ──
   private wa = inject(WhatsAppService);
+  readonly chatUrl = whatsAppChatUrl;
   notifyParents = true;
   /** Messages queued by the server when the child was saved. */
   private whatsAppQueued = 0;
@@ -385,7 +386,7 @@ export class RegistrationWizardComponent implements OnInit {
     this.closed.emit(true);
   }
 
-  /** "Open in WhatsApp" pressed for a parent: marked so the office sees who is done. */
+  /** "Send" pressed for a parent: marked so the office sees who is done. */
   opened = new Set<number>();
 
   private fail(message: string): void {

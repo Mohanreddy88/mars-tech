@@ -1,12 +1,19 @@
 @if (loadingSettings) {
   <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
-} @else if (settings && view === 'settings') {
-  <!-- ═════════ ⚙ Settings (head office, once) ═════════ -->
-  <div class="op-settings-head">
-    <button class="btn btn-sm btn-link back" (click)="show('payments')"><i class="bi bi-arrow-left"></i> Back to payments</button>
-    <h4>Online payment settings</h4>
-    <p class="cell-sub">Connect the school's Razorpay account and choose what parents can do. Done once; change it any time.</p>
+} @else if (settings && settingsPage) {
+  <div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Online Payments</h3>
+      <p>Connect the school's Razorpay account and choose what parents can do. Done once; change it any time.</p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline-primary" routerLink="/school/fees" [queryParams]="{ tab: 'online' }"><i class="bi bi-list-ul"></i> See the payments</a>
+    </div>
   </div>
+  @if (!canSetUp) {
+    <div class="alert alert-info">Only the head office can change these settings.</div>
+  } @else {
   <div class="op-grid">
     <!-- ── Razorpay account ── -->
     <section class="table-card op-card">
@@ -106,37 +113,19 @@
       </button>
     </section>
   </div>
-
-} @else if (settings && !settings.connected) {
-  <!-- ═════════ Not set up yet ═════════ -->
-  <div class="table-card op-welcome">
-    <i class="bi bi-phone"></i>
-    <h5>Let parents pay fees online</h5>
-    <p>UPI, cards, net banking and wallets — through the school's own Razorpay account. Each payment is recorded with its
-      receipt straight away; nothing to confirm.</p>
-    @if (settings.keysUnreadable) { <p class="text-danger small">The saved Razorpay keys can't be read any more. Connect them again.</p> }
-    @if (canSetUp) {
-      <button class="btn btn-primary" (click)="show('settings')"><i class="bi bi-plug"></i> Set up online payments</button>
-    } @else {
-      <p class="cell-sub">Ask the head office to set it up.</p>
-    }
+  }
   </div>
 } @else if (settings) {
-  <!-- ═════════ Payments (daily) ═════════ -->
-  <div class="op-strip" [class.off]="!settings.enabled">
-    <span><i class="bi bi-check-circle-fill ok"></i> Razorpay connected</span>
-    <span class="mode-badge" [class.test]="settings.mode === 'test'" [class.live]="settings.mode === 'live'">{{ settings.mode === 'test' ? 'TEST MODE' : 'LIVE' }}</span>
-    @if (settings.enabled) {
-      <span><i class="bi bi-toggle-on ok"></i> Parents see "Pay online"</span>
-    } @else {
-      <span class="warn-text"><i class="bi bi-toggle-off"></i> "Pay online" is off for parents</span>
-    }
-    @if (settings.allowPart) { <span class="cell-sub">Part payments from {{ rm(settings.minAmount) }}</span> }
-    @if (!settings.hasWebhookSecret) { <span class="cell-sub" title="Payments are still found by the background check within minutes"><i class="bi bi-exclamation-circle"></i> No webhook</span> }
-    @if (canSetUp) {
-      <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="show('settings')"><i class="bi bi-gear"></i> Settings</button>
-    }
-  </div>
+  <!-- ═════════ Payments (Fees → Online payments) ═════════ -->
+  @if (!settings.connected) {
+    <div class="op-strip off"><span class="cell-sub"><i class="bi bi-info-circle"></i> Online payments aren't set up. {{ canSetUp ? 'Set them up under' : 'Ask the head office to set them up under' }}
+      @if (canSetUp) { <a routerLink="/master/online-payments">Master → Online Payments</a>. } @else { Master → Online Payments. }</span></div>
+  } @else if (settings.mode === 'test' || !settings.enabled) {
+    <div class="op-strip off">
+      @if (settings.mode === 'test') { <span class="mode-badge test">TEST MODE</span> <span class="cell-sub">No real money moves.</span> }
+      @if (!settings.enabled) { <span class="warn-text"><i class="bi bi-toggle-off"></i> "Pay online" is off for parents</span> }
+    </div>
+  }
 
   @if (list) {
     <div class="stat-tiles">

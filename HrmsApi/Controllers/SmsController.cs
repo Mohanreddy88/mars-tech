@@ -12,7 +12,7 @@ namespace HrmsApi.Controllers;
 /// <summary>
 /// SMS to parents (India, MSG91) — see <see cref="SmsNotices"/>. Head office: connect the school's MSG91
 /// auth key, choose when SMS goes (only when WhatsApp can't deliver, or always), the MSG91 template IDs,
-/// send a test (Fees → WhatsApp &amp; SMS → Settings). The log is shared with WhatsApp
+/// send a test (Master → WhatsApp &amp; SMS). The log is shared with WhatsApp
 /// (<c>GET /api/school/whatsapp/messages</c>); a failed SMS is sent again here.
 /// </summary>
 [ApiController]

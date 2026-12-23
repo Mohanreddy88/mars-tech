@@ -153,6 +153,8 @@ public class CompanySettings
     [MaxLength(100)] public string? WhatsAppAdmissionTemplate { get; set; }
     /// <summary>The receipt template has a document header: the receipt PDF is attached.</summary>
     public bool WhatsAppAttachReceipt { get; set; }
+    /// <summary>The "fees pending" template has a document header: the pending invoices are attached as one PDF.</summary>
+    public bool WhatsAppAttachInvoice { get; set; }
 
     // SMS to parents (India, the school's own MSG91 account; DLT-approved templates). Auth key SecretBox-encrypted.
     /// <summary>"Off", "Fallback" (only when WhatsApp can't deliver) or "Both" (always, as well as WhatsApp).</summary>

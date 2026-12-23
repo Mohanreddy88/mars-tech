@@ -71,9 +71,9 @@
             <dt>Joined on</dt><dd>{{ date(c.joinedOn) }}</dd>
             @if (c.admissionNo) { <dt>Admission no.</dt><dd>{{ c.admissionNo }}</dd> }
             <dt>Allergies / medical</dt><dd>{{ c.medicalNotes ?? '—' }}</dd>
-            <dt>Emergency contact</dt><dd>{{ c.emergencyContactName ?? '—' }}{{ c.emergencyContactPhone ? ' · ' + phone(c.emergencyContactPhone) : '' }}</dd>
+            @if (!isIndia) { <dt>Emergency contact</dt><dd>{{ c.emergencyContactName ?? '—' }}{{ c.emergencyContactPhone ? ' · ' + phone(c.emergencyContactPhone) : '' }}</dd> }
           </dl>
-          <div class="acc-foot">Something wrong or changed (allergies, emergency contact)? Please tell the school office.</div>
+          <div class="acc-foot">Something wrong or changed ({{ isIndia ? 'e.g. allergies' : 'allergies, emergency contact' }})? Please tell the school office.</div>
         }
       } @empty { <div class="acc-row">No child linked yet. Please contact the school office.</div> }
     </section>

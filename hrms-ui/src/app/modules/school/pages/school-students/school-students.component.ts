@@ -343,7 +343,7 @@ export class SchoolStudentsComponent implements OnInit {
     // Shown under the date box only (it goes away as soon as the date is right)
     if (this.dobError) { this.modalError = ''; focusField('st-dob'); return; }
     const ph = splitPhone(this.form.emergencyContactPhone);
-    const problem = phoneProblem(ph.country, ph.national);
+    const problem = this.isIndia ? null : phoneProblem(ph.country, ph.national);   // India: the box isn't shown
     if (problem) { this.modalError = 'Emergency contact phone: ' + problem; return; }
     // Aadhaar, PEN, APAAR, PIN: the problem is shown under the box
     const wrong = this.isIndia && this.admission ? admissionProblemField(this.admission) : null;

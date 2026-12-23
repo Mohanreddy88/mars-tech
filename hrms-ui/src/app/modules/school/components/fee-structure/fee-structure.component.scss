@@ -44,8 +44,6 @@
   input { width: 120px; flex: none; }
   .class-name { flex: 1; min-width: 0; margin: 0; font-weight: 600; }
   label { margin: 0; }
-  .sections { display: block; font-weight: 400; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .link { display: block; border: 0; padding: 0; background: none; font-size: 11px; font-weight: 600; color: var(--area, #2563eb); &:hover { text-decoration: underline; } }
 }
 .hint { font-size: 12px; color: #6b7280; }
 .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }

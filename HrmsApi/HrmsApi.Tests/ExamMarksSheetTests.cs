@@ -172,6 +172,55 @@ public class ExamMarksSheetTests
         Message(await Save(db, FA1, C(1, Telugu, 10))).Should().Contain("locked");
     }
 
+    // ── Attendance typed on the sheet (for the progress card) ──
+
+    private static Task<IActionResult> SaveDays(HrmsDbContext db, int exam, int student, int? working, int? present) =>
+        Exams(db).SaveGrid(exam, new GridMarksRequest { ClassId = ClassA,
+            Attendance = new() { new GridAttendance { StudentId = student, WorkingDays = working, PresentDays = present } } });
+
+    private static async Task<AttendanceSummary> CardDays(HrmsDbContext db, int student, params int[] exams) =>
+        (await ExamResults.CardAttendanceAsync(db, new[] { student }, db.AcademicYears.Single(),
+            db.Exams.Where(e => exams.Contains(e.Id)).OrderBy(e => e.SortOrder).ToList()))[student];
+
+    [Fact]
+    public async Task Attendance_typed_on_the_sheet_is_on_the_progress_card_else_the_registers()
+    {
+        var db = Setup();
+        // The register: open 2 days, Asiya present 1
+        db.StudentAttendance.AddRange(
+            new StudentAttendance { StudentId = 1, Date = new(2026, 6, 15), Status = StudentAttendance.Present },
+            new StudentAttendance { StudentId = 2, Date = new(2026, 6, 16), Status = StudentAttendance.Present });
+        db.Exams.Single(e => e.Id == FA1).EndDate = new(2026, 7, 31);
+        db.SaveChanges();
+        (await CardDays(db, 1, FA1)).Should().Be(new AttendanceSummary(2, 1));
+
+        (await SaveDays(db, FA1, 1, 100, 90)).Should().BeOfType<OkObjectResult>();
+        (await CardDays(db, 1, FA1)).Should().Be(new AttendanceSummary(100, 90));
+        var child = Json(await Exams(db).GetGrid(FA1, ClassA)).GetProperty("students")[0];
+        (child.GetProperty("workingDays").GetInt32(), child.GetProperty("presentDays").GetInt32()).Should().Be((100, 90));
+        child.GetProperty("registerWorkingDays").GetInt32().Should().Be(2);
+
+        // The annual card has the latest exam's
+        await SaveDays(db, FA2, 1, 150, 140);
+        (await CardDays(db, 1, FA1, FA2, SA1)).Should().Be(new AttendanceSummary(150, 140));
+
+        // Both emptied: back to the register
+        await SaveDays(db, FA1, 1, null, null);
+        (await CardDays(db, 1, FA1)).Should().Be(new AttendanceSummary(2, 1));
+    }
+
+    [Fact]
+    public async Task Wrong_attendance_is_refused()
+    {
+        var db = Setup();
+        Message(await SaveDays(db, FA1, 1, 100, 101)).Should().Contain("can't be more");
+        Message(await SaveDays(db, FA1, 1, 100, null)).Should().Contain("both");
+        Message(await SaveDays(db, FA1, 1, null, 90)).Should().Contain("both");
+        Message(await SaveDays(db, FA1, 1, 400, 90)).Should().Contain("1 to 366");
+        Message(await SaveDays(db, FA1, 99, 100, 90)).Should().Contain("not in this class");
+        db.ExamAttendances.Should().BeEmpty();
+    }
+
     private sealed class NoAudit : IAuditService
     {
         public Task LogAsync(string action, string entityType, string? entityId, string description, string username,

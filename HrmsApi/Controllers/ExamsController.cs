@@ -474,6 +474,11 @@ public class ExamsController : ControllerBase
         var examIds = formatives.Select(f => f.Id).Append(examId).ToList();
         var marks = await _db.ExamMarks.AsNoTracking().Where(m => examIds.Contains(m.ExamId) && ids.Contains(m.StudentId)).ToListAsync();
 
+        // Attendance for the progress card: what was typed, and the daily register's count (used while nothing is typed)
+        var attendance = await _db.ExamAttendances.AsNoTracking().Where(a => a.ExamId == examId && ids.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        var examYear = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == exam.AcademicYearId);
+        var register = examYear == null ? new() : await ExamResults.RegisterAttendanceAsync(_db, ids, examYear, new[] { exam });
+
         var photoVersions = await PhotoVersionsAsync(students.Select(st => st.id).ToList());
         return Ok(new
         {
@@ -490,6 +495,8 @@ public class ExamsController : ControllerBase
             {
                 st.id, st.name, st.admissionNo, st.roll, st.gender,
                 photoUpdatedAt = photoVersions.GetValueOrDefault(st.id),
+                workingDays = attendance.GetValueOrDefault(st.id)?.WorkingDays, presentDays = attendance.GetValueOrDefault(st.id)?.PresentDays,
+                registerWorkingDays = register.GetValueOrDefault(st.id)?.WorkingDays ?? 0, registerPresentDays = register.GetValueOrDefault(st.id)?.PresentDays ?? 0,
                 cells = subjects.Select(sub =>
                 {
                     var m = marks.FirstOrDefault(x => x.ExamId == examId && x.StudentId == st.id && x.SubjectId == sub.Id);
@@ -506,7 +513,8 @@ public class ExamsController : ControllerBase
     /// <summary>
     /// PUT /api/school/exams/{examId}/marks/grid { classId, cells } — saves the cells sent (any children, any
     /// subjects of the class). A cell: marks, or internal + written in an exam with internal assessment, or
-    /// absent; nothing = not entered (removed).
+    /// absent; nothing = not entered (removed). attendance: working days and days present per child, for the
+    /// progress card; both empty = removed (the card then counts from the daily register).
     /// </summary>
     [HttpPut("{examId:int}/marks/grid")]
     public async Task<IActionResult> SaveGrid(int examId, [FromBody] GridMarksRequest req)
@@ -520,6 +528,15 @@ public class ExamsController : ControllerBase
         var subjects = (await SubjectsOfClassAsync(req.ClassId)).ToDictionary(s => s.Id);
         var classIds = (await StudentsOfClassAsync(req.ClassId)).Select(s => s.id).ToHashSet();
         if (cells.Any(c => !classIds.Contains(c.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
+        var days = (req.Attendance ?? new()).DistinctBy(a => a.StudentId).ToList();
+        if (days.Any(a => !classIds.Contains(a.StudentId))) return BadRequest(new { message = "One of the children is not in this class. Reload the page." });
+        foreach (var a in days.Where(a => a.WorkingDays != null || a.PresentDays != null))
+        {
+            if (a.WorkingDays is not (>= 1 and <= ExamAttendance.MaxDays) || a.PresentDays is not >= 0)
+                return BadRequest(new { message = $"Attendance: enter both the working days (1 to {ExamAttendance.MaxDays}) and the days present.", a.StudentId });
+            if (a.PresentDays > a.WorkingDays)
+                return BadRequest(new { message = "Attendance: the days present can't be more than the working days.", a.StudentId });
+        }
         if (cells.Any(c => !subjects.ContainsKey(c.SubjectId))) return BadRequest(new { message = "This class doesn't take one of the subjects. Reload the page." });
 
         static bool Bad(decimal? v, decimal max) => v is { } x && (x < 0 || x > max || decimal.Round(x, 2) != x);
@@ -572,11 +589,33 @@ public class ExamsController : ControllerBase
                 changed++;
             }
         }
+        var dayIds = days.Select(a => a.StudentId).ToList();
+        var savedDays = await _db.ExamAttendances.Where(a => a.ExamId == examId && dayIds.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
+        foreach (var a in days)
+        {
+            var row = savedDays.GetValueOrDefault(a.StudentId);
+            if (a.WorkingDays == null)
+            {
+                if (row != null) { _db.ExamAttendances.Remove(row); changed++; }
+            }
+            else if (row == null)
+            {
+                _db.ExamAttendances.Add(new ExamAttendance { ExamId = examId, StudentId = a.StudentId, WorkingDays = a.WorkingDays.Value,
+                    PresentDays = a.PresentDays!.Value, EnteredBy = by });
+                changed++;
+            }
+            else if (row.WorkingDays != a.WorkingDays || row.PresentDays != a.PresentDays)
+            {
+                row.WorkingDays = a.WorkingDays.Value; row.PresentDays = a.PresentDays!.Value;
+                row.EnteredBy = by; row.UpdatedAt = DateTime.UtcNow;
+                changed++;
+            }
+        }
         await _db.SaveChangesAsync();
         if (changed > 0)
         {
             var cls = await _db.SchoolClasses.Where(x => x.Id == req.ClassId).Select(x => x.Name).FirstAsync();
-            await Audit("Updated", "ExamMark", examId.ToString(), $"{exam.Name} marks of {cls}: {changed} change(s) (whole-class sheet)");
+            await Audit("Updated", "ExamMark", examId.ToString(), $"{exam.Name} marks / attendance of {cls}: {changed} change(s) (whole-class sheet)");
         }
         return Ok(new { changed });
     }
@@ -1208,8 +1247,7 @@ public class ExamsController : ControllerBase
         var ids = chosen.Select(r => r.StudentId).ToList();
 
         var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
-        var until = exams.Max(e => e.EndDate) ?? SchoolClock.Today;
-        var attendance = await ExamResults.AttendanceAsync(_db, ids, year.StartDate, until < year.EndDate ? until : year.EndDate);
+        var attendance = await ExamResults.CardAttendanceAsync(_db, ids, year, exams);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
         // The progress chart: every exam of the year up to this one (annual card: the card's exams), and
         // per exam results for the annual card's columns
@@ -1367,6 +1405,15 @@ public class GridMarksRequest
 {
     public int ClassId { get; set; }
     public List<GridCell>? Cells { get; set; }
+    /// <summary>Attendance for the progress card, only the children changed.</summary>
+    public List<GridAttendance>? Attendance { get; set; }
+}
+
+public class GridAttendance
+{
+    public int StudentId { get; set; }
+    public int? WorkingDays { get; set; }
+    public int? PresentDays { get; set; }
 }
 
 public class GridCell

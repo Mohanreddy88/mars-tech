@@ -1,13 +1,19 @@
 @if (loadingSettings) {
   <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
-} @else if (settings && view === 'settings') {
-  <!-- ═════════ ⚙ Settings (head office, once) ═════════ -->
-  <div class="op-settings-head">
-    <button class="btn btn-sm btn-link back" (click)="show('messages')"><i class="bi bi-arrow-left"></i> Back to messages</button>
-    <h4>WhatsApp &amp; SMS settings</h4>
-    <p class="cell-sub">Connect the school's WhatsApp Business number (and MSG91 for SMS) and choose which messages parents get. Done once; change it any time.</p>
+} @else if (settings && settingsPage) {
+  <div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>WhatsApp &amp; SMS</h3>
+      <p>Connect the school's WhatsApp Business number (and MSG91 for SMS) and choose which messages parents get. Done once; change it any time.</p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline-primary" routerLink="/school/fees" [queryParams]="{ tab: 'whatsapp' }"><i class="bi bi-list-ul"></i> See the messages</a>
+    </div>
   </div>
-
+  @if (!canSetUp) {
+    <div class="alert alert-info">Only the head office can change these settings.</div>
+  } @else {
   <div class="wa-howto table-card">
     <button class="btn btn-link p-0 fw-semibold" (click)="showHowTo = !showHowTo">
       <i class="bi" [class.bi-chevron-down]="showHowTo" [class.bi-chevron-right]="!showHowTo"></i> What the school needs (first time, about 1–2 days)
@@ -115,6 +121,7 @@
               </div>
               <div class="cell-sub">@for (v of h.values; track $index) { <span class="me-2"><code>{{ slot($index) }}</code> {{ v }}</span> }</div>
               @if (k === 'Admission') { <div class="cell-sub mt-1">Sent when a child is saved under New admission or Add child (the office can untick it for children who joined long ago).</div> }
+              @if (k === 'Due') { <div class="cell-sub mt-1">To attach the invoice PDF, give this template a <strong>Document</strong> header and tick the box below.</div> }
               @if (k === 'Receipt') { <div class="cell-sub mt-1">To attach the receipt PDF, give this template a <strong>Document</strong> header and tick the box below.</div> }
             </details>
           }
@@ -124,6 +131,10 @@
       <label class="switch-row">
         <input type="checkbox" [(ngModel)]="form.attachReceipt" />
         <span><strong>Attach the receipt PDF</strong> to "Payment received" (the template has a Document header)</span>
+      </label>
+      <label class="switch-row">
+        <input type="checkbox" [(ngModel)]="form.attachInvoice" />
+        <span><strong>Attach the invoice PDF</strong> to "Fees pending" (the template has a Document header)</span>
       </label>
       <div class="form-group mt-1" style="max-width: 220px">
         <label for="wa-lang">Templates' language code</label>
@@ -234,47 +245,10 @@
       }
     </section>
   }
-
-} @else if (settings && !settings.connected && !sms?.connected) {
-  <!-- ═════════ Not set up yet ═════════ -->
-  <div class="table-card op-welcome">
-    <i class="bi bi-whatsapp wa-green"></i>
-    <h5>Send fee and admission messages to parents on WhatsApp and SMS</h5>
-    <p>Payment received (with the receipt PDF), fees pending, reminders and "admission confirmed" — sent automatically from the school's own WhatsApp
-      Business number, on top of the app's notifications.</p>
-    <p class="cell-sub">Until then, the office can send each message by hand: <strong>Open in WhatsApp</strong> on a receipt or on a student with fees pending (Fee Collection).</p>
-    @if (settings.tokenUnreadable) { <p class="text-danger small">The saved WhatsApp token can't be read any more. Connect again.</p> }
-    @if (canSetUp) {
-      <button class="btn btn-primary" (click)="show('settings')"><i class="bi bi-plug"></i> Set up WhatsApp / SMS</button>
-    } @else {
-      <p class="cell-sub">Ask the head office to set it up.</p>
-    }
+  }
   </div>
 } @else if (settings) {
-  <!-- ═════════ Messages (daily) ═════════ -->
-  <div class="op-strip" [class.off]="!settings.enabled">
-    @if (settings.connected) { <span><i class="bi bi-whatsapp wa-green"></i> {{ settings.displayNumber }}</span> }
-    @if (!settings.connected) {
-      <span class="cell-sub"><i class="bi bi-whatsapp"></i> WhatsApp not connected</span>
-    } @else if (settings.enabled) {
-      <span><i class="bi bi-toggle-on ok"></i> Sending automatically</span>
-      @if (!settings.receiptTemplate) { <span class="cell-sub">No "payment received" template</span> }
-      @if (!settings.dueTemplate) { <span class="cell-sub">No "fees pending" template</span> }
-    } @else {
-      <span class="warn-text"><i class="bi bi-toggle-off"></i> Automatic messages are off</span>
-    }
-    @if (sms) {
-      @if (smsOn) {
-        <span><i class="bi bi-chat-square-text ok"></i> SMS {{ sms.mode === 'Both' ? 'always' : 'when WhatsApp can\'t deliver' }}</span>
-      } @else {
-        <span class="cell-sub"><i class="bi bi-chat-square-text"></i> SMS off</span>
-      }
-    }
-    @if (canSetUp) {
-      <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="show('settings')"><i class="bi bi-gear"></i> Settings</button>
-    }
-  </div>
-
+  <!-- ═════════ Messages (Fees → WhatsApp & SMS) ═════════ -->
   @if (list) {
     <div class="stat-tiles">
       <div class="stat-tile tone-green"><i class="bi bi-check2-all" aria-hidden="true"></i>
@@ -326,7 +300,7 @@
                 <td>{{ m.parentName }}<div class="cell-sub">{{ m.phone }}</div></td>
                 <td>{{ m.studentName }}<div class="cell-sub">{{ kindLabels[m.kind] }}{{ m.reference ? ' · ' + m.reference : '' }}</div></td>
                 <td><div class="wa-preview" [title]="m.preview">{{ m.preview }}</div>
-                  @if (m.withPdf) { <div class="cell-sub"><i class="bi bi-file-earmark-pdf"></i> with receipt PDF</div> }</td>
+                  @if (m.withPdf) { <div class="cell-sub"><i class="bi bi-file-earmark-pdf"></i> with {{ m.kind === 'Due' ? 'invoice' : 'receipt' }} PDF</div> }</td>
                 <td>
                   <span class="tag" [ngClass]="tone(m.status)">{{ statusLabels[m.status] }}</span>
                   @if (m.error && m.status !== 'Sent') { <div class="cell-sub text-danger">{{ m.error }}</div> }

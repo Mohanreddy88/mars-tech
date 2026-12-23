@@ -100,7 +100,7 @@
                 @if (s.medicalNotes) {
                   <span class="medical-note" [title]="s.medicalNotes"><i class="bi bi-heart-pulse-fill"></i> {{ s.medicalNotes }}</span>
                 }
-                @if (s.emergencyContactName || s.emergencyContactPhone) {
+                @if (!isIndia && (s.emergencyContactName || s.emergencyContactPhone)) {
                   <div class="cell-sub">Emergency: {{ s.emergencyContactName }} {{ phone(s.emergencyContactPhone) }}</div>
                 }
               </td>
@@ -203,12 +203,14 @@
             <app-date-input inputId="st-joined" [(ngModel)]="form.joinedOn" />
           </div>
 
-          <div class="section-title">Health and safety</div>
+          <div class="section-title">{{ isIndia ? 'Health' : 'Health and safety' }}</div>
           <div class="form-group span-2">
             <label for="st-med">Allergies / medical notes</label>
             <textarea id="st-med" [(ngModel)]="form.medicalNotes" maxlength="1000" rows="2" placeholder="e.g. Peanut allergy — EpiPen in office"></textarea>
             <div class="hint">Shown to the class teacher on their class list.</div>
           </div>
+          <!-- India: the parents' numbers are the contacts -->
+          @if (!isIndia) {
           <div class="form-group">
             <label for="st-ecn">Emergency contact name</label>
             <input id="st-ecn" type="text" [(ngModel)]="form.emergencyContactName" maxlength="150" />
@@ -217,6 +219,7 @@
             <label for="st-ecp">Emergency contact phone</label>
             <app-phone-input inputId="st-ecp" [(ngModel)]="form.emergencyContactPhone" />
           </div>
+          }
           <div class="form-group span-2">
             <label for="st-notes">Other notes (optional)</label>
             <textarea id="st-notes" [(ngModel)]="form.notes" maxlength="1000" rows="2"></textarea>
@@ -338,7 +341,7 @@
                 <input type="checkbox" class="form-check-input" [(ngModel)]="form.notifyParents" />
                 Send "admission confirmed" to the parents (WhatsApp / SMS)
               </label>
-              <small class="field-hint">Untick for a child who joined long ago. Sent only when WhatsApp or SMS is set up with an "admission confirmed" template (Fees → WhatsApp &amp; SMS).</small>
+              <small class="field-hint">Untick for a child who joined long ago. Sent only when WhatsApp or SMS is set up with an "admission confirmed" template (Master → WhatsApp &amp; SMS).</small>
             </div>
           }
         </div>

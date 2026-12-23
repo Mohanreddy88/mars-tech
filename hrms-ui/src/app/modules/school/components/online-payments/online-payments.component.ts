@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule, Location } from '@angular/common';
-import { Router } from '@angular/router';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BranchService } from '../../../../core/services/branch.service';
 import { FormsModule } from '@angular/forms';
 import {
@@ -12,17 +12,17 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { rm } from '../../../../core/services/school-fees.service';
 
 /**
- * School → Fees → Online payments (India), two screens:
- *   • payments (daily): every online payment — receipt, check one with Razorpay, refund — with a
+ * Online payments (India), two pages:
+ *   • School → Fees → Online payments (daily): every online payment — receipt, check one with Razorpay, refund — with a
  *     strip saying whether Razorpay is connected / test mode / on for parents;
- *   • ⚙ settings (head office, once): connect the school's own Razorpay account (its bank account is
+ *   • Master → Online Payments (head office, once): connect the school's own Razorpay account (its bank account is
  *     set in Razorpay), the webhook, and "Pay online" / part payments for parents.
- * Paid ones are ordinary receipts (Fee Collection). Always opens on the daily screen; Settings only after a click on Settings.
+ * Paid ones are ordinary receipts (Fee Collection).
  */
 @Component({
   selector: 'app-online-payments',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './online-payments.component.html',
   styleUrls: ['../../school-shared.scss', './online-payments.component.scss']
 })
@@ -33,8 +33,6 @@ export class OnlinePaymentsComponent implements OnInit {
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private branches = inject(BranchService);
-  private router = inject(Router);
-  private location = inject(Location);
 
   readonly rm = rm;
   readonly labels = ONLINE_STATUS_LABELS;
@@ -43,8 +41,8 @@ export class OnlinePaymentsComponent implements OnInit {
     { key: 'Failed', label: 'Failed' }, { key: 'Created', label: 'Not paid yet' }, { key: 'Refunded', label: 'Refunded' }
   ];
 
-  /** Which screen: the payments list (daily) or the Razorpay / parents settings (once). */
-  view: 'payments' | 'settings' = 'payments';
+  /** Master menu = the set-up screen; as a tab of Fees = only the payments. */
+  readonly settingsPage = !!inject(ActivatedRoute).snapshot.data['settings'];
   /** Branch admins see the payments, not the settings (head office only). */
   get canSetUp(): boolean { return !this.branches.isBranchAdmin; }
 
@@ -74,15 +72,7 @@ export class OnlinePaymentsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadSettings();
-    this.loadList();
-  }
-
-  show(view: 'payments' | 'settings'): void {
-    this.view = view;
-    if (view === 'settings' && this.settings) this.useSettings(this.settings);   // fresh form
-    if (view === 'payments') this.loadList();
-    this.location.replaceState(this.router.url.split('?')[0], 'tab=online');
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+    if (!this.settingsPage) this.loadList();
   }
 
   loadSettings(): void {

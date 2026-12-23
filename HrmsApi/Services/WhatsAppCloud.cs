@@ -23,7 +23,7 @@ public sealed class WhatsAppException(string message, bool retry = false, HttpSt
 /// WhatsApp Cloud API (Meta Graph API), only what fee messages need. Every call takes the school's own
 /// Phone number ID and access token: each company sends from its own WhatsApp Business number.
 /// Messages a business starts must use a template approved in WhatsApp Manager; its {{1}}, {{2}}… are
-/// filled with <c>bodyValues</c>, and a template with a document header gets the receipt PDF.
+/// filled with <c>bodyValues</c>, and a template with a document header gets the receipt / invoice PDF.
 /// </summary>
 public interface IWhatsAppApi
 {
@@ -152,7 +152,7 @@ public sealed class WhatsAppCloudApi : IWhatsAppApi
             132001 => "The template doesn't exist in this language, or isn't approved yet. Check its name and language.",
             132005 => "A value is too long for the template.",
             132007 => "The template was paused or rejected by WhatsApp.",
-            132012 => "The template's header doesn't match (switch off \"attach the receipt PDF\", or add a document header to the template).",
+            132012 => "The template's header doesn't match (tick \"attach the PDF\" only when the template has a Document header, and always when it has one).",
             133010 => "This phone number isn't registered with the WhatsApp Cloud API yet.",
             131042 => "There's a payment problem on the WhatsApp Business account (Meta Business → Billing).",
             131031 => "The WhatsApp Business account is locked or restricted.",

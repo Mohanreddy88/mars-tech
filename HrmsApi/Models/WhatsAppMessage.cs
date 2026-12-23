@@ -42,6 +42,8 @@ public class WhatsAppMessage
     /// <summary>Attach this receipt's PDF (a counter / online receipt; a family payment uses <see cref="FamilyReceiptNo"/>).</summary>
     public int?      FeeReceiptId     { get; set; }
     public string?   FamilyReceiptNo  { get; set; }
+    /// <summary>Fees pending: attach these invoices as one PDF ("12,15"); null = none.</summary>
+    public string?   FeeInvoiceIds    { get; set; }
     /// <summary>What it is about, e.g. "RCP-202612-0007", "Reminder" or "Admission 1024", to find the messages of one receipt / admission.</summary>
     public string?   Reference        { get; set; }
 

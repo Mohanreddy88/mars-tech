@@ -80,7 +80,7 @@
             <tbody>
               @for (c of cardRows(s); track c.key) {
                 <tr>
-                  <td>{{ c.name }}@if (c.sections) { <div class="cell-sub">{{ c.sections }}</div> }</td>
+                  <td>{{ c.name }}</td>
                   <td class="text-end"><strong>{{ c.amount | money }}</strong></td>
                   @for (a of shares(c.amount, tuitionTerms(s)); track $index) { <td class="text-end">{{ a | money }}</td> }
                 </tr>
@@ -171,16 +171,13 @@
 
           <!-- Tuition per class -->
           <div class="section-title">Yearly tuition fee per class</div>
-          <div class="span-2 hint mb-2">One fee for a class covers all its sections. Leave a class empty if it isn't charged this way. <i class="bi bi-arrow-down"></i> copies the fee to the next class.</div>
+          <div class="span-2 hint mb-2">The fee of a class is for all its sections. Leave a class empty if it isn't charged this way. <i class="bi bi-arrow-down"></i> copies the fee to the next class.</div>
           <div class="span-2 class-grid">
             @for (g of classGroups(f); track g.key; let i = $index) {
               <div class="class-row">
                 <div class="class-name"><label [for]="'fs-' + g.key">{{ g.name }}@if (pickBranch && f.branchId == null && g.rows.length === 1 && g.rows[0].branchId) { <small class="text-muted"> · {{ branchName(g.rows[0].branchId) }}</small> }</label>
-                  @if (g.rows.length > 1) {
-                    <small class="sections" [title]="sectionNames(g.rows)">{{ sectionNames(g.rows) }}</small>
-                    <button type="button" class="link" (click)="splitSections(f, g)">Different fee per section</button>
-                  } @else if (firstOfSplit(f, g)) {
-                    <button type="button" class="link" (click)="joinSections(f, g.rows[0])">Same fee for all sections</button>
+                  @if (f.mixed.has(g.key)) {
+                    <small class="text-danger d-block fw-normal">Sections had different fees ({{ f.mixed.get(g.key) }}). Check this fee: saving uses it for all of them.</small>
                   }
                 </div>
                 <input type="number" [id]="'fs-' + g.key" [ngModel]="g.rows[0].amount" (ngModelChange)="setAmount(g, $event)" min="0" step="100" placeholder="—" />

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { ExamItem, ExamsService, GridCellSave, GridSubject, MarksGrid, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
+import { ExamItem, ExamsService, GridAttendanceSave, GridCellSave, GridSubject, MarksGrid, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 
@@ -18,7 +18,12 @@ interface GridInput {
   suggested: boolean;
   saved: string;
 }
-interface GridRow { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridInput[]; }
+interface GridRow { id: number; name: string; admissionNo: string | null; roll: number | null; gender?: string | null; photoUpdatedAt?: string | null; cells: GridInput[];
+  /** Attendance for the progress card, as typed; savedDays = "present|working" as saved. */
+  present: string; working: string; savedDays: string;
+  /** The daily register's count, printed while nothing is typed. */
+  registerPresent: number; registerWorking: number;
+}
 /** A row's live result while typing. */
 interface RowResult { total: number; max: number; gpa: number | null; complete: boolean; failed: Set<number>; }
 
@@ -143,7 +148,7 @@ export class ExamMarksComponent implements OnInit {
   }
 
   loadGrid(): void {
-    this.grid = null; this.rows = []; this.sheetError = ''; this.dirty = false;
+    this.grid = null; this.rows = []; this.sheetError = ''; this.dirty = false; this.classDays = '';
     if (!this.examId || !this.classId) return;
     this.api.grid(this.examId, this.classId).subscribe({
       next: g => {
@@ -151,6 +156,8 @@ export class ExamMarksComponent implements OnInit {
         const split = g.exam.internalPercent > 0;
         this.rows = g.students.map(st => ({
           id: st.id, name: st.name, admissionNo: st.admissionNo, roll: st.roll, gender: st.gender, photoUpdatedAt: st.photoUpdatedAt,
+          present: this.text(st.presentDays), working: this.text(st.workingDays), savedDays: this.text(st.presentDays) + '|' + this.text(st.workingDays),
+          registerPresent: st.registerPresentDays, registerWorking: st.registerWorkingDays,
           cells: g.subjects.map(sub => {
             const c = st.cells.find(x => x.subjectId === sub.id);
             const main = c?.absent ? 'AB' : this.text(split ? c?.written : c?.marks);
@@ -166,6 +173,27 @@ export class ExamMarksComponent implements OnInit {
       },
       error: err => { this.sheetError = err?.error?.message ?? 'Could not load the marks.'; this.cdr.markForCheck(); }
     });
+  }
+
+  // ── Attendance (present / working days) ──
+
+  /** "Working days" of the whole class, filled into every child's box. */
+  classDays = '';
+  /** Keyboard column of the "present" box, after the subjects. */
+  get dayCol(): number { return this.shownSubjects.length * (this.split ? 2 : 1); }
+
+  fillWorkingDays(): void {
+    const d = this.classDays.trim();
+    if (!/^\d+$/.test(d) || +d < 1 || +d > 366) { this.toast.error('Attendance', 'Working days is a number from 1 to 366.'); return; }
+    this.rows.forEach(r => r.working = String(+d));
+    this.dirty = true;
+  }
+
+  /** Not a whole number, more days present than working days, or working days over a year. Half-filled is only checked on Save. */
+  badDays(r: GridRow): boolean {
+    const p = r.present.trim(), w = r.working.trim();
+    if ((p && !/^\d+$/.test(p)) || (w && (!/^\d+$/.test(w) || +w < 1 || +w > 366))) return true;
+    return !!p && !!w && +p > +w;
   }
 
   private text(v: number | null | undefined): string { return v == null ? '' : String(v); }
@@ -252,25 +280,39 @@ export class ExamMarksComponent implements OnInit {
   /** "Save marks": check the boxes, then ask in the app's own pop-up before saving. */
   confirmSave = false;
   pendingCells: GridCellSave[] = [];
+  pendingDays: GridAttendanceSave[] = [];
+  /** Only the working days are filled, and nothing was saved before. */
+  private noPresent(r: GridRow): boolean { return r.savedDays === '|' && !r.present.trim() && !!r.working.trim(); }
+  private days(r: GridRow): string { return r.present.trim() + '|' + r.working.trim(); }
   get saveMessage(): string {
+    const d = this.pendingDays.length;
+    const without = this.rows.filter(r => this.noPresent(r)).length;
+    const attendance = (d ? ` The attendance of ${d} child${d === 1 ? '' : 'ren'} will be saved for the progress cards.` : '')
+      + (without ? ` ${without} child${without === 1 ? ' has' : 'ren have'} no days present entered, so their attendance is not saved.` : '');
+    if (!this.pendingCells.length) return `Are you sure you want to save?${attendance}`;
     const n = this.pendingCells.length, kids = new Set(this.pendingCells.map(c => c.studentId)).size;
     return `Are you sure you want to save the marks? ${n} mark${n === 1 ? '' : 's'} for ${kids} child${kids === 1 ? '' : 'ren'} `
-      + `in ${this.exam?.name ?? 'this exam'} will be saved, and results and progress cards will use them.`;
+      + `in ${this.exam?.name ?? 'this exam'} will be saved, and results and progress cards will use them.${attendance}`;
   }
 
-  cancelSave(): void { this.confirmSave = false; this.pendingCells = []; }
+  cancelSave(): void { this.confirmSave = false; this.pendingCells = []; this.pendingDays = []; }
 
   confirmSaveGrid(): void {
-    const cells = this.pendingCells;
-    this.confirmSave = false;
-    this.pendingCells = [];
-    if (cells.length) this.sendGrid(cells);
+    const cells = this.pendingCells, days = this.pendingDays;
+    this.cancelSave();
+    if (cells.length || days.length) this.sendGrid(cells, days);
   }
 
   askSave(): void {
     const g = this.grid;
     if (!g || !this.classId) return;
     const bad = this.rows.some(r => g.subjects.some(sub => this.badMain(this.cell(r, sub), sub) || this.badInternal(this.cell(r, sub), sub)));
+    if (this.rows.some(r => this.badDays(r))) {
+      this.toast.error('Attendance', 'Some attendance boxes (in red) are not right: days present can\'t be more than the working days (up to 366).'); return;
+    }
+    // Working days filled for the class, present not known yet for a child: that child is just not saved (see noPresent)
+    const half = this.rows.find(r => this.days(r) !== r.savedDays && !this.noPresent(r) && !r.present.trim() !== !r.working.trim());
+    if (half) { this.toast.error('Attendance', `${half.name}: enter both the days present and the working days, or leave both empty.`); return; }
     if (bad) { this.toast.error('Marks', 'Some boxes (in red) are not right: a number up to the maximum, or AB for absent.'); return; }
     const cells: GridCellSave[] = [];
     for (const r of this.rows)
@@ -285,16 +327,18 @@ export class ExamMarksComponent implements OnInit {
         cells.push({ studentId: r.id, subjectId: c.subjectId, absent,
           marks: this.split ? null : main, written: this.split ? main : null, internal });
       }
-    if (cells.length === 0) { this.dirty = false; this.toast.info('Marks', 'No changes to save — type or change some marks first.'); return; }
+    this.pendingDays = this.rows.filter(r => this.days(r) !== r.savedDays && !this.noPresent(r)).map(r => ({
+      studentId: r.id, presentDays: r.present.trim() ? +r.present : null, workingDays: r.working.trim() ? +r.working : null }));
+    if (cells.length === 0 && this.pendingDays.length === 0) { this.dirty = false; this.toast.info('Marks', this.rows.some(r => this.noPresent(r)) ? 'Enter the days present too — only the working days are filled.' : 'No changes to save — type or change some marks first.'); return; }
     this.pendingCells = cells;
     this.confirmSave = true;
   }
 
-  private sendGrid(cells: GridCellSave[]): void {
+  private sendGrid(cells: GridCellSave[], days: GridAttendanceSave[]): void {
     const g = this.grid;
     if (!g || !this.classId) return;
     this.saving = true;
-    this.api.saveGrid(g.exam.id, this.classId, cells).subscribe({
+    this.api.saveGrid(g.exam.id, this.classId, cells, days).subscribe({
       next: res => {
         this.saving = false;
         this.dirty = false;

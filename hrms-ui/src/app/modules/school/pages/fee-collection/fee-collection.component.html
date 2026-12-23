@@ -112,8 +112,9 @@
                   <td class="text-end">@if (s.dueNow > 0) { <span class="tag bad">{{ s.dueNow | money:0 }}</span> } @else { <span class="cell-sub">—</span> }</td>
                   <td class="actions-cell text-end">
                     @if (s.chequeWaiting) { <span class="tag info me-1" title="A cheque is waiting for the bank">Cheque</span> }
-                    @if (s.dueNow > 0 || s.balance > 0) {
-                      <button class="btn btn-sm btn-outline-success me-1" (click)="openWhatsAppDue(s)" title="WhatsApp reminder to the parents" aria-label="WhatsApp reminder"><i class="bi bi-whatsapp"></i></button>
+                    @if (s.total > 0) {
+                      <button class="btn btn-sm btn-outline-success me-1" (click)="openWhatsAppDue(s)" [title]="s.balance > 0 ? 'WhatsApp reminder to the parents' : 'WhatsApp the receipt to the parents'"
+                              [attr.aria-label]="'WhatsApp to the parents of ' + s.fullName"><i class="bi bi-whatsapp"></i></button>
                     }
                     <button class="btn btn-sm btn-primary" (click)="collectFor(s.id)"><i class="bi bi-cash-coin"></i> Collect</button>
                   </td>
@@ -567,29 +568,30 @@
     </div>
   </div>
 }
-<!-- WhatsApp reminder for one student -->
+<!-- WhatsApp to one student's parents: the reminder, or the latest receipt when nothing is pending -->
 @if (waDue; as w) {
   <div class="modal-overlay" (click)="waDue = null">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
-        <h5><i class="bi bi-whatsapp wa-green"></i> Reminder — {{ w.name }}</h5>
+        <h5><i class="bi bi-whatsapp wa-green"></i> {{ w.kind === 'Receipt' ? 'Payment received' : 'Reminder' }} — {{ w.name }}</h5>
         <button class="btn-close-modal" (click)="waDue = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form">
         @if (w.loading) {
           <div class="text-center py-3"><div class="spinner-border text-primary"></div></div>
         } @else if (w.manual.length === 0) {
-          <p class="mb-0">Nothing to send: no fees pending, or no parent of {{ w.name }} has a mobile number.</p>
+          <p class="mb-0">{{ w.kind === 'Receipt' && !w.receiptId ? 'Nothing to send: no fees are pending and there is no receipt yet.' : 'Nothing to send: no parent of ' + w.name + ' has a mobile number.' }}</p>
         } @else {
           <div class="wa-bubble">{{ w.manual[0].text }}</div>
           <div class="section-title mt-3">To</div>
           @for (p of w.manual; track p.parentId) {
             <div class="wa-line">
               <span>{{ p.relationship }}: {{ p.parentName }} <span class="cell-sub">{{ p.phone }}</span></span>
-              @if (!w.auto) { <a class="btn btn-sm btn-outline-success" [href]="p.link" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Open in WhatsApp</a> }
+              @if (!w.auto) { <a class="btn btn-sm btn-success" [href]="chatUrl(p)" target="hrms-whatsapp"><i class="bi bi-send"></i> Send</a> }
             </div>
           }
-          @if (!w.auto) { <div class="cell-sub mt-2">Opens WhatsApp with the message typed — just press send. To send automatically, connect WhatsApp in Fees → WhatsApp.</div> }
+          @if (!w.auto) { <div class="cell-sub mt-2">Goes straight to this number's chat with the message typed: press Enter there to send.</div> }
+          @else if (w.withPdf) { <div class="cell-sub mt-2"><i class="bi bi-file-earmark-pdf"></i> Sent with the {{ w.kind === 'Receipt' ? 'receipt' : 'invoice' }} PDF.</div> }
         }
       </div>
       <div class="modal-footer-row">
@@ -656,7 +658,7 @@
         </div>
         }
 
-        <!-- WhatsApp to the parents: sent automatically, or opened in WhatsApp to send by hand -->
+        <!-- WhatsApp to the parents: sent automatically, or by hand in the parent's chat -->
         @if (waReceipt; as w) {
           <div class="section-title mt-3"><i class="bi bi-whatsapp wa-green"></i> WhatsApp to parents</div>
           @if (w.loading) {
@@ -677,12 +679,12 @@
           } @else {
             <div class="d-flex gap-2 flex-wrap">
               @for (p of w.manual; track p.parentId) {
-                <a class="btn btn-sm btn-outline-success" [href]="p.link" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> {{ p.relationship }}: {{ p.parentName }}</a>
+                <a class="btn btn-sm btn-success" [href]="chatUrl(p)" target="hrms-whatsapp"><i class="bi bi-send"></i> Send to {{ p.relationship }}: {{ p.parentName }}</a>
               } @empty {
                 <span class="cell-sub">No parent of this child has a mobile number.</span>
               }
             </div>
-            @if (w.manual.length) { <div class="cell-sub mt-1">Opens WhatsApp with the receipt message typed — just press send. To send automatically, connect WhatsApp in Fees → WhatsApp.</div> }
+            @if (w.manual.length) { <div class="cell-sub mt-1">Goes straight to the parent's chat with the message typed: press Enter there to send.</div> }
           }
         }
       </div>

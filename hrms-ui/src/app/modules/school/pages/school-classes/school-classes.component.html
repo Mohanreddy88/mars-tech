@@ -77,7 +77,6 @@
       <table class="table align-middle mb-0">
         <thead>
           <tr>
-            @if (canOrder) { <th class="order-col">Order</th> }
             <th>Class</th>
             <th>Teachers</th>
             <th>Children</th>
@@ -88,12 +87,6 @@
         <tbody>
           @for (c of shownClasses; track c.id) {
             <tr>
-              @if (canOrder) {
-                <td class="order-col">
-                  <button class="btn-order" (click)="move($index, -1)" [disabled]="$first || ordering" [attr.aria-label]="'Move ' + c.name + ' up'" title="Move up"><i class="bi bi-chevron-up"></i></button>
-                  <button class="btn-order" (click)="move($index, 1)" [disabled]="$last || ordering" [attr.aria-label]="'Move ' + c.name + ' down'" title="Move down"><i class="bi bi-chevron-down"></i></button>
-                </td>
-              }
               <td>
                 <div class="cell-main">
                   <i class="bi bi-easel2 cell-icon"></i>
@@ -133,7 +126,7 @@
             </tr>
           }
           @empty {
-            <tr><td [attr.colspan]="canOrder ? 6 : 5" class="text-center text-muted py-4">No class matches the search.
+            <tr><td colspan="5" class="text-center text-muted py-4">No class matches the search.
               <button class="btn btn-link btn-sm" (click)="clearFilters()">Clear filters</button></td></tr>
           }
         </tbody>
@@ -200,7 +193,7 @@
               <option [ngValue]="0">First</option>
               @for (o of placeChoices; track o.id) { <option [ngValue]="o.id">After {{ o.name }}</option> }
             </select>
-            <div class="hint">Used everywhere classes are listed. You can also move a class with the arrows in the list.</div>
+            <div class="hint">Used everywhere classes are listed.</div>
           </div>
           <div class="form-group span-2">
             <label for="cls-teacher">Lead teacher</label>

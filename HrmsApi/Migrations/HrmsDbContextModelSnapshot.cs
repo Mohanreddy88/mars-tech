@@ -847,6 +847,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("WhatsAppAttachInvoice")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("WhatsAppAttachReceipt")
                         .HasColumnType("boolean");
 
@@ -1379,6 +1382,35 @@ namespace HrmsApi.Migrations
                         .IsUnique();
 
                     b.ToTable("Exams", (string)null);
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.ExamAttendance", b =>
+                {
+                    b.Property<int>("ExamId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EnteredBy")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("PresentDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("WorkingDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ExamId", "StudentId");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("ExamAttendances", (string)null);
                 });
 
             modelBuilder.Entity("HrmsApi.Models.ExamClass", b =>
@@ -4696,6 +4728,10 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("FeeInvoiceIds")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int?>("FeeReceiptId")
                         .HasColumnType("integer");
 
@@ -4977,6 +5013,25 @@ namespace HrmsApi.Migrations
                         .IsRequired();
 
                     b.Navigation("AcademicYear");
+                });
+
+            modelBuilder.Entity("HrmsApi.Models.ExamAttendance", b =>
+                {
+                    b.HasOne("HrmsApi.Models.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmsApi.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("HrmsApi.Models.ExamClass", b =>

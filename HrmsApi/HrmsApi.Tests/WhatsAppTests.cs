@@ -167,6 +167,47 @@ public class WhatsAppTests
     }
 
     [Fact]
+    public async Task A_reminder_has_the_pending_invoices_as_one_pdf_uploaded_once()
+    {
+        var (db, api, wa, _) = Setup();
+        db.CompanySettings.Single().WhatsAppAttachInvoice = true;
+        db.Parents.Single(p => p.Id == 2).Phone = "+919000000001";
+        db.SaveChanges();
+        // Due by today: one invoice, both parents get the same file
+        (await wa.QueueRemindersAsync(new[] { Lasya }, FeeCallList.DueNow, "Office")).Queued.Should().Be(2);
+        db.WhatsAppMessages.Should().OnlyContain(m => m.FeeInvoiceIds == "10");
+        (await wa.ProcessQueuedAsync()).Should().Be(2);
+        api.Uploads.Should().Equal("INV-10.pdf");
+        api.Sent.Should().OnlyContain(s => s.template == "fee_due" && s.document != null);
+    }
+
+    [Fact]
+    public async Task Any_balance_attaches_every_unpaid_invoice_and_a_cancelled_one_is_not_sent()
+    {
+        var (db, api, wa, _) = Setup();
+        db.CompanySettings.Single().WhatsAppAttachInvoice = true;
+        db.SaveChanges();
+        await wa.QueueRemindersAsync(new[] { Lasya, Arjun }, FeeCallList.AnyBalance, "Office");
+        db.WhatsAppMessages.Single(m => m.StudentId == Lasya).FeeInvoiceIds.Should().Be("10,11");
+        db.FeeInvoices.Single(i => i.Id == 20).Status = FeeInvoice.Void;
+        db.SaveChanges();
+        await wa.ProcessQueuedAsync();
+        api.Uploads.Should().Equal("Fee-invoices.pdf");
+        api.Sent.Should().ContainSingle();
+        db.WhatsAppMessages.Single(m => m.StudentId == Arjun).Error.Should().Contain("cancelled");
+    }
+
+    [Fact]
+    public async Task Without_the_tick_a_reminder_has_no_pdf()
+    {
+        var (db, api, wa, _) = Setup();
+        await wa.QueueRemindersAsync(new[] { Lasya }, FeeCallList.DueNow, "Office");
+        await wa.ProcessQueuedAsync();
+        api.Uploads.Should().BeEmpty();
+        api.Sent.Single().document.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_passing_problem_is_tried_again_and_a_lasting_one_fails()
     {
         var (db, api, wa, _) = Setup();
@@ -329,6 +370,20 @@ public class WhatsAppTests
         var due = await wa.ComposeDueAsync(Arjun, FeeCallList.DueNow);
         due.Single().Text.Should().Contain(India.Money(1500)).And.Contain("Arjun Reddy");
         db.WhatsAppMessages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_child_with_nothing_pending_has_the_latest_receipt_to_send()
+    {
+        var (db, _, wa, _) = Setup(enabled: false);
+        (await wa.HasPendingAsync(Arjun, FeeCallList.DueNow)).Should().BeTrue();
+        (await wa.LastReceiptAsync(Arjun)).Should().BeNull();
+        var receipt = await CollectAsync(db, Arjun, new[] { 20 }, 1500);
+        (await wa.HasPendingAsync(Arjun, FeeCallList.AnyBalance)).Should().BeFalse();
+        var last = await wa.LastReceiptAsync(Arjun);
+        last!.Value.receiptId.Should().Be(receipt.Id);
+        (await wa.ComposeReceiptAsync(last.Value.receiptId, last.Value.familyNo)).Single().Text
+            .Should().Contain(receipt.ReceiptNo).And.Contain("Nil");
     }
 
     [Fact]

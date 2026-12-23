@@ -14,7 +14,7 @@ namespace HrmsApi.Controllers;
 
 /// <summary>
 /// Online fee payments (India schools, Razorpay) — see <see cref="OnlineFeePayments"/>.
-///   Admins: connect the school's Razorpay keys (Fees → Online payments), switch it on, see every
+///   Admins: connect the school's Razorpay keys (Master → Online Payments), switch it on, see every
 ///   payment, check one with Razorpay, refund.
 ///   Parents: start a payment for invoices they pick, confirm it after Razorpay's checkout.
 /// </summary>

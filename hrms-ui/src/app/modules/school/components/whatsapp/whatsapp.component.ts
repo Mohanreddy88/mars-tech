@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { CommonModule, Location } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BranchService } from '../../../../core/services/branch.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import {
@@ -11,19 +11,19 @@ import {
 } from '../../../../core/services/whatsapp.service';
 
 /**
- * School → Fees → WhatsApp & SMS (India), two screens like Online payments:
- *   • messages (daily): every WhatsApp sent to parents — payment received, fees pending, payment not
+ * WhatsApp & SMS to parents (India), two pages like Online payments:
+ *   • School → Fees → WhatsApp & SMS (daily): every WhatsApp sent to parents — payment received, fees pending, payment not
  *     confirmed, admission confirmed — with why one failed and "Send again";
- *   • ⚙ settings (head office, once): connect the school's own WhatsApp Business number (Meta), the
+ *   • Master → WhatsApp & SMS (head office, once): connect the school's own WhatsApp Business number (Meta), the
  *     approved template names (with the wording to use), switch it on, send a test; and SMS (the school's own
  *     MSG91 account, DLT templates): only when WhatsApp can't deliver, or always as well.
  * The app's own notifications don't change; WhatsApp comes on top. Not connected: the office sends each
- * message by hand from Fee Collection ("Open in WhatsApp"). Always opens on the daily screen; Settings only after a click on Settings.
+ * message from Fee Collection, straight into the parent's chat.
  */
 @Component({
   selector: 'app-whatsapp',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './whatsapp.component.html',
   styleUrls: ['../../school-shared.scss', '../online-payments/online-payments.component.scss', './whatsapp.component.scss']
 })
@@ -32,8 +32,6 @@ export class WhatsAppComponent implements OnInit {
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
   private branches = inject(BranchService);
-  private router = inject(Router);
-  private location = inject(Location);
 
   readonly kindLabels = WHATSAPP_KIND_LABELS;
   readonly statusLabels = WHATSAPP_STATUS_LABELS;
@@ -43,7 +41,8 @@ export class WhatsAppComponent implements OnInit {
     { key: 'Queued', label: 'Waiting' }, { key: 'Skipped', label: 'Not sent' }
   ];
 
-  view: 'messages' | 'settings' = 'messages';
+  /** Master menu = the set-up screen; as a tab of Fees = only the messages. */
+  readonly settingsPage = !!inject(ActivatedRoute).snapshot.data['settings'];
   get canSetUp(): boolean { return !this.branches.isBranchAdmin; }
 
   settings: WhatsAppSettings | null = null;
@@ -57,7 +56,7 @@ export class WhatsAppComponent implements OnInit {
   showHowTo = false;
 
   // Templates and switch
-  form = { enabled: false, language: 'en', receiptTemplate: '', dueTemplate: '', notConfirmedTemplate: '', admissionTemplate: '', attachReceipt: false };
+  form = { enabled: false, language: 'en', receiptTemplate: '', dueTemplate: '', notConfirmedTemplate: '', admissionTemplate: '', attachReceipt: false, attachInvoice: false };
   formSaving = false;
   formError = '';
 
@@ -93,8 +92,8 @@ export class WhatsAppComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadSettings();
-    this.loadSms();
-    this.loadList();
+    if (this.settingsPage) this.loadSms();
+    else this.loadList();
   }
 
   loadSms(): void {
@@ -170,17 +169,6 @@ export class WhatsAppComponent implements OnInit {
     });
   }
 
-  /** SMS is connected and switched on. */
-  get smsOn(): boolean { return !!this.sms?.connected && this.sms.mode !== 'Off'; }
-
-  show(view: 'messages' | 'settings'): void {
-    this.view = view;
-    if (view === 'settings' && this.settings) this.useSettings(this.settings);
-    if (view === 'messages') this.loadList();
-    this.location.replaceState(this.router.url.split('?')[0], 'tab=whatsapp');
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
-  }
-
   loadSettings(): void {
     this.loadingSettings = true;
     this.wa.settings().subscribe({
@@ -194,7 +182,7 @@ export class WhatsAppComponent implements OnInit {
     this.form = {
       enabled: s.enabled, language: s.language || 'en',
       receiptTemplate: s.receiptTemplate ?? '', dueTemplate: s.dueTemplate ?? '', notConfirmedTemplate: s.notConfirmedTemplate ?? '',
-      admissionTemplate: s.admissionTemplate ?? '', attachReceipt: s.attachReceipt
+      admissionTemplate: s.admissionTemplate ?? '', attachReceipt: s.attachReceipt, attachInvoice: s.attachInvoice
     };
     this.editingConnection = !s.connected;
     this.conn = { phoneNumberId: s.phoneNumberId ?? '', accessToken: '' };
@@ -251,7 +239,7 @@ export class WhatsAppComponent implements OnInit {
     this.formSaving = true;
     this.wa.saveSettings({
       enabled: f.enabled, language: f.language.trim(), receiptTemplate: name(f.receiptTemplate), dueTemplate: name(f.dueTemplate),
-      notConfirmedTemplate: name(f.notConfirmedTemplate), admissionTemplate: name(f.admissionTemplate), attachReceipt: f.attachReceipt
+      notConfirmedTemplate: name(f.notConfirmedTemplate), admissionTemplate: name(f.admissionTemplate), attachReceipt: f.attachReceipt, attachInvoice: f.attachInvoice
     }).subscribe({
       next: s => {
         this.formSaving = false;
