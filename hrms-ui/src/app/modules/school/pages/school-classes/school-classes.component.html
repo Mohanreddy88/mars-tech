@@ -40,10 +40,10 @@
         <i class="bi bi-search" aria-hidden="true"></i>
         <input type="search" [(ngModel)]="search" placeholder="Find a class or teacher" aria-label="Search classes" />
       </div>
-      @if (isIndia && standardsInUse.length > 1) {
-        <select [(ngModel)]="filterStandard" aria-label="Standard">
-          <option [ngValue]="null">All standards</option>
-          @for (s of standardsInUse; track s) { <option [ngValue]="s">{{ s }}</option> }
+      @if (isIndia && classes.length > 1) {
+        <select [(ngModel)]="filterClass" aria-label="Class">
+          <option [ngValue]="null">All classes</option>
+          @for (o of classChoices; track o.value) { <option [ngValue]="o.value">{{ o.label }}</option> }
         </select>
       }
       @if (isIndia && mediumsInUse.length > 1) {
@@ -53,7 +53,7 @@
         </select>
       }
       @if (pickBranch) {
-        <select [(ngModel)]="filterBranchId" aria-label="Branch">
+        <select [(ngModel)]="filterBranchId" (ngModelChange)="checkClassFilter()" aria-label="Branch">
           <option [ngValue]="null">All branches</option>
           @for (b of branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
         </select>

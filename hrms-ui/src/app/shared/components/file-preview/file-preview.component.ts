@@ -73,7 +73,7 @@ type Kind = 'pdf' | 'image' | 'sheet' | 'text' | 'other';
     }
   `,
   styles: [`
-    .fp-overlay { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, .55); backdrop-filter: blur(3px);
+    .fp-overlay { position: fixed; inset: 0; z-index: 11000; background: rgba(15, 23, 42, .55); backdrop-filter: blur(3px);
       display: flex; align-items: center; justify-content: center; padding: 18px; }
     .fp-box { background: #fff; border-radius: 14px; width: min(1100px, 100%); height: min(92vh, 1000px); display: flex;
       flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, .35); }
