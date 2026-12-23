@@ -33,8 +33,9 @@ flutter run --dart-define=API_BASE_URL=https://uat.marshrms.com/api # UAT
 Login returns a short access token (`Jwt:ExpiryMinutes`, 8 h) and a **refresh token** (30 days,
 `Jwt:RefreshDays`). The API client renews the access token before it expires and after a 401
 (`/api/auth/refresh`, rotating), so users stay signed in for weeks. The session ends — and the
-login screen explains why — when the refresh token expires, the user signs in on another device
-(one login at a time), their password is reset / set by an admin, or the login is disabled.
+login screen explains why — when the refresh token expires, the password is changed on another
+device, reset or set by an admin, or the login is disabled. The same login can be used on several phones and
+browsers at once; signing out ends only that one.
 Sign out calls `/api/auth/logout` (revokes the refresh token and this phone's push registration).
 
 ## Release build (Google Play)

@@ -1209,6 +1209,8 @@ public class SelfServiceController : ControllerBase
         // Hash and update password — also clear force-change flag
         user.PasswordHash          = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.MustChangePassword    = false;
+        // The user's other browsers and phones must sign in with the new password; this one stays signed in
+        await LoginSessions.EndAllAsync(_db, user.Id, User.FindFirst(TokenService.SessionClaim)?.Value);
         await _db.SaveChangesAsync();
 
         _logger.LogInformation("Password changed successfully for user: {Username}", username);

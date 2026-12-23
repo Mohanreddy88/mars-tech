@@ -7,7 +7,7 @@ import { selectedBranchId } from '../services/branch.service';
 
 /** localStorage flags the login page reads to explain why the user was signed out. */
 export const SIGNED_OUT_REASON = {
-  replaced: 'session_replaced',   // the account signed in on another device or browser
+  ended:    'session_ended',     // the password was changed, or this login was signed out
   expired:  'session_expired',
 } as const;
 
@@ -25,11 +25,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const cloned = req.clone({ setHeaders: headers });
   return next(cloned).pipe(
     catchError((err: unknown) => {
-      // The company login was refused: signed in elsewhere (one login at a time) or the token expired.
+      // The company login was refused: this login was ended (new password) or the token expired.
       if (err instanceof HttpErrorResponse && err.status === 401 && !req.url.includes('/auth/')) {
-        const replaced = err.error?.code === 'session_replaced';
+        const ended = err.error?.code === 'session_ended';
         try {
-          localStorage.setItem(replaced ? SIGNED_OUT_REASON.replaced : SIGNED_OUT_REASON.expired, 'true');
+          localStorage.setItem(ended ? SIGNED_OUT_REASON.ended : SIGNED_OUT_REASON.expired, 'true');
         } catch { /* storage unavailable: the login page just shows no message */ }
         auth.clearSession();
         if (!router.url.startsWith('/login')) router.navigate(['/login']);

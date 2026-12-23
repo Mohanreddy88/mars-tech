@@ -22,16 +22,10 @@ public class User
     // ── Force password change on first login ──────────────
     public bool MustChangePassword { get; set; } = false;
 
-    // ── One login at a time ───────────────────────────────
-    /// <summary>
-    /// Id of the user's current login session; each login replaces it and puts it in the token
-    /// ("sid" claim). A token whose sid no longer matches was replaced by a newer login elsewhere.
-    /// </summary>
+    // ── Not used any more ─────────────────────────────────
+    // Before UserSession a user had one session, kept here. The migration copied it to UserSessions; the
+    // columns only stay so an older version of the app can still run on the database.
     public string? CurrentSessionId { get; set; }
-
-    // ── Refresh token (mobile app stays signed in) ─────────
-    /// <summary>SHA-256 (hex) of the current refresh token; the token itself is never stored.
-    /// Belongs to the current session: a new login replaces it, so an older device can no longer refresh.</summary>
     public string?   RefreshTokenHash      { get; set; }
     public DateTime? RefreshTokenExpiresAt { get; set; }
 }
