@@ -86,9 +86,12 @@ public class AdmissionImportTests
 
         rows[0].Errors.Should().Contain(e => e.Contains("Student Name is empty"));
         rows[1].Errors.Should().Contain(e => e.Contains("UKG-Z") && e.Contains("doesn't exist"));
-        rows[2].Errors.Should().Contain(e => e.Contains("Gender")).And.Contain(e => e.Contains("Date of Birth"));
-        rows[3].Errors.Should().Contain(e => e.Contains("Father's Mobile"));
-        rows[4].Errors.Should().Contain(e => e.Contains("Aadhaar"));
+        // Values that can't be used don't stop the child: left empty, with a warning
+        rows.Skip(2).Take(3).Should().OnlyContain(r => r.Ok);
+        rows[2].Warnings.Should().Contain(e => e.Contains("Gender")).And.Contain(e => e.Contains("Date of Birth"));
+        rows[3].Warnings.Should().Contain(e => e.Contains("Father's Mobile"));
+        rows[4].Warnings.Should().Contain(e => e.Contains("Aadhaar"));
+        rows[4].Admission.Aadhaar.Should().BeNull();
         rows[5].Errors.Should().Contain(e => e.Contains("already on the list"));
         rows[6].Ok.Should().BeTrue();
         rows[7].Errors.Should().Contain(e => e.Contains("twice in the file"));
@@ -97,9 +100,9 @@ public class AdmissionImportTests
     [Fact]
     public async Task A_file_without_the_headings_is_refused()
     {
-        var (_, error) = await AdmissionImport.ReadAsync(Setup(), File(new[] { "Name", "Std" }, new object?[] { "A", "B" }));
-        error.Should().Contain("Student Name");
-        var (_, notExcel) = await AdmissionImport.ReadAsync(Setup(), new MemoryStream("name,class"u8.ToArray()));
+        var (_, error) = await AdmissionImport.ReadAsync(Setup(), File(new[] { "Item", "Price" }, new object?[] { "A", "B" }));
+        error.Should().Contain("No student list");
+        var (_, notExcel) = await AdmissionImport.ReadAsync(Setup(), new MemoryStream("%PDF-1.7"u8.ToArray()));
         notExcel.Should().Contain("Excel");
     }
 
@@ -130,6 +133,72 @@ public class AdmissionImportTests
         a.Category.Should().Be("OC");
         a.AdmittedClass.Should().Be("LKG-A");
     }
+
+    /// <summary>A government-portal style list: a title above the headings, other names, class and section apart.</summary>
+    [Fact]
+    public async Task Another_schools_file_is_understood()
+    {
+        var db = Setup();
+        var (rows, error) = await AdmissionImport.ReadAsync(db, File(new[] { "36230000000_Students Detail (2024-25)" },
+            new object?[] { "Class", "Section", "DOB", "Name", "Gender", "Mother Name", "Father Name", "AADHAAR No.", "Pincode", "Mobile No.",
+                "Mother Tongue", "Social Category", "Highest Education Level of Mother/Father/Legal Guardian", "AADHAAR Validation Status" },
+            new object?[] { "I", "A", "05/12/2018", "ASHA RAO", "Female", "LATHA", "SURESH RAO", "********4320", "500070", "9876543210", "140 - TELUGU - Telugu", "GENERAL", "4", "Not Defined" },
+            new object?[] { "I", "A", "06/12/2016", "VIJAY RAO", "Male", "LATHA", "RAO SURESH", "NA", "500070", "9876543210", "50 - HINDI - Lamani/Lambadi/Labani", "OBC", "4", "Not Defined" },
+            new object?[] { "I", "A", "07/12/2018", "IMRAN", "Male", "SANA", "KAREEM", "NA", "500070", "9876543210", "144 - URDU - Urdu", "ST", "4", "Not Defined" }));
+
+        error.Should().BeNull();
+        rows.Should().HaveCount(3).And.OnlyContain(r => r.Ok && r.ClassId == 2);
+        (rows[0].FullName, rows[0].Gender, rows[0].DateOfBirth).Should().Be(("ASHA RAO", "Girl", new DateTime(2018, 12, 5)));
+        (rows[0].Admission.Category, rows[0].Admission.MotherTongue, rows[0].Admission.Aadhaar, rows[0].Admission.PinCode).Should().Be(("OC", "Telugu", null, "500070"));
+        rows[1].Admission.MotherTongue.Should().Be("Lambadi");
+        rows[1].Admission.Category.Should().BeNull();
+        rows[1].Warnings.Should().Contain(w => w.Contains("BC group"));
+
+        await AdmissionImport.ImportAsync(db, rows, db.CompanySettings.Single(), Key);
+        // Brother and sister share both parents; another family on the same mobile stays apart
+        db.Parents.Count(p => p.Relationship == "Father").Should().Be(2);
+        db.Parents.Count(p => p.Relationship == "Mother").Should().Be(2);
+        db.Parents.Single(p => p.FullName == "KAREEM").Phone.Should().BeNull();
+        db.Students.Single(s => s.FullName == "IMRAN").Notes.Should().Contain("+919876543210");
+    }
+
+    [Fact]
+    public async Task Unknown_headings_are_matched_by_data_or_chosen_by_the_office()
+    {
+        var db = Setup();
+        MemoryStream Csv() => new("Learner,Level,Kind,Ph\nAsha,Sun,F,9876543210\nVijay,Sun,M,9876543211\n"u8.ToArray());
+        var f = await AdmissionImport.ReadFileAsync(db, Csv(), null);
+        f.Error.Should().Contain("student's name");
+        f.Columns.Select(c => c.Field).Should().Equal(null, null, "Gender", "Father's Mobile");
+        f.Columns[3].Check.Should().BeTrue();
+
+        var choices = new ImportChoices { Columns = new() { [1] = "Student Name", [2] = "Class", [3] = "Gender" } };
+        f = await AdmissionImport.ReadFileAsync(db, Csv(), choices);
+        f.Error.Should().BeNull();
+        f.Rows.Should().OnlyContain(r => !r.Ok);
+        choices.Classes = new() { [f.Classes.Single().Key] = 1 };
+        f = await AdmissionImport.ReadFileAsync(db, Csv(), choices);
+        f.Rows.Should().HaveCount(2).And.OnlyContain(r => r.Ok && r.ClassId == 1);
+    }
+
+    [Theory]
+    [InlineData("VI", "A", "6th", "A")]
+    [InlineData("Class 6-B", null, "6th", "B")]
+    [InlineData("10th C", null, "10th", "C")]
+    [InlineData("IX", null, "9th", null)]
+    [InlineData("L.K.G", "Sec B", "LKG", "B")]
+    [InlineData("First", null, "1st", null)]
+    [InlineData("Sunflower", null, null, null)]
+    public void Class_names_are_read(string raw, string? sec, string? standard, string? section) =>
+        ImportColumns.ParseClass(raw, sec).Should().Be((standard, section));
+
+    [Theory]
+    [InlineData("SUMAN KORE", "Kore Suman", true)]
+    [InlineData("Swathi", "Swathi R", true)]
+    [InlineData("VENKATESH", "VENKATESHAM", true)]
+    [InlineData("Ravi Reddy", "Kiran Reddy", false)]
+    [InlineData("SURESH", "KAREEM", false)]
+    public void Two_spellings_of_one_parent(string a, string b, bool same) => ImportColumns.SamePerson(a, b).Should().Be(same);
 
     [Fact]
     public async Task Import_gives_automatic_admission_numbers_in_order()

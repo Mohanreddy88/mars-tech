@@ -425,8 +425,26 @@ public class AdmissionTests
     public async Task Changing_a_childs_class_moves_the_current_year_record()
     {
         var (db, _, first) = await SchoolWithChildren();
-        await School(db).UpdateStudent(1, new StudentRequest { FullName = "Varun", Gender = "Boy", ClassId = first, AdmissionNo = "12" });
+        await School(db).UpdateStudent(1, new StudentRequest { FullName = "Varun", Gender = "Boy", ClassId = first, AdmissionNo = "12", ClassChangeReason = "Entered in the wrong class" });
         db.StudentEnrolments.AsNoTracking().Single(e => e.StudentId == 1).ClassId.Should().Be(first);
+    }
+
+    [Fact]
+    public async Task During_the_year_a_child_only_changes_section()
+    {
+        var (db, ukg, first) = await SchoolWithChildren();
+        var r = await School(db).UpdateStudent(1, new StudentRequest { FullName = "Varun", Gender = "Boy", ClassId = first, AdmissionNo = "12" });
+        Message(r).Should().Contain("Promotion");
+        Message(await Admission(db).ChangeSection(new ChangeSectionRequest { StudentIds = new() { 1 }, ClassId = first })).Should().Contain("Promotion");
+
+        var from = db.SchoolClasses.Single(c => c.Id == ukg);
+        var other = new SchoolClass { Name = IndiaSchool.StandardOf(from) + "-Z", BranchId = from.BranchId };
+        db.SchoolClasses.Add(other);
+        db.SaveChanges();
+        var ids = db.Students.Where(s => s.ClassId == ukg && s.IsActive).Select(s => s.Id).ToList();
+        (await Admission(db).ChangeSection(new ChangeSectionRequest { StudentIds = ids, ClassId = other.Id })).Should().BeOfType<OkObjectResult>();
+        db.Students.Where(s => ids.Contains(s.Id)).Should().OnlyContain(s => s.ClassId == other.Id);
+        db.StudentEnrolments.AsNoTracking().Where(e => ids.Contains(e.StudentId)).Should().OnlyContain(e => e.ClassId == other.Id && e.RollNo == null);
     }
 
     // ── Documents and menu ──────────────────────────────────────────

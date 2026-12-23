@@ -2,7 +2,7 @@ import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/co
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { SchoolService, SchoolClass, Student, StudentSave, ParentRecord, AdmissionDetails, SESSION_TYPES, ageText } from '../../../../core/services/school.service';
+import { SchoolService, SchoolClass, Student, StudentSave, ParentRecord, AdmissionDetails, SESSION_TYPES, ageText, sameStandard } from '../../../../core/services/school.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
@@ -299,6 +299,8 @@ export class SchoolStudentsComponent implements OnInit {
     this.setParentsFrom(s);
     this.admission = null;
     this.setFees = false;
+    this.correctClass = false;
+    this.classChangeReason = '';
     if (this.isIndia && this.isAdmin) this.loadPlans(s.id);
     if (this.isIndia && this.isAdmin)
       this.admissionApi.details(s.id).subscribe({
@@ -336,6 +338,24 @@ export class SchoolStudentsComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
+  // ── India: during the year only the section changes; a wrong class is corrected with a reason ──
+  correctClass = false;
+  classChangeReason = '';
+
+  get sectionsOnly(): boolean { return this.isIndia && !!this.editing?.classId && this.classes.some(c => c.id === this.editing!.classId); }
+
+  get formClasses(): SchoolClass[] {
+    if (!this.sectionsOnly || this.correctClass) return this.classes;
+    const now = this.classes.find(c => c.id === this.editing!.classId)!;
+    return this.classes.filter(c => sameStandard(c, now));
+  }
+
+  toggleCorrectClass(): void {
+    this.correctClass = !this.correctClass;
+    this.classChangeReason = '';
+    if (!this.correctClass) this.form.classId = this.editing!.classId;
+  }
+
   saveAnyway(): void { this.save(true); }
 
   save(allowDuplicate = false): void {
@@ -345,6 +365,9 @@ export class SchoolStudentsComponent implements OnInit {
     const ph = splitPhone(this.form.emergencyContactPhone);
     const problem = this.isIndia ? null : phoneProblem(ph.country, ph.national);   // India: the box isn't shown
     if (problem) { this.modalError = 'Emergency contact phone: ' + problem; return; }
+    if (this.sectionsOnly && this.correctClass && this.form.classId !== this.editing!.classId && !this.classChangeReason.trim()) {
+      this.modalError = 'Write why the class is corrected.'; focusField('st-class-reason'); return;
+    }
     // Aadhaar, PEN, APAAR, PIN: the problem is shown under the box
     const wrong = this.isIndia && this.admission ? admissionProblemField(this.admission) : null;
     if (wrong) { this.modalError = ''; focusField(wrong); return; }
@@ -366,6 +389,7 @@ export class SchoolStudentsComponent implements OnInit {
       noMotherOnRecord: this.noMother,
       noFatherOnRecord: this.noFather,
       allowDuplicate,
+      ...(this.sectionsOnly && this.correctClass && this.classChangeReason.trim() ? { classChangeReason: this.classChangeReason.trim() } : {}),
       // India: the admission form's details (not loaded yet = leave unchanged)
       ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {}),
       notifyParents: this.isIndia && !this.editing && this.form.notifyParents !== false
