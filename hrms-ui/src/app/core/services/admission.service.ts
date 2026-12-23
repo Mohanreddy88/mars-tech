@@ -116,15 +116,34 @@ export interface TcSave {
 
 export interface ImportParentPreview { fullName: string; phone: string | null; linked: boolean; }
 
-/** Every row of an admission Excel file, checked (nothing saved yet). */
+/** One column of the uploaded file: the field it fills (null = not imported); check = matched by a guess. */
+export interface ImportColumn { col: number; letter: string; heading: string; samples: string[]; field: string | null; check: boolean; }
+
+/** A class as written in the file; standard / section = what it could be created with when the school has none. */
+export interface ImportClass { key: string; label: string; count: number; classId: number | null; standard: string | null; section: string | null; }
+
+/** What the office chose on the import screen (nothing = matched automatically). */
+export interface ImportChoices { sheet: string | null; columns: Record<number, string> | null; classes: Record<string, number>; }
+
+/** Any school's list, understood and checked (nothing saved yet). */
 export interface ImportPreview {
+  /** The columns must be corrected first, e.g. no student name found. */
+  problem: string | null;
+  sheets: string[];
+  sheet: string;
+  headingRow: number;
+  columns: ImportColumn[];
+  classes: ImportClass[];
+  fields: string[];
+  /** How many of the good rows still need these filled in by hand. */
+  toFill: { dateOfBirth: number; gender: number; mobile: number; category: number; aadhaar: number };
   total: number;
   ok: number;
   withErrors: number;
   rows: {
     rowNo: number; fullName: string; className: string | null; gender: string | null; dateOfBirth: string | null;
     admissionNo: string | null; father: ImportParentPreview | null; mother: ImportParentPreview | null;
-    category: string | null; hasAadhaar: boolean; ok: boolean; errors: string[]; notes: string[];
+    category: string | null; hasAadhaar: boolean; ok: boolean; errors: string[]; warnings: string[]; notes: string[];
   }[];
 }
 
@@ -216,16 +235,27 @@ export class AdmissionService {
     return this.http.get(`${this.api}/udise`, { params: { fullAadhaar }, responseType: 'blob' });
   }
 
+  /** Moves students to another section of their own class (all or none). */
+  changeSection(studentIds: number[], classId: number): Observable<{ moved: number }> {
+    return this.http.post<{ moved: number }>(`${this.api}/change-section`, { studentIds, classId });
+  }
+  /** Studying students with details still to fill in, and which. */
+  incomplete(): Observable<{ id: number; missing: string[] }[]> {
+    return this.http.get<{ id: number; missing: string[] }[]>(`${this.api}/incomplete`);
+  }
+
   // Import from Excel
   importTemplate(): Observable<Blob> { return this.http.get(`${this.api}/import/template`, { responseType: 'blob' }); }
-  importPreview(file: File): Observable<ImportPreview> {
+  importPreview(file: File, choices: ImportChoices | null = null): Observable<ImportPreview> {
     const form = new FormData();
     form.append('file', file);
+    if (choices) form.append('choices', JSON.stringify(choices));
     return this.http.post<ImportPreview>(`${this.api}/import/preview`, form);
   }
-  importFile(file: File): Observable<{ added: number; skipped: number; skippedRows: number[] }> {
+  importFile(file: File, choices: ImportChoices | null = null): Observable<{ added: number; skipped: number; skippedRows: number[] }> {
     const form = new FormData();
     form.append('file', file);
+    if (choices) form.append('choices', JSON.stringify(choices));
     return this.http.post<{ added: number; skipped: number; skippedRows: number[] }>(`${this.api}/import`, form);
   }
 

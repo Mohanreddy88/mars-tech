@@ -128,6 +128,12 @@ Automatic admission numbers: the server always gives the next one on create (a s
 read-only preview from `GET admission/next-number`); admins can correct it later on Edit. New admission → "Upload previous TC":
 `POST admission/read-tc` (`Services/TcReader.cs`, `IAssistantAi.ExtractAsync`, structured output) fills only empty boxes; needs the
 chatbot's AI switch + key, logged in `BotAiUsage`; the file is then saved as the child's "Transfer certificate" document.
+Import (Admission → Import from Excel) takes any school's list (.xlsx/.xls/.csv, `Services/ImportColumns.cs` + `ImportWorkbook.cs`): finds the heading
+row, matches columns by heading then by data, the office corrects them (`choices` JSON, sent again with the import). Only a missing name/class or a
+duplicate stops a row; other unusable values are left empty with a warning (Students → "Details to fill in" = `GET admission/incomplete`).
+Same mobile + a different parent name = separate parent without the mobile (kept in the child's notes).
+Section changes (India): several students at once from the Students list (`POST admission/change-section`), only within the same standard and branch;
+the next class comes only with Promotion. `UpdateStudent` refuses another standard unless `ClassChangeReason` is sent ("Correct class" on Edit, logged).
 Sidebar → Students (`school/student-list`, `school/student/:id`): list + one student's page; Edit opens the usual child form
 (`registrations/children?edit=<id>&from=profile`, closing returns to the page).
 India exams (`ExamsController`, `Services/ExamResults.cs`, `ExamsPdf.cs`): subjects per class, exams per academic year, marks

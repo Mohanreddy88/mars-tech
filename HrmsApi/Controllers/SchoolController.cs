@@ -582,6 +582,27 @@ public class SchoolController : ControllerBase
         var error = await ValidateStudentAsync(req, id);
         if (error != null) return BadRequest(error);
 
+        // India: during the year a child only changes section; the next class comes with the year-end promotion.
+        // A child put in the wrong class by mistake is corrected with a reason, which is logged.
+        string? classChange = null;
+        if (Countries.For(company.Country).Code == Countries.IndiaCode && s.ClassId != null && s.ClassId != req.ClassId)
+        {
+            var from = await _db.SchoolClasses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == s.ClassId);
+            var to = await _db.SchoolClasses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == req.ClassId);
+            if (from != null && (to == null || !IndiaSchool.IsSameStandard(from, to)))
+            {
+                var reason = req.ClassChangeReason?.Trim();
+                if (string.IsNullOrEmpty(reason))
+                    return BadRequest(new
+                    {
+                        message = $"{s.FullName} is in {from.Name}: only its sections can be chosen during the year, and the next class comes with Promotion. " +
+                                  "If the class was entered by mistake, use \"Correct class\" on the web (Edit student) and give the reason.",
+                        field = "classId"
+                    });
+                classChange = $"; class corrected from {from.Name} to {to?.Name ?? "no class"}: {reason}";
+            }
+        }
+
         ApplyStudent(s, req);
         if (req.Admission != null)
         {
@@ -592,7 +613,7 @@ public class SchoolController : ControllerBase
         await _db.SaveChangesAsync();
         await SetParentsAsync(s.Id, req.ParentIds);
         await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
-        await Audit("Updated", "Student", s.Id.ToString(), $"Updated child {s.FullName}");
+        await Audit("Updated", "Student", s.Id.ToString(), $"Updated child {s.FullName}{classChange}");
         return Ok(new { s.Id });
     }
 
@@ -866,6 +887,8 @@ public class StudentRequest
     public bool AllowDuplicate { get; set; }
     /// <summary>India admission form details (ignored for other countries); null = leave unchanged.</summary>
     public AdmissionDetailsRequest? Admission { get; set; }
+    /// <summary>India, Edit: why the child goes to a different class (not just another section) during the year.</summary>
+    [StringLength(200)] public string? ClassChangeReason { get; set; }
     /// <summary>New child (India): send the "admission confirmed" WhatsApp to the parents. Null = yes (older apps).</summary>
     public bool? NotifyParents { get; set; }
 }

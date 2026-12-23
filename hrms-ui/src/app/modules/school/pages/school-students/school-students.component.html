@@ -163,10 +163,21 @@
           <div class="form-group">
             <label for="st-class">Class</label>
             <select id="st-class" [(ngModel)]="form.classId" (ngModelChange)="refreshAdmissionNo()">
-              <option [ngValue]="null">No class yet</option>
-              @for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+              <option [ngValue]="null" [disabled]="sectionsOnly && !correctClass">No class yet</option>
+              @for (c of formClasses; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
             </select>
+            @if (sectionsOnly) {
+              <div class="hint">{{ correctClass ? 'Any class can be chosen.' : 'Sections of this class only. The next class comes with Promotion.' }}
+                <button type="button" class="btn btn-link btn-sm p-0" (click)="toggleCorrectClass()">{{ correctClass ? 'Cancel' : 'Wrong class? Correct class' }}</button>
+              </div>
+            }
           </div>
+          @if (sectionsOnly && correctClass) {
+            <div class="form-group">
+              <label for="st-class-reason">Why is the class corrected? *</label>
+              <input id="st-class-reason" type="text" [(ngModel)]="classChangeReason" maxlength="200" placeholder="e.g. Entered in the wrong class" />
+            </div>
+          }
           @if (!isIndia) {
             <div class="form-group">
               <label for="st-session">Session</label>
