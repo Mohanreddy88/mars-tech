@@ -143,8 +143,21 @@ public class CompanySettings
     [MaxLength(100)] public string? WhatsAppReceiptTemplate { get; set; }
     [MaxLength(100)] public string? WhatsAppDueTemplate { get; set; }
     [MaxLength(100)] public string? WhatsAppNotConfirmedTemplate { get; set; }
+    /// <summary>"Admission confirmed": sent to the parents when a new child is admitted (empty = not sent).</summary>
+    [MaxLength(100)] public string? WhatsAppAdmissionTemplate { get; set; }
     /// <summary>The receipt template has a document header: the receipt PDF is attached.</summary>
     public bool WhatsAppAttachReceipt { get; set; }
+
+    // SMS to parents (India, the school's own MSG91 account; DLT-approved templates). Auth key SecretBox-encrypted.
+    /// <summary>"Off", "Fallback" (only when WhatsApp can't deliver) or "Both" (always, as well as WhatsApp).</summary>
+    [MaxLength(10)] public string SmsMode { get; set; } = "Off";
+    [MaxLength(1000)] public string? SmsAuthKeyEncrypted { get; set; }
+    public DateTime? SmsConnectedAt { get; set; }
+    /// <summary>MSG91 template IDs (empty = that message isn't sent by SMS).</summary>
+    [MaxLength(50)] public string? SmsReceiptTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsDueTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsNotConfirmedTemplateId { get; set; }
+    [MaxLength(50)] public string? SmsAdmissionTemplateId { get; set; }
 
     // Admission numbers (India: School → Admission → Settings)
     /// <summary>Give each new child the next admission number when the office leaves it empty.</summary>

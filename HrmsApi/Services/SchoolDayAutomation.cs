@@ -216,5 +216,7 @@ public sealed class SchoolDayService : BackgroundService
         await sp.GetRequiredService<OnlineFeePayments>().ReconcileAsync();
         // WhatsApp messages still waiting (a retry later, or queued just before a restart)
         await sp.GetRequiredService<WhatsAppNotices>().ProcessQueuedAsync();
+        // SMS still waiting (MSG91), including those in place of WhatsApp messages that failed
+        await sp.GetRequiredService<SmsNotices>().ProcessQueuedAsync();
     }
 }

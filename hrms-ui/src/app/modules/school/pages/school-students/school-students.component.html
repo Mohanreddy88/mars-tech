@@ -303,6 +303,15 @@
               <span class="toggle-text">{{ form.isActive ? 'Active' : 'Inactive (left the school)' }}</span>
             </label>
           </div>
+          @if (isIndia && !editing) {
+            <div class="form-group span-2">
+              <label class="check">
+                <input type="checkbox" class="form-check-input" [(ngModel)]="form.notifyParents" />
+                Send "admission confirmed" to the parents (WhatsApp / SMS)
+              </label>
+              <small class="field-hint">Untick for a child who joined long ago. Sent only when WhatsApp or SMS is set up with an "admission confirmed" template (Fees → WhatsApp &amp; SMS).</small>
+            </div>
+          }
         </div>
       </div>
 

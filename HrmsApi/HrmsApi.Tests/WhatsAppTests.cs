@@ -33,7 +33,7 @@ public class WhatsAppTests
             WhatsAppEnabled = enabled, WhatsAppPhoneNumberId = "1234567890",
             WhatsAppTokenEncrypted = SecretBox.Encrypt("EAAG-test-token-abcdefghijkl", JwtKey, WhatsAppNotices.TokenPurpose),
             WhatsAppReceiptTemplate = "fee_receipt", WhatsAppDueTemplate = "fee_due", WhatsAppNotConfirmedTemplate = "fee_not_confirmed",
-            WhatsAppLanguage = "en", WhatsAppAttachReceipt = attach
+            WhatsAppAdmissionTemplate = "admission_confirmed", WhatsAppLanguage = "en", WhatsAppAttachReceipt = attach
         });
         db.Students.AddRange(new Student { Id = Lasya, FullName = "Lasya Reddy" }, new Student { Id = Arjun, FullName = "Arjun Reddy" });
         db.Parents.AddRange(
@@ -257,6 +257,59 @@ public class WhatsAppTests
         var m = db.WhatsAppMessages.Single(x => x.Kind == WhatsAppMessage.KindNotConfirmed);
         m.Template.Should().Be("fee_not_confirmed");
         Values(m)[4].Should().Be("Not received yet");
+    }
+
+    // ── Admission confirmed ──
+
+    [Fact]
+    public async Task A_new_admission_welcomes_the_parents_with_a_phone_and_the_admission_number()
+    {
+        var (db, api, wa, kicks) = Setup();
+        db.Students.Add(new Student { Id = 3, FullName = "Diya Rao", AdmissionNo = "GMS/1024", JoinedOn = new DateTime(2026, 6, 12) });
+        db.Parents.Add(new Parent { Id = 3, FullName = "Kiran Rao", Relationship = "Father", Phone = "+919988776655" });
+        db.StudentParents.AddRange(new StudentParent { StudentId = 3, ParentId = 3 }, new StudentParent { StudentId = 3, ParentId = 2 });
+        await db.SaveChangesAsync();
+
+        var r = await wa.QueueAdmissionAsync(3, "Office");
+        r.Queued.Should().Be(1);
+        r.NoPhone.Should().Be(1);   // Ravi has no phone
+        var m = db.WhatsAppMessages.Single();
+        m.Kind.Should().Be(WhatsAppMessage.KindAdmission);
+        m.Template.Should().Be("admission_confirmed");
+        m.Phone.Should().Be("+919988776655");
+        m.Reference.Should().Be("Admission GMS/1024");
+        Values(m).Should().Equal("Kiran Rao", "Sloka School", "Diya Rao", "GMS/1024", "12 Jun 2026");
+        m.Preview.Should().StartWith("Dear Kiran Rao, welcome to Sloka School!");
+        kicks.Count.Should().Be(1);
+
+        await wa.ProcessQueuedAsync();
+        api.Sent.Should().ContainSingle(s => s.template == "admission_confirmed");
+    }
+
+    [Fact]
+    public async Task No_admission_message_without_its_template_or_for_an_inactive_child()
+    {
+        var (db, _, wa, _) = Setup();
+        db.Students.Add(new Student { Id = 3, FullName = "Old Pupil", IsActive = false });
+        db.StudentParents.Add(new StudentParent { StudentId = 3, ParentId = 1 });
+        await db.SaveChangesAsync();
+        (await wa.QueueAdmissionAsync(3, "Office")).Queued.Should().Be(0);
+
+        db.CompanySettings.Single().WhatsAppAdmissionTemplate = null;
+        await db.SaveChangesAsync();
+        (await wa.QueueAdmissionAsync(Lasya, "Office")).Queued.Should().Be(0);
+        db.WhatsAppMessages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Without_a_connection_the_admission_message_is_ready_to_send_by_hand()
+    {
+        var (db, _, wa, _) = Setup(enabled: false);
+        (await wa.QueueAdmissionAsync(Lasya, "Office")).Queued.Should().Be(0);
+        var manual = await wa.ComposeAdmissionAsync(Lasya);
+        manual.Single().Text.Should().Contain("admission of Lasya Reddy is confirmed")
+            .And.Contain("to be shared by the school office");   // no admission number yet
+        db.WhatsAppMessages.Should().BeEmpty();
     }
 
     // ── By hand ──

@@ -19,3 +19,7 @@
   max-width: 340px; font-size: 13px; color: #374151;
   display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
+
+/* SMS (MSG91) card under the WhatsApp cards, full width */
+.sms-card { margin-top: 14px; }
+.sms-card ol { padding-left: 1.2rem; }

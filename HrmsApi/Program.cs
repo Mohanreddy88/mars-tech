@@ -275,6 +275,10 @@ builder.Services.AddScoped<OnlineFeePayments>();
 builder.Services.AddHttpClient(WhatsAppCloudApi.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<IWhatsAppApi, WhatsAppCloudApi>();
 builder.Services.AddScoped<WhatsAppNotices>();
+// SMS to parents (India): each school's own MSG91 account, when WhatsApp can't deliver or as well; auth key encrypted
+builder.Services.AddHttpClient(Msg91Api.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<ISmsApi, Msg91Api>();
+builder.Services.AddScoped<SmsNotices>();
 builder.Services.AddSingleton<WhatsAppSender>();
 builder.Services.AddSingleton<IWhatsAppKick>(sp => sp.GetRequiredService<WhatsAppSender>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WhatsAppSender>());

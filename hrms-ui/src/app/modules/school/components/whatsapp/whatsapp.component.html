@@ -4,8 +4,8 @@
   <!-- ═════════ ⚙ Settings (head office, once) ═════════ -->
   <div class="op-settings-head">
     <button class="btn btn-sm btn-link back" (click)="show('messages')"><i class="bi bi-arrow-left"></i> Back to messages</button>
-    <h4>WhatsApp settings</h4>
-    <p class="cell-sub">Connect the school's WhatsApp Business number and choose which messages parents get. Done once; change it any time.</p>
+    <h4>WhatsApp &amp; SMS settings</h4>
+    <p class="cell-sub">Connect the school's WhatsApp Business number (and MSG91 for SMS) and choose which messages parents get. Done once; change it any time.</p>
   </div>
 
   <div class="wa-howto table-card">
@@ -96,7 +96,7 @@
       @if (formError) { <div class="alert alert-danger py-2">{{ formError }}</div> }
       <label class="switch-row">
         <input type="checkbox" [(ngModel)]="form.enabled" [disabled]="!settings.connected" />
-        <span><strong>Send automatically</strong> — when money is received, when fees are sent or reminded, and when a payment can't be confirmed.
+        <span><strong>Send automatically</strong> — when money is received, when fees are sent or reminded, when a payment can't be confirmed, and when a new child is admitted.
           The app's own notifications go out as before.</span>
       </label>
 
@@ -114,6 +114,7 @@
                 <button class="btn btn-sm btn-link" (click)="copy(h.text)" title="Copy"><i class="bi bi-clipboard"></i></button>
               </div>
               <div class="cell-sub">@for (v of h.values; track $index) { <span class="me-2"><code>{{ slot($index) }}</code> {{ v }}</span> }</div>
+              @if (k === 'Admission') { <div class="cell-sub mt-1">Sent when a child is saved under New admission or Add child (the office can untick it for children who joined long ago).</div> }
               @if (k === 'Receipt') { <div class="cell-sub mt-1">To attach the receipt PDF, give this template a <strong>Document</strong> header and tick the box below.</div> }
             </details>
           }
@@ -135,17 +136,116 @@
     </section>
   </div>
 
-} @else if (settings && !settings.connected) {
+  <!-- ── SMS (MSG91): when WhatsApp can't deliver, or always ── -->
+  @if (sms) {
+    <section class="table-card op-card sms-card">
+      <div class="op-card-head">
+        <h5><i class="bi bi-chat-square-text"></i> SMS (MSG91)</h5>
+        @if (sms.connected) { <span class="mode-badge live">CONNECTED</span> }
+      </div>
+      <p class="cell-sub">For parents WhatsApp can't reach — or for every message. Sent from the school's own MSG91 account with
+        DLT-approved templates; MSG91 bills the school per SMS.</p>
+
+      <button class="btn btn-link p-0 fw-semibold mb-2" (click)="showSmsHowTo = !showSmsHowTo">
+        <i class="bi" [class.bi-chevron-down]="showSmsHowTo" [class.bi-chevron-right]="!showSmsHowTo"></i> What the school needs (first time, about a week for DLT)
+      </button>
+      @if (showSmsHowTo) {
+        <ol class="cell-sub">
+          <li>An <strong>MSG91</strong> account with eKYC done.</li>
+          <li><strong>DLT registration</strong> (Jio, Airtel or Vi DLT portal): the school as Principal Entity, a 6-letter <strong>Sender ID</strong>,
+            and the templates below (category <em>Service Implicit</em>), using our wording exactly.</li>
+          <li>In MSG91: add the Entity ID and Sender ID, then <strong>SMS → Templates → Add</strong> for each approved template: its DLT Template ID,
+            the sender ID and the "MSG91 wording" below (variables <code>##var1##</code>, <code>##var2##</code>…). Copy each MSG91 <strong>template ID</strong>.</li>
+          <li>Buy SMS credits, copy the <strong>auth key</strong> (MSG91 → Authkey), and paste it here with the template IDs. Send yourself a test.</li>
+        </ol>
+      }
+
+      @if (sms.keyUnreadable) { <div class="alert alert-warning py-2">The saved auth key can't be read any more (the server's secret changed). Connect again.</div> }
+      @if (smsError) { <div class="alert alert-danger py-2">{{ smsError }}</div> }
+
+      @if (!editingSms && sms.connected) {
+        <div class="d-flex gap-2 flex-wrap align-items-center mb-3">
+          <span class="cell-sub">Connected {{ sms.connectedAt | date: 'd MMM yyyy' }}</span>
+          <button class="btn btn-sm btn-outline-primary" (click)="editingSms = true"><i class="bi bi-key"></i> Change key</button>
+          <button class="btn btn-sm btn-outline-danger" (click)="smsDisconnect()"><i class="bi bi-x-circle"></i> Disconnect</button>
+        </div>
+      } @else {
+        <div class="form-group" style="max-width: 460px">
+          <label for="sms-key">MSG91 auth key</label>
+          <input id="sms-key" type="password" [(ngModel)]="smsKey" maxlength="200" autocomplete="new-password" placeholder="From MSG91 → Authkey (API)" />
+          <div class="hint">Checked with MSG91, then stored encrypted. It's never shown again.</div>
+        </div>
+        <div class="d-flex gap-2 mb-3">
+          <button class="btn btn-primary" (click)="smsConnect()" [disabled]="smsSaving">
+            @if (smsSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Test &amp; connect
+          </button>
+          @if (sms.connected) { <button class="btn btn-secondary" (click)="editingSms = false">Cancel</button> }
+        </div>
+      }
+
+      @if (sms.connected) {
+        <div class="form-group mb-2">
+          <label>When to send SMS</label>
+          @for (m of smsModes; track m.key) {
+            <label class="switch-row mb-1">
+              <input type="radio" name="sms-mode" [value]="m.key" [(ngModel)]="smsForm.mode" />
+              <span><strong>{{ m.label }}</strong> — {{ m.hint }}</span>
+            </label>
+          }
+        </div>
+
+        @for (k of kinds; track k) {
+          <div class="wa-template">
+            <div class="form-group mb-1">
+              <label [for]="'sms-t-' + k">{{ kindLabels[k] }} — MSG91 template ID</label>
+              <input [id]="'sms-t-' + k" type="text" [(ngModel)]="smsForm[smsField(k)]" maxlength="50" placeholder="e.g. 65f1a2b3c4d5e6f7a8b9c0d1 — empty = no SMS" spellcheck="false" autocomplete="off" />
+            </div>
+            @if (smsHelp(k); as h) {
+              <details>
+                <summary>Wording for DLT and MSG91</summary>
+                <div class="cell-sub mt-1">DLT portal:</div>
+                <div class="copy-row"><code>{{ h.dltText }}</code>
+                  <button class="btn btn-sm btn-link" (click)="copy(h.dltText)" title="Copy"><i class="bi bi-clipboard"></i></button></div>
+                <div class="cell-sub">MSG91 template:</div>
+                <div class="copy-row"><code>{{ h.msg91Text }}</code>
+                  <button class="btn btn-sm btn-link" (click)="copy(h.msg91Text)" title="Copy"><i class="bi bi-clipboard"></i></button></div>
+                <div class="cell-sub">@for (v of h.values; track $index) { <span class="me-2"><code>var{{ $index + 1 }}</code> {{ v }}</span> }</div>
+              </details>
+            }
+          </div>
+        }
+
+        <button class="btn btn-primary" (click)="smsSave()" [disabled]="smsSaving">
+          @if (smsSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+        </button>
+
+        <div class="webhook-box">
+          <div class="cell-sub mb-2"><strong>Send a test SMS</strong> — to your own mobile, with made-up values (save the template IDs first):</div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <select class="form-select form-select-sm w-auto" [(ngModel)]="smsTestKind" aria-label="Which SMS">
+              @for (k of kinds; track k) { <option [value]="k">{{ kindLabels[k] }}</option> }
+            </select>
+            <input class="search" type="tel" [(ngModel)]="testPhone" placeholder="98765 43210" aria-label="Mobile number for the test SMS" style="min-width: 160px" />
+            <button class="btn btn-sm btn-outline-primary" (click)="smsSendTest()" [disabled]="smsTesting">
+              @if (smsTesting) { <span class="spinner-border spinner-border-sm me-1"></span> } Send test SMS
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+} @else if (settings && !settings.connected && !sms?.connected) {
   <!-- ═════════ Not set up yet ═════════ -->
   <div class="table-card op-welcome">
     <i class="bi bi-whatsapp wa-green"></i>
-    <h5>Send fee messages to parents on WhatsApp</h5>
-    <p>Payment received (with the receipt PDF), fees pending and reminders — sent automatically from the school's own WhatsApp
+    <h5>Send fee and admission messages to parents on WhatsApp and SMS</h5>
+    <p>Payment received (with the receipt PDF), fees pending, reminders and "admission confirmed" — sent automatically from the school's own WhatsApp
       Business number, on top of the app's notifications.</p>
     <p class="cell-sub">Until then, the office can send each message by hand: <strong>Open in WhatsApp</strong> on a receipt or on a student with fees pending (Fee Collection).</p>
     @if (settings.tokenUnreadable) { <p class="text-danger small">The saved WhatsApp token can't be read any more. Connect again.</p> }
     @if (canSetUp) {
-      <button class="btn btn-primary" (click)="show('settings')"><i class="bi bi-plug"></i> Set up WhatsApp</button>
+      <button class="btn btn-primary" (click)="show('settings')"><i class="bi bi-plug"></i> Set up WhatsApp / SMS</button>
     } @else {
       <p class="cell-sub">Ask the head office to set it up.</p>
     }
@@ -153,13 +253,22 @@
 } @else if (settings) {
   <!-- ═════════ Messages (daily) ═════════ -->
   <div class="op-strip" [class.off]="!settings.enabled">
-    <span><i class="bi bi-whatsapp wa-green"></i> {{ settings.displayNumber }}</span>
-    @if (settings.enabled) {
+    @if (settings.connected) { <span><i class="bi bi-whatsapp wa-green"></i> {{ settings.displayNumber }}</span> }
+    @if (!settings.connected) {
+      <span class="cell-sub"><i class="bi bi-whatsapp"></i> WhatsApp not connected</span>
+    } @else if (settings.enabled) {
       <span><i class="bi bi-toggle-on ok"></i> Sending automatically</span>
       @if (!settings.receiptTemplate) { <span class="cell-sub">No "payment received" template</span> }
       @if (!settings.dueTemplate) { <span class="cell-sub">No "fees pending" template</span> }
     } @else {
       <span class="warn-text"><i class="bi bi-toggle-off"></i> Automatic messages are off</span>
+    }
+    @if (sms) {
+      @if (smsOn) {
+        <span><i class="bi bi-chat-square-text ok"></i> SMS {{ sms.mode === 'Both' ? 'always' : 'when WhatsApp can\'t deliver' }}</span>
+      } @else {
+        <span class="cell-sub"><i class="bi bi-chat-square-text"></i> SMS off</span>
+      }
     }
     @if (canSetUp) {
       <button class="btn btn-sm btn-outline-secondary ms-auto" (click)="show('settings')"><i class="bi bi-gear"></i> Settings</button>
@@ -183,6 +292,11 @@
         <button type="button" [class.active]="status === s.key" (click)="setStatus(s.key)">{{ s.label }}</button>
       }
     </div>
+    <div class="filter-chips" role="group" aria-label="Channel">
+      <button type="button" [class.active]="channel === ''" (click)="setChannel('')">Both</button>
+      <button type="button" [class.active]="channel === 'WhatsApp'" (click)="setChannel('WhatsApp')"><i class="bi bi-whatsapp"></i> WhatsApp</button>
+      <button type="button" [class.active]="channel === 'SMS'" (click)="setChannel('SMS')"><i class="bi bi-chat-square-text"></i> SMS</button>
+    </div>
     <input class="ms-auto search" type="search" [(ngModel)]="q" (keyup.enter)="loadList()" placeholder="Child, parent, phone or receipt" aria-label="Search" />
     <button class="btn btn-sm btn-outline-secondary" (click)="loadList()" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
   </div>
@@ -192,8 +306,8 @@
   } @else if (!list?.messages?.length) {
     <div class="table-card empty-state">
       <i class="bi bi-whatsapp"></i>
-      <h5>No WhatsApp messages yet</h5>
-      <p>When fees are collected or reminded, each message to a parent shows here.</p>
+      <h5>No messages yet</h5>
+      <p>When fees are collected or reminded, or a child is admitted, each message to a parent shows here.</p>
     </div>
   } @else {
     <div class="table-card">
@@ -201,9 +315,14 @@
         <table class="table align-middle mb-0">
           <thead><tr><th>When</th><th>To</th><th>About</th><th>Message</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            @for (m of list!.messages; track m.id) {
+            @for (m of list!.messages; track m.channel + m.id) {
               <tr>
-                <td class="text-nowrap">{{ (m.sentAt ?? m.createdAt) | date: 'd MMM, h:mm a' }}</td>
+                <td class="text-nowrap">{{ (m.sentAt ?? m.createdAt) | date: 'd MMM, h:mm a' }}
+                  <div class="cell-sub">
+                    @if (m.channel === 'SMS') { <i class="bi bi-chat-square-text"></i> SMS } @else { <i class="bi bi-whatsapp wa-green"></i> WhatsApp }
+                  </div>
+                  @if (m.why) { <div class="cell-sub">{{ whyLabels[m.why] }}</div> }
+                </td>
                 <td>{{ m.parentName }}<div class="cell-sub">{{ m.phone }}</div></td>
                 <td>{{ m.studentName }}<div class="cell-sub">{{ kindLabels[m.kind] }}{{ m.reference ? ' · ' + m.reference : '' }}</div></td>
                 <td><div class="wa-preview" [title]="m.preview">{{ m.preview }}</div>
@@ -215,8 +334,8 @@
                 </td>
                 <td class="actions-cell">
                   @if (m.status === 'Failed' || m.status === 'Skipped') {
-                    <button class="btn btn-sm btn-outline-primary" (click)="retry(m)" [disabled]="busyId === m.id">
-                      @if (busyId === m.id) { <span class="spinner-border spinner-border-sm"></span> } Send again
+                    <button class="btn btn-sm btn-outline-primary" (click)="retry(m)" [disabled]="busyId === m.channel + m.id">
+                      @if (busyId === m.channel + m.id) { <span class="spinner-border spinner-border-sm"></span> } Send again
                     </button>
                   }
                 </td>

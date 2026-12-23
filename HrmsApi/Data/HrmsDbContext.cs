@@ -78,6 +78,7 @@ public class HrmsDbContext : DbContext
     public DbSet<FeeReceipt>            FeeReceipts           => Set<FeeReceipt>();
     public DbSet<OnlinePayment>         OnlinePayments        => Set<OnlinePayment>();
     public DbSet<WhatsAppMessage>       WhatsAppMessages      => Set<WhatsAppMessage>();
+    public DbSet<SmsMessage>            SmsMessages           => Set<SmsMessage>();
     public DbSet<StudentCredit>         StudentCredits        => Set<StudentCredit>();
     public DbSet<StudentDeposit>        StudentDeposits       => Set<StudentDeposit>();
     public DbSet<FeeStructure>          FeeStructures         => Set<FeeStructure>();
@@ -1046,6 +1047,29 @@ public class HrmsDbContext : DbContext
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // SMS to parents (India, MSG91): when WhatsApp can't deliver, or as well
+        modelBuilder.Entity<SmsMessage>(e =>
+        {
+            e.ToTable("SmsMessages");
+            e.Property(x => x.ParentName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
+            e.Property(x => x.TemplateId).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Variables).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.Preview).IsRequired().HasMaxLength(1000);
+            e.Property(x => x.Reference).HasMaxLength(60);
+            e.Property(x => x.Why).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.ProviderRequestId).HasMaxLength(200);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.StudentId);
+            e.HasIndex(x => x.WhatsAppMessageId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         // WhatsApp messages to parents (India)
         modelBuilder.Entity<WhatsAppMessage>(e =>
         {
@@ -1294,6 +1318,7 @@ public class HrmsDbContext : DbContext
         b.Entity<FeeReceipt>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<OnlinePayment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<WhatsAppMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<SmsMessage>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentCredit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentDeposit>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentFeeAddOn>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);

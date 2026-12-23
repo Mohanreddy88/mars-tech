@@ -236,7 +236,9 @@ export class SchoolStudentsComponent implements OnInit {
     return {
       fullName: '', admissionNo: null, dateOfBirth: null, gender: null, classId: this.classId ?? null,
       sessionType: 'Full day', joinedOn: null, medicalNotes: null, emergencyContactName: null,
-      emergencyContactPhone: null, notes: null, isActive: true, parentIds: []
+      emergencyContactPhone: null, notes: null, isActive: true, parentIds: [],
+      // India: "admission confirmed" on WhatsApp to the parents (the office can untick it)
+      notifyParents: true
     };
   }
 
@@ -331,17 +333,20 @@ export class SchoolStudentsComponent implements OnInit {
       noFatherOnRecord: this.noFather,
       allowDuplicate,
       // India: the admission form's details (not loaded yet = leave unchanged)
-      ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {})
+      ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {}),
+      notifyParents: this.isIndia && !this.editing && this.form.notifyParents !== false
     };
     const req = this.editing ? this.school.updateStudent(this.editing.id, body) : this.school.createStudent(body);
     req.subscribe({
-      next: (r: { admissionNo?: string | null }) => {
+      next: (r: { admissionNo?: string | null; whatsAppQueued?: number; smsQueued?: number }) => {
         this.saving = false;
         this.closeForm();
         const givenNo = !this.editing && !body.admissionNo && r?.admissionNo ? ` Admission no. ${r.admissionNo}.` : '';
+        const wa = r?.whatsAppQueued || r?.smsQueued
+          ? ` "Admission confirmed" is on its way to the parents (${[r.whatsAppQueued ? 'WhatsApp' : '', r.smsQueued ? 'SMS' : ''].filter(Boolean).join(' and ')}).` : '';
         this.toast.success(this.editing ? 'Child Updated' : 'Child Added',
           (this.editing || body.parentIds?.length ? body.fullName
-            : `${body.fullName} was added. You can link the parents now (Edit) or under School → Parents.`) + givenNo);
+            : `${body.fullName} was added. You can link the parents now (Edit) or under School → Parents.`) + givenNo + wa);
         if (givenNo) this.admissionApi.options(true).subscribe(o => this.admissionOptions = o);
         this.load();
         this.loadParents();
