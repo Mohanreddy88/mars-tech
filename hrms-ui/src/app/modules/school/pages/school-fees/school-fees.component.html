@@ -4,7 +4,7 @@
     <div>
       <h3>Fees</h3>
       @if (isIndia) {
-        <p>The fee structure, collecting fees, deposits, invoices, payments parents reported, online payments and WhatsApp messages.</p>
+        <p>The fee structure, collecting fees, deposits, invoices, payments parents reported, online payments and WhatsApp / SMS messages.</p>
       } @else {
         <p>Monthly invoices for each child, payments and receipts.</p>
       }
@@ -23,7 +23,7 @@
       @if ((summary?.claimsPending ?? 0) > 0) { <span class="count-dot">{{ summary?.claimsPending }}</span> }
     </button>
     @if (isIndia) { <button [class.active]="tab === 'online'" style="order: 6" (click)="setTab('online')"><i class="bi bi-phone"></i> Online payments</button> }
-    @if (isIndia) { <button [class.active]="tab === 'whatsapp'" style="order: 7" (click)="setTab('whatsapp')"><i class="bi bi-whatsapp"></i> WhatsApp</button> }
+    @if (isIndia) { <button [class.active]="tab === 'whatsapp'" style="order: 7" (click)="setTab('whatsapp')"><i class="bi bi-whatsapp"></i> WhatsApp &amp; SMS</button> }
     @if (!isIndia) { <button [class.active]="tab === 'prices'" (click)="setTab('prices')"><i class="bi bi-card-list"></i> Price lists</button> }
     <button [class.active]="tab === 'deposits'" [style.order]="isIndia ? 3 : null" (click)="setTab('deposits')"><i class="bi bi-safe"></i> Deposits</button>
     @if (!isIndia) {

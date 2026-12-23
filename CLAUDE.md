@@ -155,11 +155,18 @@ background check in `SchoolDayService`) via `FeeCollectionService` — ordinary 
 reference = `pay_…`; money with no month left becomes advance. `Problem` = paid but not recorded (office checks). Refund cancels the receipt.
 India WhatsApp to parents (`WhatsAppController`, `Services/WhatsAppNotices.cs`, `WhatsAppCloud.cs`, Fees → WhatsApp): each school connects its OWN
 WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, SecretBox-encrypted) and types the names of its approved templates
-(payment received / fees pending / not confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:
+(payment received / fees pending / not confirmed / admission confirmed; values always in `SuggestedText` order). On top of the app's own notices, never instead:
 Fee Collection Collect (+ family), online payments (not test ones), invoice payments / claim confirm or reject, invoice send / remind, and
-"WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
+"WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child), and "admission confirmed" when a new child is saved
+(`SchoolController.CreateStudent`, `StudentRequest.NotifyParents`, null = yes; the wizard falls back to wa.me links via `GET whatsapp/admission/{id}`). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
 (kick) + the 2-minute school-day run, 3 tries; receipt PDF attached when the template has a document header. Not connected → "Open in WhatsApp"
 (wa.me links) on the receipt window and each student; nothing is queued.
+India SMS to parents (MSG91; `SmsController` `api/school/sms`, `Services/SmsNotices.cs`, `Msg91.cs`, same Fees → WhatsApp & SMS page): each
+school's OWN MSG91 auth key (SecretBox) + MSG91 template IDs linked to DLT templates; mode `SmsMode` Off / Fallback (only when WhatsApp
+can't deliver: not connected, no WhatsApp template for that kind, failed for good, or skipped because switched off — one SMS per WhatsApp
+message via `SmsMessage.WhatsAppMessageId`) / Both. Queued in `SmsMessages`, sent by `WhatsAppSender` after WhatsApp + the 2-minute run.
+SMS values = WhatsApp values minus parent and school (DLT text has "Dear Parent" + school name), ≤30 chars, ₹ → Rs.; Indian mobiles only.
+The MSG91 v5 flow call (`/api/v5/flow`, var1… keys) wasn't verifiable from their docs — confirm with "Send a test SMS". The log merges both channels.
 India payroll (`Services/IndiaPayroll.cs`, `IndiaStatutoryRateSets`, Master → Statutory Rates shows the India page): PF / ESI /
 Professional Tax / TDS are stored in the SAME Payroll slots as EPF / SOCSO / EIS / PCB (`Payroll.StatutoryCountry` "IN"),
 so net pay, adjustments and totals are shared; labels come from `statLabels()` (web) and the payslip PDF. Mon–Sat week.

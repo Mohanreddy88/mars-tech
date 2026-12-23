@@ -10,6 +10,7 @@ import { AdmissionService, AdmissionOptions, TcReadResult, emptyAdmission, shrin
 import { FeeQuote, FeeStructureService, StructureItem, StructureTerm, splitByPercent } from '../../../../core/services/fee-structure.service';
 import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { WhatsAppManual, WhatsAppService } from '../../../../core/services/whatsapp.service';
 
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { dobProblem, focusField } from '../../../../core/services/school-day.service';
@@ -56,7 +57,9 @@ interface ParentStep {
  * India ("New admission"): step 1 also has the admission form's details, and a Fees step comes
  * before the check: the class's yearly tuition from the Fee Structure, a discount (tuition only),
  * transport, the one-time fees and the caution deposit, and the final amount — saved as the child's
- * fee plan (term invoices), optionally sent to the parents straight away.
+ * fee plan (term invoices), optionally sent to the parents straight away. Saving also sends
+ * "admission confirmed" on WhatsApp to the parents (ticked by default); when WhatsApp isn't connected
+ * the wizard ends on a page with "Open in WhatsApp" for each parent instead.
  */
 @Component({
   selector: 'app-registration-wizard',
@@ -107,6 +110,15 @@ export class RegistrationWizardComponent implements OnInit {
     enabled: true, yearId: null, tuition: null, discountMode: 'amount', discountValue: null, discountReason: '',
     transportItemId: null, admissionItemIds: new Set<number>(), sendNow: true, done: false
   };
+  // ── India: "admission confirmed" on WhatsApp ──
+  private wa = inject(WhatsAppService);
+  notifyParents = true;
+  /** Messages queued by the server when the child was saved. */
+  private whatsAppQueued = 0;
+  private smsQueued = 0;
+  /** Saved, WhatsApp not sent automatically: the office sends each parent's message by hand. */
+  done: { message: string; manual: WhatsAppManual[] } | null = null;
+
   /** Steps: India Child · Parents · Fees · Check; elsewhere Child · Parents · Check. */
   get lastStep(): number { return this.isIndia ? 4 : 3; }
   get feesStep(): number { return this.isIndia ? 3 : -1; }
@@ -276,10 +288,13 @@ export class RegistrationWizardComponent implements OnInit {
       noMotherOnRecord: this.side.Mother.mode === 'none',
       noFatherOnRecord: this.side.Father.mode === 'none',
       allowDuplicate,
-      ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {})
+      ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {}),
+      notifyParents: this.isIndia && this.notifyParents
     }).subscribe({
       next: r => {
         this.childId = r.id;
+        this.whatsAppQueued = r.whatsAppQueued ?? 0;
+        this.smsQueued = r.smsQueued ?? 0;
         this.saveTcDocument();
         this.givenAdmissionNo = (this.autoAdmissionNo || !this.child.admissionNo) && r.admissionNo ? r.admissionNo : null;
         if (this.isIndia && this.fees.enabled && this.quote?.structure && !this.fees.done) { this.saveFees(); return; }
@@ -413,14 +428,40 @@ export class RegistrationWizardComponent implements OnInit {
   }
 
   private finish(extra: string): void {
-    this.saving = false;
     const invited = this.sides.filter(s => this.side[s].mode === 'new' && this.side[s].invite && this.side[s].email?.trim());
-    this.toast.success(this.isIndia ? 'Admitted' : 'Registered', `${this.child.fullName.trim()} is ${this.isIndia ? 'admitted' : 'registered'}`
+    const message = `${this.child.fullName.trim()} is ${this.isIndia ? 'admitted' : 'registered'}`
       + (this.givenAdmissionNo ? ` (admission no. ${this.givenAdmissionNo})` : '')
       + (invited.length ? ` and the app login invite was emailed to the ${invited.map(s => s.toLowerCase()).join(' and ')}.` : '.')
-      + extra);
+      + extra;
+    const sent = [this.whatsAppQueued > 0 ? 'WhatsApp' : '', this.smsQueued > 0 ? 'SMS' : ''].filter(Boolean);
+    if (sent.length || !this.isIndia || !this.notifyParents || this.childId == null) {
+      this.closeSaved(message + (sent.length ? ` "Admission confirmed" is on its way to the parents (${sent.join(' and ')}).` : ''));
+      return;
+    }
+    // Not sent automatically: WhatsApp not connected / no template (→ send by hand) or no parent's mobile number
+    this.wa.admission(this.childId).subscribe({
+      next: r => {
+        if (r.auto || r.manual.length === 0) {
+          this.closeSaved(message + (r.manual.length === 0 ? ' No WhatsApp message: no parent has a mobile number.' : ''));
+          return;
+        }
+        this.saving = false;
+        this.done = { message, manual: r.manual };
+        this.cdr.markForCheck();
+      },
+      error: () => this.closeSaved(message)
+    });
+  }
+
+  /** Saved: the success message, and the wizard closes. */
+  private closeSaved(message: string): void {
+    this.saving = false;
+    this.toast.success(this.isIndia ? 'Admitted' : 'Registered', message);
     this.closed.emit(true);
   }
+
+  /** "Open in WhatsApp" pressed for a parent: marked so the office sees who is done. */
+  opened = new Set<number>();
 
   private fail(message: string): void {
     this.saving = false;

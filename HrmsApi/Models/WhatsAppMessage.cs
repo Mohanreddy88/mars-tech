@@ -1,7 +1,7 @@
 namespace HrmsApi.Models;
 
 /// <summary>
-/// A WhatsApp message to a parent about fees (India schools; the school's own WhatsApp Business
+/// A WhatsApp message to a parent about fees or a new admission (India schools; the school's own WhatsApp Business
 /// account, see HrmsApi.Services.WhatsAppNotices). Written as <see cref="Queued"/> when something
 /// happens (a payment is recorded, a reminder is sent) and sent by the background sender, so a slow
 /// or unreachable WhatsApp never holds up the payment itself. Kept as the log the office sees
@@ -17,7 +17,9 @@ public class WhatsAppMessage
     public const string KindDue = "Due";
     /// <summary>A parent's "I've paid" could not be confirmed.</summary>
     public const string KindNotConfirmed = "NotConfirmed";
-    public static readonly string[] Kinds = { KindReceipt, KindDue, KindNotConfirmed };
+    /// <summary>A new admission was saved: welcome, with the admission number.</summary>
+    public const string KindAdmission = "Admission";
+    public static readonly string[] Kinds = { KindReceipt, KindDue, KindNotConfirmed, KindAdmission };
 
     /// <summary>Tries before it is given up (Meta was down, a rate limit).</summary>
     public const int MaxAttempts = 3;
@@ -40,7 +42,7 @@ public class WhatsAppMessage
     /// <summary>Attach this receipt's PDF (a counter / online receipt; a family payment uses <see cref="FamilyReceiptNo"/>).</summary>
     public int?      FeeReceiptId     { get; set; }
     public string?   FamilyReceiptNo  { get; set; }
-    /// <summary>What it is about, e.g. "RCP-202612-0007" or "Reminder", to find the messages of one receipt.</summary>
+    /// <summary>What it is about, e.g. "RCP-202612-0007", "Reminder" or "Admission 1024", to find the messages of one receipt / admission.</summary>
     public string?   Reference        { get; set; }
 
     public string    Status           { get; set; } = Queued;

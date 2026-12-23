@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HrmsApi.Controllers;
 
 /// <summary>
-/// WhatsApp messages to parents about fees (India schools) — see <see cref="WhatsAppNotices"/>.
+/// WhatsApp messages to parents about fees and new admissions (India schools) — see <see cref="WhatsAppNotices"/>.
 ///   Head office: connect the school's WhatsApp Business number (Meta Cloud API), the approved
 ///   template names, switch it on, send a test (Fees → WhatsApp → Settings).
 ///   Office: the messages sent and why some failed (send again), reminders to parents with fees
@@ -100,7 +100,7 @@ public partial class WhatsAppController : ControllerBase
         return Ok(SettingsView(s));
     }
 
-    /// <summary>PUT /api/school/whatsapp/settings { enabled, language, receiptTemplate, dueTemplate, notConfirmedTemplate, attachReceipt }.</summary>
+    /// <summary>PUT /api/school/whatsapp/settings { enabled, language, receiptTemplate, dueTemplate, notConfirmedTemplate, admissionTemplate, attachReceipt }.</summary>
     [HttpPut("settings")]
     [HeadOfficeOnly]
     public async Task<IActionResult> SaveSettings([FromBody] WhatsAppSettingsRequest req)
@@ -110,14 +110,15 @@ public partial class WhatsAppController : ControllerBase
         var receipt = Name(req.ReceiptTemplate);
         var due = Name(req.DueTemplate);
         var notConfirmed = Name(req.NotConfirmedTemplate);
-        foreach (var (value, field) in new[] { (receipt, "receiptTemplate"), (due, "dueTemplate"), (notConfirmed, "notConfirmedTemplate") })
+        var admission = Name(req.AdmissionTemplate);
+        foreach (var (value, field) in new[] { (receipt, "receiptTemplate"), (due, "dueTemplate"), (notConfirmed, "notConfirmedTemplate"), (admission, "admissionTemplate") })
             if (value != null && !TemplateName().IsMatch(value))
                 return BadRequest(new { message = "Template names use small letters, numbers and _ only, as in WhatsApp Manager (e.g. fee_receipt).", field });
         var language = (req.Language ?? "").Trim();
         if (!Language().IsMatch(language))
             return BadRequest(new { message = "Enter the templates' language code, e.g. en, en_US, te or hi.", field = "language" });
         if (req.Enabled && _wa.Account(s) == null) return BadRequest(new { message = "Connect WhatsApp first." });
-        if (req.Enabled && receipt == null && due == null && notConfirmed == null)
+        if (req.Enabled && receipt == null && due == null && notConfirmed == null && admission == null)
             return BadRequest(new { message = "Type at least one template name, or leave automatic messages off." });
 
         var was = s.WhatsAppEnabled;
@@ -126,11 +127,12 @@ public partial class WhatsAppController : ControllerBase
         s.WhatsAppReceiptTemplate = receipt;
         s.WhatsAppDueTemplate = due;
         s.WhatsAppNotConfirmedTemplate = notConfirmed;
+        s.WhatsAppAdmissionTemplate = admission;
         s.WhatsAppAttachReceipt = req.AttachReceipt;
         s.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await Audit("Updated", $"WhatsApp messages {(req.Enabled ? "on" : "off")}{(was != req.Enabled ? " (changed)" : "")}; " +
-                               $"templates: receipt {receipt ?? "-"}, due {due ?? "-"}, not confirmed {notConfirmed ?? "-"} ({language})" +
+                               $"templates: receipt {receipt ?? "-"}, due {due ?? "-"}, not confirmed {notConfirmed ?? "-"}, admission {admission ?? "-"} ({language})" +
                                (req.AttachReceipt ? ", receipt PDF attached" : ""));
         return Ok(SettingsView(s));
     }
@@ -169,6 +171,7 @@ public partial class WhatsAppController : ControllerBase
             receiptTemplate = s.WhatsAppReceiptTemplate,
             dueTemplate = s.WhatsAppDueTemplate,
             notConfirmedTemplate = s.WhatsAppNotConfirmedTemplate,
+            admissionTemplate = s.WhatsAppAdmissionTemplate,
             attachReceipt = s.WhatsAppAttachReceipt,
             templates = WhatsAppMessage.Kinds.Select(k => new
             {
@@ -179,27 +182,47 @@ public partial class WhatsAppController : ControllerBase
 
     // ════════════════════════════ Messages (office) ════════════════════════════
 
-    /// <summary>GET /api/school/whatsapp/messages?status=&amp;q= — newest first (200), with counts for the last 30 days.</summary>
+    /// <summary>
+    /// GET /api/school/whatsapp/messages?status=&amp;q=&amp;channel= — WhatsApp and SMS together (channel
+    /// "WhatsApp" / "SMS" to show one), newest first (200), with counts for the last 30 days.
+    /// </summary>
     [HttpGet("messages")]
-    public async Task<IActionResult> Messages([FromQuery] string? status, [FromQuery] string? q)
+    public async Task<IActionResult> Messages([FromQuery] string? status, [FromQuery] string? q, [FromQuery] string? channel)
     {
-        var list = _db.WhatsAppMessages.AsNoTracking();
-        if (!string.IsNullOrEmpty(status))
-            list = status == WhatsAppMessage.Queued
-                ? list.Where(m => m.Status == WhatsAppMessage.Queued || m.Status == WhatsAppMessage.Sending)
-                : list.Where(m => m.Status == status);
-        if (!string.IsNullOrWhiteSpace(q))
+        var term = string.IsNullOrWhiteSpace(q) ? null : q.Trim().ToLower();
+        var digits = term == null ? "" : new string(term.Where(char.IsDigit).ToArray());
+        var waiting = status == WhatsAppMessage.Queued;
+
+        var rows = new List<MessageRow>();
+        if (channel != "SMS")
         {
-            var term = q.Trim().ToLower();
-            var digits = new string(term.Where(char.IsDigit).ToArray());
-            list = list.Where(m => m.Student.FullName.ToLower().Contains(term) || m.ParentName.ToLower().Contains(term)
-                                   || (m.Reference != null && m.Reference.ToLower().Contains(term))
-                                   || (digits.Length >= 4 && m.Phone.Contains(digits)));
+            var list = _db.WhatsAppMessages.AsNoTracking();
+            if (!string.IsNullOrEmpty(status))
+                list = waiting ? list.Where(m => m.Status == WhatsAppMessage.Queued || m.Status == WhatsAppMessage.Sending) : list.Where(m => m.Status == status);
+            if (term != null)
+                list = list.Where(m => m.Student.FullName.ToLower().Contains(term) || m.ParentName.ToLower().Contains(term)
+                                       || (m.Reference != null && m.Reference.ToLower().Contains(term))
+                                       || (digits.Length >= 4 && m.Phone.Contains(digits)));
+            rows.AddRange(await list.OrderByDescending(m => m.Id).Take(200).Select(Row).ToListAsync());
         }
-        var rows = await list.OrderByDescending(m => m.Id).Take(200).Select(Row).ToListAsync();
+        if (channel != "WhatsApp")
+        {
+            var list = _db.SmsMessages.AsNoTracking();
+            if (!string.IsNullOrEmpty(status))
+                list = waiting ? list.Where(m => m.Status == WhatsAppMessage.Queued || m.Status == WhatsAppMessage.Sending) : list.Where(m => m.Status == status);
+            if (term != null)
+                list = list.Where(m => m.Student.FullName.ToLower().Contains(term) || m.ParentName.ToLower().Contains(term)
+                                       || (m.Reference != null && m.Reference.ToLower().Contains(term))
+                                       || (digits.Length >= 4 && m.Phone.Contains(digits)));
+            rows.AddRange(await list.OrderByDescending(m => m.Id).Take(200).Select(SmsRow).ToListAsync());
+        }
+        rows = rows.OrderByDescending(r => r.CreatedAt).Take(200).ToList();
+
         var since = DateTime.UtcNow.AddDays(-30);
-        var counts = await _db.WhatsAppMessages.Where(m => m.CreatedAt >= since).GroupBy(m => m.Status)
-            .Select(g => new { g.Key, n = g.Count() }).ToListAsync();
+        var counts = (await _db.WhatsAppMessages.Where(m => m.CreatedAt >= since).GroupBy(m => m.Status)
+                .Select(g => new { g.Key, n = g.Count() }).ToListAsync())
+            .Concat(await _db.SmsMessages.Where(m => m.CreatedAt >= since).GroupBy(m => m.Status)
+                .Select(g => new { g.Key, n = g.Count() }).ToListAsync()).ToList();
         int N(params string[] st) => counts.Where(c => st.Contains(c.Key)).Sum(c => c.n);
         return Ok(new
         {
@@ -212,11 +235,18 @@ public partial class WhatsAppController : ControllerBase
         });
     }
 
-    private static readonly System.Linq.Expressions.Expression<Func<WhatsAppMessage, object>> Row = m => new
-    {
-        m.Id, m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
-        m.CreatedByName, m.StudentId, studentName = m.Student.FullName, withPdf = m.FeeReceiptId != null || m.FamilyReceiptNo != null
-    };
+    /// <summary>One message in the log (WhatsApp or SMS). <c>Why</c>: for an SMS, why it went by SMS.</summary>
+    public sealed record MessageRow(int Id, string Channel, string Kind, string Status, string ParentName, string Phone, string Preview,
+        string? Reference, string? Error, int Attempts, DateTime CreatedAt, DateTime? SentAt, string CreatedByName, int StudentId,
+        string StudentName, bool WithPdf, string? Why);
+
+    private static readonly System.Linq.Expressions.Expression<Func<WhatsAppMessage, MessageRow>> Row = m => new MessageRow(
+        m.Id, "WhatsApp", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
+        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null, null);
+
+    private static readonly System.Linq.Expressions.Expression<Func<SmsMessage, MessageRow>> SmsRow = m => new MessageRow(
+        m.Id, "SMS", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
+        m.CreatedByName, m.StudentId, m.Student.FullName, false, m.Why);
 
     /// <summary>POST /api/school/whatsapp/messages/{id}/retry — a failed message again.</summary>
     [HttpPost("messages/{id:int}/retry")]
@@ -239,7 +269,7 @@ public partial class WhatsAppController : ControllerBase
         var s = await _wa.SettingsAsync();
         var (reference, firstId) = await ReceiptRefAsync(receiptId, familyNo);
         var auto = _wa.Sends(s, WhatsAppMessage.KindReceipt);
-        var messages = reference == null ? new List<object>() : await _db.WhatsAppMessages.AsNoTracking()
+        var messages = reference == null ? new List<MessageRow>() : await _db.WhatsAppMessages.AsNoTracking()
             .Where(m => m.Kind == WhatsAppMessage.KindReceipt && m.Reference == reference)
             .OrderByDescending(m => m.Id).Take(20).Select(Row).ToListAsync();
         return Ok(new
@@ -255,7 +285,7 @@ public partial class WhatsAppController : ControllerBase
     public async Task<IActionResult> SendReceipt([FromBody] WhatsAppReceiptRequest req)
     {
         var s = await _wa.SettingsAsync();
-        if (!_wa.Sends(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Automatic WhatsApp receipts are off. Use \"Open in WhatsApp\" instead." });
+        if (!_wa.Reaches(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Automatic WhatsApp / SMS receipts are off. Use \"Open in WhatsApp\" instead." });
         var (reference, firstId) = await ReceiptRefAsync(req.ReceiptId, req.FamilyNo);
         if (reference == null) throw new KeyNotFoundException("Receipt not found.");
         var r = await _wa.QueueReceiptAsync(firstId, req.FamilyNo, await StaffNameAsync());
@@ -270,6 +300,46 @@ public partial class WhatsAppController : ControllerBase
             .Where(x => !string.IsNullOrWhiteSpace(familyNo) ? x.FamilyReceiptNo == familyNo : x.Id == receiptId)
             .OrderBy(x => x.Id).Select(x => new { x.Id, x.ReceiptNo, x.FamilyReceiptNo }).FirstOrDefaultAsync();
         return r == null ? (null, null) : (r.FamilyReceiptNo ?? r.ReceiptNo, r.Id);
+    }
+
+    // ════════════════════════════ Admission confirmed ════════════════════════════
+
+    /// <summary>
+    /// GET /api/school/whatsapp/admission/{studentId} — after a new admission: automatic (and the messages
+    /// queued for it) or, when not connected / no template, each parent's message to send by hand.
+    /// </summary>
+    [HttpGet("admission/{studentId:int}")]
+    public async Task<IActionResult> Admission(int studentId)
+    {
+        var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(x => x.Id == studentId)   // branch admins: their branch only
+                 ?? throw new KeyNotFoundException("Student not found.");
+        var s = await _wa.SettingsAsync();
+        var reference = WhatsAppNotices.AdmissionReference(st);
+        var messages = await _db.WhatsAppMessages.AsNoTracking()
+            .Where(m => m.Kind == WhatsAppMessage.KindAdmission && m.StudentId == studentId)
+            .OrderByDescending(m => m.Id).Take(20).Select(Row).ToListAsync();
+        return Ok(new
+        {
+            auto = _wa.Reaches(s, WhatsAppMessage.KindAdmission),
+            reference,
+            messages,
+            manual = await _wa.ComposeAdmissionAsync(studentId)
+        });
+    }
+
+    /// <summary>POST /api/school/whatsapp/admission/{studentId} — send the admission message (again) to the child's parents.</summary>
+    [HttpPost("admission/{studentId:int}")]
+    public async Task<IActionResult> SendAdmission(int studentId)
+    {
+        var st = await _db.Students.AsNoTracking().FirstOrDefaultAsync(x => x.Id == studentId)
+                 ?? throw new KeyNotFoundException("Student not found.");
+        if (!st.IsActive) return BadRequest(new { message = $"{st.FullName} is inactive." });
+        var s = await _wa.SettingsAsync();
+        if (!_wa.Reaches(s, WhatsAppMessage.KindAdmission))
+            return BadRequest(new { message = "Automatic admission messages are off: add the \"admission confirmed\" template (Fees → WhatsApp → Settings). Use \"Open in WhatsApp\" instead." });
+        var r = await _wa.QueueAdmissionAsync(studentId, await StaffNameAsync());
+        await Audit("Created", $"WhatsApp admission message for {st.FullName} sent ({r.Queued} message(s))");
+        return Ok(r);
     }
 
     // ════════════════════════════ Fees pending (Fee Collection → Students) ════════════════════════════
@@ -296,8 +366,8 @@ public partial class WhatsAppController : ControllerBase
     public async Task<IActionResult> Remind([FromBody] WhatsAppRemindRequest req)
     {
         var s = await _wa.SettingsAsync();
-        if (!_wa.Sends(s, WhatsAppMessage.KindDue))
-            return BadRequest(new { message = "Automatic WhatsApp reminders are off: connect WhatsApp and add the \"fees pending\" template (Fees → WhatsApp)." });
+        if (!_wa.Reaches(s, WhatsAppMessage.KindDue))
+            return BadRequest(new { message = "Automatic reminders are off: connect WhatsApp (or SMS) and add the \"fees pending\" template (Fees → WhatsApp & SMS)." });
         var students = _db.Students.Where(x => x.IsActive);
         if (req.StudentIds is { Count: > 0 }) students = students.Where(x => req.StudentIds.Contains(x.Id));
         else if (req.ClassId != null) students = students.Where(x => x.ClassId == req.ClassId);
@@ -344,6 +414,7 @@ public class WhatsAppSettingsRequest
     [StringLength(100)] public string? ReceiptTemplate { get; set; }
     [StringLength(100)] public string? DueTemplate { get; set; }
     [StringLength(100)] public string? NotConfirmedTemplate { get; set; }
+    [StringLength(100)] public string? AdmissionTemplate { get; set; }
     public bool AttachReceipt { get; set; }
 }
 

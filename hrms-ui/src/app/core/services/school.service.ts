@@ -159,6 +159,8 @@ export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' 
   allowDuplicate?: boolean;
   /** India admission form details; omitted = unchanged. */
   admission?: AdmissionDetails | null;
+  /** New child (India): send "admission confirmed" on WhatsApp to the parents (omitted = yes). */
+  notifyParents?: boolean;
 };
 
 export interface ParentRecord {
@@ -503,7 +505,10 @@ export class SchoolService {
   }
   /** One child (admin, their class teacher or their parent). */
   getStudent(id: number): Observable<Student> { return this.http.get<Student>(`${this.api}/students/${id}`); }
-  createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.post<{ id: number; admissionNo?: string | null }>(`${this.api}/students`, s); }
+  /** `whatsAppQueued` / `smsQueued`: India — "admission confirmed" messages on the way to the parents. */
+  createStudent(s: StudentSave): Observable<{ id: number; admissionNo?: string | null; whatsAppQueued?: number; smsQueued?: number }> {
+    return this.http.post<{ id: number; admissionNo?: string | null; whatsAppQueued?: number; smsQueued?: number }>(`${this.api}/students`, s);
+  }
   updateStudent(id: number, s: StudentSave): Observable<{ id: number; admissionNo?: string | null }> { return this.http.put<{ id: number; admissionNo?: string | null }>(`${this.api}/students/${id}`, s); }
   deleteStudent(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/students/${id}`); }
 

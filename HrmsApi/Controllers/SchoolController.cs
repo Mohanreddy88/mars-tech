@@ -26,11 +26,13 @@ public class SchoolController : ControllerBase
     private readonly string _secret;
 
     private readonly IMediaStore? _media;
+    /// <summary>India: "admission confirmed" WhatsApp to the parents of a new child.</summary>
+    private readonly WhatsAppNotices? _whatsApp;
 
     public SchoolController(HrmsDbContext db, ICompanySettingsService settings, IAuditService audit,
-        IConfiguration? config = null, IMediaStore? media = null)
+        IConfiguration? config = null, IMediaStore? media = null, WhatsAppNotices? whatsApp = null)
     {
-        _db = db; _settings = settings; _audit = audit; _media = media;
+        _db = db; _settings = settings; _audit = audit; _media = media; _whatsApp = whatsApp;
         _secret = config?["Jwt:Key"] ?? "";
     }
 
@@ -539,7 +541,13 @@ public class SchoolController : ControllerBase
         await SetParentsAsync(s.Id, req.ParentIds);
         await IndiaSchool.SyncCurrentEnrolmentsAsync(_db, new[] { s.Id });
         await Audit("Created", "Student", s.Id.ToString(), $"Added child {s.FullName}{(s.AdmissionNo != null ? $" (admission no. {s.AdmissionNo})" : "")}");
-        return Ok(new { s.Id, s.AdmissionNo });
+
+        // India: "admission confirmed" on WhatsApp (connected + template set; the office can untick it,
+        // e.g. when typing in children who joined long ago). Never fails the admission.
+        var whatsApp = WhatsAppQueued.None;
+        if (india && req.NotifyParents != false && _whatsApp != null)
+            whatsApp = await _whatsApp.QueueAdmissionAsync(s.Id, (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office");
+        return Ok(new { s.Id, s.AdmissionNo, whatsAppQueued = whatsApp.Queued, smsQueued = whatsApp.Sms });
     }
 
     [HttpPut("students/{id:int}")]
@@ -830,6 +838,8 @@ public class StudentRequest
     public bool AllowDuplicate { get; set; }
     /// <summary>India admission form details (ignored for other countries); null = leave unchanged.</summary>
     public AdmissionDetailsRequest? Admission { get; set; }
+    /// <summary>New child (India): send the "admission confirmed" WhatsApp to the parents. Null = yes (older apps).</summary>
+    public bool? NotifyParents { get; set; }
 }
 
 public class StudentDto
