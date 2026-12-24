@@ -115,6 +115,21 @@ public class BannersTests
     }
 
     [Fact]
+    public async Task Fees_due_slide_uses_the_schools_own_currency()
+    {
+        var db = Setup();
+        var settings = db.CompanySettings.FirstOrDefault();
+        if (settings == null) db.CompanySettings.Add(settings = new CompanySettings());
+        settings.Country = Countries.IndiaCode;
+        var today = SchoolClock.Today;
+        db.FeeInvoices.Add(new FeeInvoice { StudentId = 1, InvoiceNo = "INV-1", Year = today.Year, Month = today.Month,
+            Total = 121600, Status = FeeInvoice.Unpaid, DueDate = today.AddDays(7), SentAt = DateTime.UtcNow });
+        db.SaveChanges();
+
+        Titles(await Ctl(db, MumUser, SchoolViewer.ParentRole).Current()).First().Should().Be("\u20B91,21,600.00 school fees due");
+    }
+
+    [Fact]
     public async Task Without_banners_parents_still_get_slides_from_their_own_data()
     {
         var db = Setup();

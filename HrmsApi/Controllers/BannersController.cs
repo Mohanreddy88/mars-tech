@@ -89,8 +89,9 @@ public class BannersController : ControllerBase
         if (due.Count > 0)
         {
             var amount = due.Sum(i => i.Total - i.AmountPaid);
+            var country = Countries.For((await _settings.GetAsync()).Country);
             var overdue = due.Any(i => i.DueDate.Date < today);
-            slides.Add(new(-1, $"RM {amount:#,##0.00} school fees {(overdue ? "overdue" : "due")}",
+            slides.Add(new(-1, $"{country.Money(amount)} school fees {(overdue ? "overdue" : "due")}",
                 overdue ? "Please settle the overdue fees — tap to see the invoices and pay."
                         : $"Due by {due.Min(i => i.DueDate):d MMM}. Tap to see the invoice and tell us when you've paid.",
                 "Pay now", "fees", overdue ? "pink" : "orange", null, true));

@@ -72,7 +72,7 @@
   display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px;
   button {
     border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 20px; padding: 6px 14px; font-weight: 600; font-size: 14px;
-    &.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    &.active { background: var(--area-tint); border-color: transparent; color: var(--area); }   // the theme sets the text to the area's colour
   }
 }
 .day-grid.single { grid-template-columns: 1fr; }
