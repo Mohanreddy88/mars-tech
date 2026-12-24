@@ -36,6 +36,7 @@ public class HighlightsController : ControllerBase
     public async Task<IActionResult> Get()
     {
         var settings = await _settings.GetAsync();
+        var country = Countries.For(settings.Country);
         var today = SchoolClock.Today;
         var cards = new List<HighlightCard>();
 
@@ -133,7 +134,7 @@ public class HighlightsController : ControllerBase
             .GroupBy(_ => 1).Select(g => new { count = g.Count(), net = g.Sum(p => p.NetSalary) }).FirstOrDefaultAsync();
         if (payroll != null)
             cards.Add(new("payroll-done", "hr", "payroll", "good",
-                $"{today.ToString("MMMM", CultureInfo.InvariantCulture)} payroll: RM {payroll.net:#,##0.00}",
+                $"{today.ToString("MMMM", CultureInfo.InvariantCulture)} payroll: {country.Money(payroll.net)}",
                 $"{payroll.count} payslip{S(payroll.count)} generated.", "payroll", "Open"));
 
         // ── School: fees collected this month, and the school in numbers ──
@@ -148,7 +149,7 @@ public class HighlightsController : ControllerBase
                 var pct = (int)Math.Round(fees.paid / fees.total * 100);
                 cards.Add(new("fees-month", "school", "fees", pct >= 90 ? "good" : "info",
                     $"{pct}% of {today.ToString("MMMM", CultureInfo.InvariantCulture)} fees collected",
-                    $"RM {fees.paid:#,##0.00} of RM {fees.total:#,##0.00} · {fees.count} invoice{S(fees.count)}.", "school-fees", "Fees"));
+                    $"{country.Money(fees.paid)} of {country.Money(fees.total)} · {fees.count} invoice{S(fees.count)}.", "school-fees", "Fees"));
             }
 
             var kids = await _db.Students.CountAsync(s => s.IsActive);
