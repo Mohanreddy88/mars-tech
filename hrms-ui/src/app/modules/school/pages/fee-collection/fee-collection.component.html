@@ -587,10 +587,11 @@
           @for (p of w.manual; track p.parentId) {
             <div class="wa-line">
               <span>{{ p.relationship }}: {{ p.parentName }} <span class="cell-sub">{{ p.phone }}</span></span>
-              @if (!w.auto) { <a class="btn btn-sm btn-success" [href]="chatUrl(p)" target="hrms-whatsapp"><i class="bi bi-send"></i> Send</a> }
+              @if (!w.auto && !w.connected) { <a class="btn btn-sm btn-success" [href]="chatUrl(p)" target="hrms-whatsapp"><i class="bi bi-send"></i> Send</a> }
             </div>
           }
-          @if (!w.auto) { <div class="cell-sub mt-2">Goes straight to this number's chat with the message typed: press Enter there to send.</div> }
+          @if (!w.auto && w.connected) { <div class="note warn mt-2"><i class="bi bi-exclamation-triangle"></i> WhatsApp is connected, but the "{{ w.kind === 'Receipt' ? 'payment received' : 'fees pending' }}" template name is missing. Add it in <strong>Master → WhatsApp &amp; SMS</strong>, then Send works here.</div> }
+          @else if (!w.auto) { <div class="cell-sub mt-2">WhatsApp isn't connected (Master → WhatsApp &amp; SMS), so Send opens this number's chat with the message typed: press Enter there.</div> }
           @else if (w.withPdf) { <div class="cell-sub mt-2"><i class="bi bi-file-earmark-pdf"></i> Sent with the {{ w.kind === 'Receipt' ? 'receipt' : 'invoice' }} PDF.</div> }
         }
       </div>
@@ -658,7 +659,7 @@
         </div>
         }
 
-        <!-- WhatsApp to the parents: sent automatically, or by hand in the parent's chat -->
+        <!-- WhatsApp to the parents: straight from the school's number; not connected = the parent's chat opens -->
         @if (waReceipt; as w) {
           <div class="section-title mt-3"><i class="bi bi-whatsapp wa-green"></i> WhatsApp to parents</div>
           @if (w.loading) {
@@ -667,15 +668,26 @@
             @for (m of w.messages; track m.id) {
               <div class="wa-line">
                 <span>{{ m.parentName }} <span class="cell-sub">{{ m.phone }}</span></span>
-                <span class="tag" [ngClass]="waTone(m.status)">{{ waStatus[m.status] }}</span>
+                <span class="tag" [ngClass]="waTone(m)">{{ waStatus[waState(m)] }}</span>
                 @if (m.error && m.status !== 'Sent') { <div class="cell-sub text-danger w-100">{{ m.error }}</div> }
               </div>
-            } @empty {
-              <div class="cell-sub">No message sent — no parent of this child has a mobile number.</div>
             }
-            <button class="btn btn-sm btn-link p-0 mt-1" (click)="resendReceiptWhatsApp()" [disabled]="w.sending">
-              @if (w.sending) { <span class="spinner-border spinner-border-sm me-1"></span> } Send again
-            </button>
+            @if (w.manual.length === 0) {
+              @if (r.status !== 'Cancelled' && !w.messages.length) { <div class="cell-sub">No parent of this child has a mobile number.</div> }
+            } @else if (w.messages.length) {
+              @if (!w.tracked) { <div class="cell-sub">"Sent" = WhatsApp accepted it. To see Delivered / Read, set up delivery status in Master → WhatsApp &amp; SMS.</div> }
+              <button class="btn btn-sm btn-link p-0 mt-1" (click)="sendReceiptWhatsApp()" [disabled]="w.sending">
+                @if (w.sending) { <span class="spinner-border spinner-border-sm me-1"></span> } Send again
+              </button>
+            } @else {
+              <button class="btn btn-sm btn-success" (click)="sendReceiptWhatsApp()" [disabled]="w.sending">
+                @if (w.sending) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-send"></i> }
+                Send to {{ w.manual.length === 1 ? w.manual[0].relationship + ': ' + w.manual[0].parentName : w.manual.length + ' parents' }}
+              </button>
+              @if (w.withPdf) { <span class="cell-sub ms-2"><i class="bi bi-file-earmark-pdf"></i> with the receipt PDF</span> }
+            }
+          } @else if (w.connected) {
+            <div class="note warn"><i class="bi bi-exclamation-triangle"></i> WhatsApp is connected, but the "payment received" template name is missing. Add it in <strong>Master → WhatsApp &amp; SMS</strong>, then Send works here.</div>
           } @else {
             <div class="d-flex gap-2 flex-wrap">
               @for (p of w.manual; track p.parentId) {
@@ -684,7 +696,7 @@
                 <span class="cell-sub">No parent of this child has a mobile number.</span>
               }
             </div>
-            @if (w.manual.length) { <div class="cell-sub mt-1">Goes straight to the parent's chat with the message typed: press Enter there to send.</div> }
+            @if (w.manual.length) { <div class="cell-sub mt-1">WhatsApp isn't connected (Master → WhatsApp &amp; SMS), so this opens the parent's chat with the message typed: press Enter there.</div> }
           }
         }
       </div>

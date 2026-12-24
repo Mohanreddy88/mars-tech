@@ -364,11 +364,15 @@ export class RegistrationWizardComponent implements OnInit {
       this.closeSaved(message + (sent.length ? ` "Admission confirmed" is on its way to the parents (${sent.join(' and ')}).` : ''));
       return;
     }
-    // Not sent automatically: WhatsApp not connected / no template (→ send by hand) or no parent's mobile number
+    // Not sent: WhatsApp not connected (→ send by hand), connected without this template, or no parent's mobile number
     this.wa.admission(this.childId).subscribe({
       next: r => {
         if (r.auto || r.manual.length === 0) {
           this.closeSaved(message + (r.manual.length === 0 ? ' No WhatsApp message: no parent has a mobile number.' : ''));
+          return;
+        }
+        if (r.connected) {
+          this.closeSaved(message + ' No WhatsApp message: add the "admission confirmed" template name in Master → WhatsApp & SMS.');
           return;
         }
         this.saving = false;

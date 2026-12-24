@@ -153,14 +153,17 @@ public class OnlinePaymentsController : ControllerBase
     }
 
     /// <summary>This company's own address + the webhook path (Razorpay → Webhooks → Add).</summary>
-    private string WebhookUrl()
+    private string WebhookUrl() => WebhookAddress(_tenant, Request, RazorpayWebhookController.Path);
+
+    /// <summary>A webhook path on the company's own address.</summary>
+    internal static string WebhookAddress(ITenantContext tenant, HttpRequest request, string path)
     {
-        var host = Request.Host.HasValue ? Request.Host.Value : "";
+        var host = request.Host.HasValue ? request.Host.Value : "";
         var local = host.StartsWith("localhost") || host.StartsWith("127.0.0.1");
-        var origin = _tenant.MultiTenant && !string.IsNullOrEmpty(_tenant.FrontendUrl) && !local
-            ? _tenant.FrontendUrl.TrimEnd('/')
-            : $"{(local ? Request.Scheme : "https")}://{host}";
-        return origin + RazorpayWebhookController.Path;
+        var origin = tenant.MultiTenant && !string.IsNullOrEmpty(tenant.FrontendUrl) && !local
+            ? tenant.FrontendUrl.TrimEnd('/')
+            : $"{(local ? request.Scheme : "https")}://{host}";
+        return origin + path;
     }
 
     // ════════════════════════════ Payments list (admins) ════════════════════════════

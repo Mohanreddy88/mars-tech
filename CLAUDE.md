@@ -183,8 +183,11 @@ WhatsApp Business number (Meta Cloud API: Phone number ID + permanent token, Sec
 Fee Collection Collect (+ family), online payments (not test ones), invoice payments / claim confirm or reject, invoice send / remind, and
 "WhatsApp reminders" on Fee Collection's student list (12 h gap per parent + child), and "admission confirmed" when a new child is saved
 (`SchoolController.CreateStudent`, `StudentRequest.NotifyParents`, null = yes; the wizard falls back to wa.me links via `GET whatsapp/admission/{id}`). Queued in `WhatsAppMessages`, sent by `WhatsAppSender`
-(kick) + the 2-minute school-day run, 3 tries; receipt PDF (`WhatsAppAttachReceipt`) / pending invoices as one PDF (`WhatsAppAttachInvoice`, `FeeInvoiceIds`) attached when the template has a document header. Not connected → "Send" on the receipt window and
-each student with fees (nothing pending = the latest receipt) opens that parent's chat with the text typed (`whatsAppChatUrl`); nothing is queued.
+(kick) + the 2-minute school-day run, 3 tries; receipt PDF (`WhatsAppAttachReceipt`) / pending invoices as one PDF (`WhatsAppAttachInvoice`, `FeeInvoiceIds`) attached when the template has a document header. "Send" / "Remind" pressed in the office (`byOffice`, `WhatsAppMessage.ByOffice`)
+always sends straight from the connected number, even with "Send automatically" off (that switch is only for messages nobody presses Send for); connected without
+that template = a hint, never WhatsApp Web. Only a school that is NOT connected gets the parent's chat with the text typed (`whatsAppChatUrl`); nothing is queued.
+Delivery status: Meta's webhook `GET/POST /api/whatsapp/webhook` (`WhatsAppWebhookController`; signed with the school's Meta App secret, SecretBox; verify token
+derived from `Jwt:Key` + company, so rotating JWT_SECRET_KEY changes it) sets `DeliveredAt` / `ReadAt`, or Failed with the reason (then the SMS fallback); `Status` stays "Sent".
 India SMS to parents (MSG91; `SmsController` `api/school/sms`, `Services/SmsNotices.cs`, `Msg91.cs`, same two pages): each
 school's OWN MSG91 auth key (SecretBox) + MSG91 template IDs linked to DLT templates; mode `SmsMode` Off / Fallback (only when WhatsApp
 can't deliver: not connected, no WhatsApp template for that kind, failed for good, or skipped because switched off — one SMS per WhatsApp

@@ -99,6 +99,16 @@ public sealed partial class WhatsAppNotices
         return token == null ? null : new WhatsAppAccount(s.WhatsAppPhoneNumberId, token);
     }
 
+    // ── Delivery reports (Meta's webhook) ──
+
+    private const string AppSecretPurpose = "whatsapp-app-secret";
+    public string EncryptAppSecret(string value) => SecretBox.Encrypt(value, _secret, AppSecretPurpose);
+    public string? AppSecret(CompanySettings s) => SecretBox.TryDecrypt(s.WhatsAppAppSecretEncrypted, _secret, AppSecretPurpose);
+
+    /// <summary>The "Verify token" the school types in Meta beside the webhook address: always the same for a company, nothing to store.</summary>
+    public string VerifyToken => Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(_secret), System.Text.Encoding.UTF8.GetBytes("whatsapp-verify|" + (_tenant.Tenant?.Slug ?? ""))))[..32].ToLowerInvariant();
+
     public string Encrypt(string token) => SecretBox.Encrypt(token, _secret, TokenPurpose);
     public bool CanStoreSecrets => !string.IsNullOrEmpty(_secret);
 
@@ -120,21 +130,29 @@ public sealed partial class WhatsAppNotices
     /// <summary>This kind of message goes out automatically on WhatsApp or by SMS.</summary>
     public bool Reaches(CompanySettings s, string kind) => Sends(s, kind) || SmsMode(s, kind) != SmsNotices.Off;
 
+    /// <summary>"Send" pressed in the office can send this on WhatsApp: connected and the template named (the automatic switch doesn't matter).</summary>
+    public bool CanSend(CompanySettings s, string kind) => IsIndia(s) && Account(s) != null && TemplateFor(s, kind) != null;
+
+    /// <summary>"Send" pressed in the office reaches the parents on WhatsApp or by SMS.</summary>
+    public bool CanReach(CompanySettings s, string kind) => CanSend(s, kind) || SmsMode(s, kind) != SmsNotices.Off;
+
+    private bool Reaches(CompanySettings s, string kind, bool byOffice) => byOffice ? CanReach(s, kind) : Reaches(s, kind);
+
     private string SmsMode(CompanySettings s, string kind) => _sms?.ModeFor(s, kind) ?? SmsNotices.Off;
 
     // ════════════════════════════ Money received ════════════════════════════
 
     /// <summary>A Fee Collection receipt (or a whole family receipt) — counter or online.</summary>
-    public async Task<WhatsAppQueued> QueueReceiptAsync(int? receiptId, string? familyNo, string by)
+    public async Task<WhatsAppQueued> QueueReceiptAsync(int? receiptId, string? familyNo, string by, bool byOffice = false)
     {
         try
         {
             var s = await SettingsAsync();
-            if (!Reaches(s, WhatsAppMessage.KindReceipt)) return WhatsAppQueued.None;
+            if (!Reaches(s, WhatsAppMessage.KindReceipt, byOffice)) return WhatsAppQueued.None;
             var msg = await ReceiptMessageAsync(s, receiptId, familyNo);
             if (msg == null) return WhatsAppQueued.None;
             return await QueueAsync(s, WhatsAppMessage.KindReceipt, msg.Value.studentIds, msg.Value.values, by,
-                msg.Value.reference, msg.Value.firstReceiptId, familyNo, attach: s.WhatsAppAttachReceipt);
+                msg.Value.reference, msg.Value.firstReceiptId, familyNo, attach: s.WhatsAppAttachReceipt, byOffice: byOffice);
         }
         catch (Exception ex)
         {
@@ -191,14 +209,14 @@ public sealed partial class WhatsAppNotices
 
     // ════════════════════════════ Fees pending ════════════════════════════
 
-    /// <summary>One invoice sent to parents or reminded (Fees → Invoices); paid ones are skipped.</summary>
+    /// <summary>One invoice sent to parents or reminded by the office (Fees → Invoices); paid ones are skipped.</summary>
     public async Task<WhatsAppQueued> QueueInvoiceDueAsync(FeeInvoice inv, string by, bool reminder)
     {
         try
         {
             if (inv.Balance <= 0 || inv.Status == FeeInvoice.Void) return WhatsAppQueued.None;
             var s = await SettingsAsync();
-            if (!Reaches(s, WhatsAppMessage.KindDue)) return WhatsAppQueued.None;
+            if (!CanReach(s, WhatsAppMessage.KindDue)) return WhatsAppQueued.None;
             var country = Countries.For(s.Country);
             var values = new[]
             {
@@ -207,7 +225,7 @@ public sealed partial class WhatsAppNotices
             };
             return await QueueAsync(s, WhatsAppMessage.KindDue, new[] { inv.StudentId }, values, by,
                 reminder ? "Reminder " + inv.InvoiceNo : inv.InvoiceNo, null, null, attach: false, checkGap: reminder,
-                invoiceIds: s.WhatsAppAttachInvoice ? new[] { inv.Id } : null);
+                invoiceIds: s.WhatsAppAttachInvoice ? new[] { inv.Id } : null, byOffice: true);
         }
         catch (Exception ex)
         {
@@ -223,7 +241,7 @@ public sealed partial class WhatsAppNotices
     public async Task<WhatsAppQueued> QueueRemindersAsync(IReadOnlyCollection<int> studentIds, string scope, string by)
     {
         var s = await SettingsAsync();
-        if (!Reaches(s, WhatsAppMessage.KindDue)) return WhatsAppQueued.None;
+        if (!CanReach(s, WhatsAppMessage.KindDue)) return WhatsAppQueued.None;
         var country = Countries.For(s.Country);
         var today = Today(s);
         int queued = 0, noPhone = 0, already = 0, students = 0, sms = 0;
@@ -231,7 +249,7 @@ public sealed partial class WhatsAppNotices
         {
             var values = new[] { "", SchoolName(s), country.Money(due.Amount), due.Name, WhenText(due.Oldest, today) };
             var r = await QueueAsync(s, WhatsAppMessage.KindDue, new[] { due.StudentId }, values, by, "Reminder", null, null,
-                attach: false, checkGap: true, kick: false, invoiceIds: s.WhatsAppAttachInvoice ? due.InvoiceIds : null);
+                attach: false, checkGap: true, kick: false, invoiceIds: s.WhatsAppAttachInvoice ? due.InvoiceIds : null, byOffice: true);
             queued += r.Queued; noPhone += r.NoPhone; already += r.AlreadySent; sms += r.Sms;
             if (r.Queued > 0 || r.Sms > 0) students++;
         }
@@ -290,16 +308,16 @@ public sealed partial class WhatsAppNotices
     /// A new child was admitted (New admission / Add child): welcome message to the parents linked to the
     /// child. Never undoes the admission; an inactive child gets nothing.
     /// </summary>
-    public async Task<WhatsAppQueued> QueueAdmissionAsync(int studentId, string by)
+    public async Task<WhatsAppQueued> QueueAdmissionAsync(int studentId, string by, bool byOffice = false)
     {
         try
         {
             var s = await SettingsAsync();
-            if (!Reaches(s, WhatsAppMessage.KindAdmission)) return WhatsAppQueued.None;
+            if (!Reaches(s, WhatsAppMessage.KindAdmission, byOffice)) return WhatsAppQueued.None;
             var msg = await AdmissionMessageAsync(s, studentId);
             if (msg == null) return WhatsAppQueued.None;
             return await QueueAsync(s, WhatsAppMessage.KindAdmission, new[] { studentId }, msg.Value.values, by,
-                msg.Value.reference, null, null, attach: false);
+                msg.Value.reference, null, null, attach: false, byOffice: byOffice);
         }
         catch (Exception ex)
         {
@@ -403,10 +421,10 @@ public sealed partial class WhatsAppNotices
 
     private async Task<WhatsAppQueued> QueueAsync(CompanySettings s, string kind, IReadOnlyCollection<int> studentIds, string[] values,
         string by, string? reference, int? receiptId, string? familyNo, bool attach, bool checkGap = false, bool kick = true,
-        IReadOnlyList<int>? invoiceIds = null)
+        IReadOnlyList<int>? invoiceIds = null, bool byOffice = false)
     {
         // WhatsApp when it sends this message; SMS instead when it doesn't (or as well, "Both")
-        var wa = Sends(s, kind);
+        var wa = byOffice ? CanSend(s, kind) : Sends(s, kind);
         var smsMode = SmsMode(s, kind);
         var template = wa ? TemplateFor(s, kind)! : "";
         var (recipients, noPhone) = await RecipientsAsync(studentIds);
@@ -441,7 +459,7 @@ public sealed partial class WhatsAppNotices
                 FeeReceiptId = attach && familyNo == null ? receiptId : null,
                 FamilyReceiptNo = attach ? familyNo : null,
                 FeeInvoiceIds = invoiceIds is { Count: > 0 } ? string.Join(",", invoiceIds.Take(MaxInvoicesInPdf)) : null,
-                Reference = reference == null ? null : Cut(reference, 60), CreatedByName = Cut(by, 150)
+                Reference = reference == null ? null : Cut(reference, 60), CreatedByName = Cut(by, 150), ByOffice = byOffice
             });
             queued++;
         }
@@ -461,11 +479,14 @@ public sealed partial class WhatsAppNotices
     {
         var m = await _db.WhatsAppMessages.FirstOrDefaultAsync(x => x.Id == id) ?? throw new KeyNotFoundException("Message not found.");
         if (m.Status is not (WhatsAppMessage.Failed or WhatsAppMessage.Skipped)) return "Only a message that failed can be sent again.";
-        if (!AutoOn(await SettingsAsync())) return "Connect WhatsApp and switch it on first.";
+        if (Account(await SettingsAsync()) == null) return "Connect WhatsApp first (Master → WhatsApp & SMS).";
         m.Status = WhatsAppMessage.Queued;
         m.Attempts = 0;
         m.NextTryAt = null;
         m.Error = null;
+        m.ByOffice = true;
+        m.ProviderMessageId = null;   // a late report about the old try no longer counts
+        m.DeliveredAt = m.ReadAt = null;
         await _db.SaveChangesAsync();
         Kick();
         return null;
@@ -493,16 +514,18 @@ public sealed partial class WhatsAppNotices
 
             var s = await SettingsAsync();
             SchoolClock.UseCountry(s.Country);
-            var account = IsIndia(s) && s.WhatsAppEnabled ? Account(s) : null;
-            if (account == null)
+            var account = IsIndia(s) ? Account(s) : null;
+            if (account == null || !s.WhatsAppEnabled)
             {
-                // Switched off / disconnected meanwhile: don't send them later by surprise
-                var waiting = await _db.WhatsAppMessages.IgnoreQueryFilters().Where(m => m.Status == WhatsAppMessage.Queued).ToListAsync(ct);
+                // Switched off / disconnected meanwhile: don't send them later by surprise. Off only stops the
+                // automatic ones: what the office sent itself still goes
+                var waiting = await _db.WhatsAppMessages.IgnoreQueryFilters()
+                    .Where(m => m.Status == WhatsAppMessage.Queued && (account == null || !m.ByOffice)).ToListAsync(ct);
                 foreach (var m in waiting) { m.Status = WhatsAppMessage.Skipped; m.Error = "WhatsApp was switched off or disconnected before it was sent."; }
                 await _db.SaveChangesAsync(ct);
                 // "Only when WhatsApp can't deliver": these go by SMS instead
                 if (_sms != null) foreach (var m in waiting) await _sms.FallbackAsync(s, m);
-                return 0;
+                if (account == null) return 0;
             }
 
             var media = new Dictionary<string, (string id, string name)?>();
@@ -597,7 +620,56 @@ public sealed partial class WhatsAppNotices
         return hit;
     }
 
-    /// <summary>Sends one message now with made-up values (settings → "Send a test").</summary>
+    // ════════════════════════════ Delivery reports ════════════════════════════
+
+    /// <summary>
+    /// Meta's reports about messages it had accepted: reached the phone, read, or failed (then the message is
+    /// Failed with Meta's reason, and goes by SMS when that is set up). Reports can come twice or out of order.
+    /// </summary>
+    public async Task HandleDeliveriesAsync(IReadOnlyList<WhatsAppDelivery> reports, CancellationToken ct = default)
+    {
+        reports = reports.Where(r => r.Status is WhatsAppDelivery.Delivered or WhatsAppDelivery.Read or WhatsAppDelivery.Failed).ToList();
+        if (reports.Count == 0) return;
+        var ids = reports.Select(r => r.MessageId).Distinct().ToList();
+        Task<List<WhatsAppMessage>> FindAsync() => _db.WhatsAppMessages.IgnoreQueryFilters()
+            .Where(m => m.ProviderMessageId != null && ids.Contains(m.ProviderMessageId)).ToListAsync(ct);
+        var rows = await FindAsync();
+        if (ids.Any(id => rows.All(m => m.ProviderMessageId != id) && !WhatsAppTests.Knows(id)))
+        {
+            // The report can be faster than saving the message's id
+            await Task.Delay(1500, ct);
+            rows = await FindAsync();
+        }
+
+        var failed = new List<WhatsAppMessage>();
+        foreach (var r in reports)
+        {
+            WhatsAppTests.Report(r);
+            var m = rows.FirstOrDefault(x => x.ProviderMessageId == r.MessageId);
+            if (m == null) continue;
+            if (r.Status == WhatsAppDelivery.Failed)
+            {
+                if (m.Status != WhatsAppMessage.Sent || m.DeliveredAt != null) continue;
+                m.Status = WhatsAppMessage.Failed;
+                m.Error = Cut(r.Error ?? "WhatsApp could not deliver it.", 500);
+                failed.Add(m);
+            }
+            else
+            {
+                m.DeliveredAt ??= r.At;
+                if (r.Status == WhatsAppDelivery.Read) m.ReadAt ??= r.At;
+            }
+        }
+        var s = await SettingsAsync();
+        if (s.WhatsAppWebhookAt == null || s.WhatsAppWebhookAt < DateTime.UtcNow.AddHours(-1)) s.WhatsAppWebhookAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        var sms = false;
+        if (_sms != null) foreach (var m in failed) sms |= await _sms.FallbackAsync(s, m);
+        if (sms) Kick();
+    }
+
+    /// <summary>Sends one message now with made-up values (settings → "Send a test"); returns Meta's message id.</summary>
     public async Task<string> SendTestAsync(CompanySettings s, string kind, string phone, CancellationToken ct = default)
     {
         var account = Account(s) ?? throw new WhatsAppException("Connect WhatsApp first.");
@@ -613,7 +685,9 @@ public sealed partial class WhatsAppNotices
         (string, string)? doc = null;
         if (kind == WhatsAppMessage.KindReceipt && s.WhatsAppAttachReceipt || kind == WhatsAppMessage.KindDue && s.WhatsAppAttachInvoice)
             doc = (await _api.UploadPdfAsync(account, TestPdf(), "TEST-0001.pdf", ct), "TEST-0001.pdf");
-        return await _api.SendTemplateAsync(account, phone, template, s.WhatsAppLanguage, values, doc, ct);
+        var id = await _api.SendTemplateAsync(account, phone, template, s.WhatsAppLanguage, values, doc, ct);
+        WhatsAppTests.Add(id);
+        return id;
     }
 
     /// <summary>A one-page PDF for the test message's document header.</summary>
@@ -738,4 +812,36 @@ public sealed class WhatsAppSender : BackgroundService, IWhatsAppKick
             }
         }
     }
+}
+
+/// <summary>
+/// Test messages of the last day and what Meta reported about them, so the settings page can say whether a test
+/// arrived. Only in memory: a test isn't about a child, so it isn't in the message log.
+/// </summary>
+public static class WhatsAppTests
+{
+    private sealed record Test(DateTime SentAt, WhatsAppDelivery? Last);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Test> Tests = new();
+
+    public static void Add(string id)
+    {
+        var old = DateTime.UtcNow.AddDays(-1);
+        foreach (var t in Tests.Where(t => t.Value.SentAt < old)) Tests.TryRemove(t.Key, out _);
+        if (id.Length > 0) Tests.TryAdd(id, new Test(DateTime.UtcNow, null));
+    }
+
+    public static bool Knows(string id) => Tests.ContainsKey(id);
+
+    public static void Report(WhatsAppDelivery r)
+    {
+        while (Tests.TryGetValue(r.MessageId, out var t))
+        {
+            // "delivered" after "read" doesn't take it back
+            if (t.Last?.Status == WhatsAppDelivery.Read) return;
+            if (Tests.TryUpdate(r.MessageId, t with { Last = r }, t)) return;
+        }
+    }
+
+    /// <summary>The last report about a test, or null when there is none yet.</summary>
+    public static WhatsAppDelivery? Find(string id) => Tests.TryGetValue(id, out var t) ? t.Last : null;
 }

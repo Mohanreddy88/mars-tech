@@ -847,6 +847,10 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("WhatsAppAppSecretEncrypted")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<bool>("WhatsAppAttachInvoice")
                         .HasColumnType("boolean");
 
@@ -893,6 +897,9 @@ namespace HrmsApi.Migrations
                     b.Property<string>("WhatsAppVerifiedName")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("WhatsAppWebhookAt")
+                        .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
 
@@ -4742,6 +4749,9 @@ namespace HrmsApi.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ByOffice")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -4749,6 +4759,9 @@ namespace HrmsApi.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("Error")
                         .HasMaxLength(500)
@@ -4800,6 +4813,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<string>("Reference")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
@@ -4828,6 +4844,8 @@ namespace HrmsApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("ProviderMessageId");
 
                     b.HasIndex("Reference");
 
