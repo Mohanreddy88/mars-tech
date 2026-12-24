@@ -432,3 +432,13 @@ form textarea { min-height: 120px; resize: vertical; }
   .slider-nav { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .slider-track { scroll-behavior: auto; } .slide-card { transition: none; } }
+
+/* Privacy policy, data deletion */
+.legal-text { max-width: 820px; }
+.legal-text h2 { font-size: 1.4rem; margin-top: 32px; }
+.legal-text h3 { font-size: 1.05rem; margin-top: 18px; }
+.legal-text ul, .legal-text ol { padding-left: 22px; margin: 0 0 14px; }
+.legal-text ul { list-style: disc; }
+.legal-text ol { list-style: decimal; }
+.legal-text li { margin-bottom: 6px; }
+.legal-text a { color: var(--blue); text-decoration: underline; }
