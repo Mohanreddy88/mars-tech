@@ -51,6 +51,11 @@ public class WhatsAppMessage
     public int       Attempts         { get; set; }
     /// <summary>Meta's "wamid.…" once accepted.</summary>
     public string?   ProviderMessageId { get; set; }
+    /// <summary>Reached the parent's phone / was read, as Meta reported to our webhook (null = not known). Status stays <see cref="Sent"/>.</summary>
+    public DateTime? DeliveredAt      { get; set; }
+    public DateTime? ReadAt           { get; set; }
+    /// <summary>Someone in the office pressed Send: goes out even when "Send automatically" is off.</summary>
+    public bool      ByOffice         { get; set; }
     public string?   Error            { get; set; }
     public string    CreatedByName    { get; set; } = string.Empty;
     public DateTime  CreatedAt        { get; set; } = DateTime.UtcNow;

@@ -1138,6 +1138,7 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.StudentId);
             e.HasIndex(x => x.Reference);   // a receipt's messages
+            e.HasIndex(x => x.ProviderMessageId);   // delivery reports
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 

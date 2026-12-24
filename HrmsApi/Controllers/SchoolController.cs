@@ -564,7 +564,8 @@ public class SchoolController : ControllerBase
         // e.g. when typing in children who joined long ago). Never fails the admission.
         var whatsApp = WhatsAppQueued.None;
         if (india && req.NotifyParents != false && _whatsApp != null)
-            whatsApp = await _whatsApp.QueueAdmissionAsync(s.Id, (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office");
+            whatsApp = await _whatsApp.QueueAdmissionAsync(s.Id, (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office",
+                byOffice: req.NotifyParents == true);
         return Ok(new { s.Id, s.AdmissionNo, whatsAppQueued = whatsApp.Queued, smsQueued = whatsApp.Sms });
     }
 

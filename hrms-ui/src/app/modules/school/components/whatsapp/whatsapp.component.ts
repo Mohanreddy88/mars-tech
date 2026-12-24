@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -7,7 +7,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 import {
   MessageChannel, SMS_WHY_LABELS, SmsMode, SmsSettings, SmsTemplateHelp,
   WHATSAPP_KIND_LABELS, WHATSAPP_STATUS_LABELS, WhatsAppKind, WhatsAppMessageList, WhatsAppMessageRow, WhatsAppService,
-  WhatsAppSettings, WhatsAppStatus, WhatsAppTemplateHelp
+  WhatsAppSettings, WhatsAppState, WhatsAppTemplateHelp, whatsAppState, whatsAppTone
 } from '../../../../core/services/whatsapp.service';
 
 /**
@@ -17,8 +17,9 @@ import {
  *   • Master → WhatsApp & SMS (head office, once): connect the school's own WhatsApp Business number (Meta), the
  *     approved template names (with the wording to use), switch it on, send a test; and SMS (the school's own
  *     MSG91 account, DLT templates): only when WhatsApp can't deliver, or always as well.
- * The app's own notifications don't change; WhatsApp comes on top. Not connected: the office sends each
- * message from Fee Collection, straight into the parent's chat.
+ * The app's own notifications don't change; WhatsApp comes on top. "Send" in the office always goes straight from the
+ * connected number; "Send automatically" is only for messages nobody presses Send for. Not connected: Send opens the parent's chat.
+ * Delivery status: Meta reports delivered / read / failed to our webhook (needs the Meta app's App secret).
  */
 @Component({
   selector: 'app-whatsapp',
@@ -27,7 +28,7 @@ import {
   templateUrl: './whatsapp.component.html',
   styleUrls: ['../../school-shared.scss', '../online-payments/online-payments.component.scss', './whatsapp.component.scss']
 })
-export class WhatsAppComponent implements OnInit {
+export class WhatsAppComponent implements OnInit, OnDestroy {
   private wa = inject(WhatsAppService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
@@ -36,8 +37,10 @@ export class WhatsAppComponent implements OnInit {
   readonly kindLabels = WHATSAPP_KIND_LABELS;
   readonly statusLabels = WHATSAPP_STATUS_LABELS;
   readonly whyLabels = SMS_WHY_LABELS;
-  readonly statuses: { key: WhatsAppStatus | ''; label: string }[] = [
-    { key: '', label: 'All' }, { key: 'Sent', label: 'Sent' }, { key: 'Failed', label: 'Failed' },
+  readonly state = whatsAppState;
+  readonly tone = whatsAppTone;
+  readonly statuses: { key: WhatsAppState | ''; label: string }[] = [
+    { key: '', label: 'All' }, { key: 'Sent', label: 'Sent' }, { key: 'Delivered', label: 'Delivered' }, { key: 'Failed', label: 'Failed' },
     { key: 'Queued', label: 'Waiting' }, { key: 'Skipped', label: 'Not sent' }
   ];
 
@@ -64,6 +67,14 @@ export class WhatsAppComponent implements OnInit {
   testKind: WhatsAppKind = 'Receipt';
   testPhone = '';
   testing = false;
+  /** The last test: accepted, then what Meta reported. */
+  testResult: { tone: 'info' | 'ok' | 'bad'; text: string; waiting: boolean } | null = null;
+
+  // Delivery status (Meta's webhook)
+  appSecret = '';
+  editingWebhook = false;
+  webhookSaving = false;
+  webhookError = '';
 
   // SMS (MSG91)
   sms: SmsSettings | null = null;
@@ -85,7 +96,7 @@ export class WhatsAppComponent implements OnInit {
   list: WhatsAppMessageList | null = null;
   channel: MessageChannel | '' = '';
   loadingList = true;
-  status: WhatsAppStatus | '' = '';
+  status: WhatsAppState | '' = '';
   q = '';
   /** channel + id of the message being sent again. */
   busyId: string | null = null;
@@ -244,7 +255,7 @@ export class WhatsAppComponent implements OnInit {
       next: s => {
         this.formSaving = false;
         this.useSettings(s);
-        this.toast.success('Saved', s.enabled ? 'Parents now get WhatsApp messages automatically.' : 'Automatic WhatsApp messages are off.');
+        this.toast.success('Saved', s.enabled ? 'Parents now get WhatsApp messages automatically.' : 'Automatic messages are off; Send in the office still works.');
       },
       error: err => { this.formSaving = false; this.formError = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
     });
@@ -253,9 +264,55 @@ export class WhatsAppComponent implements OnInit {
   sendTest(): void {
     if (!this.testPhone.trim()) { this.toast.error('Test', 'Enter your mobile number.'); return; }
     this.testing = true;
+    this.testResult = null;
     this.wa.test(this.testKind, this.testPhone.trim()).subscribe({
-      next: r => { this.testing = false; this.toast.success('Test sent', r.message); this.cdr.markForCheck(); },
+      next: r => {
+        this.testing = false;
+        this.testResult = r.tracked
+          ? { tone: 'info', text: r.message + ' Waiting for the delivery report…', waiting: true }
+          : { tone: 'info', text: r.message + ' That doesn\'t mean it has arrived: set up "Delivery status" below to see that here.', waiting: false };
+        if (r.tracked) this.watchTest(r.id, 20);
+        this.cdr.markForCheck();
+      },
       error: err => { this.testing = false; this.toast.error('Test not sent', err?.error?.message ?? 'Could not send.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** Asks every 3 seconds what Meta reported about the test. */
+  private watchTest(id: string, tries: number): void {
+    clearTimeout(this.testTimer);
+    this.testTimer = setTimeout(() => this.wa.testStatus(id).subscribe({
+      next: r => {
+        if (r.status === 'failed') this.testResult = { tone: 'bad', text: 'Not delivered. ' + (r.error ?? ''), waiting: false };
+        else if (r.status) this.testResult = { tone: 'ok', text: r.status === 'read' ? 'Delivered and read.' : 'Delivered to the phone.', waiting: false };
+        else if (tries > 1) { this.watchTest(id, tries - 1); return; }
+        else this.testResult = { tone: 'info', waiting: false,
+          text: 'WhatsApp accepted it, but no delivery report came in a minute. The phone may be off or offline, or the webhook in Meta isn\'t set up yet (step 3 below: "messages").' };
+        this.cdr.markForCheck();
+      },
+      error: () => { this.testResult = null; this.cdr.markForCheck(); }
+    }), 3000);
+  }
+  private testTimer: ReturnType<typeof setTimeout> | undefined;
+  ngOnDestroy(): void { clearTimeout(this.testTimer); }
+
+  saveWebhook(off = false): void {
+    this.webhookError = '';
+    const secret = off ? '' : this.appSecret.trim();
+    if (off && !confirm('Switch delivery status off? Messages still go out; you only see "Sent".')) return;
+    if (!off && !/^[A-Za-z0-9]{32}$/.test(secret)) { this.webhookError = 'The App secret is 32 letters and numbers: Meta → your app → App settings → Basic → App secret → Show.'; return; }
+    this.webhookSaving = true;
+    this.wa.saveWebhook(secret).subscribe({
+      next: s => {
+        this.webhookSaving = false;
+        this.appSecret = '';
+        this.editingWebhook = false;
+        // Only this part: template names typed but not saved yet stay
+        if (this.settings) this.settings = { ...this.settings, tracked: s.tracked, webhookAt: s.webhookAt };
+        this.toast.success('Saved', off ? 'Delivery status is off.' : 'Now send a test to check that delivery reports come in.');
+        this.cdr.markForCheck();
+      },
+      error: err => { this.webhookSaving = false; this.webhookError = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
     });
   }
 
@@ -271,7 +328,7 @@ export class WhatsAppComponent implements OnInit {
     });
   }
 
-  setStatus(s: WhatsAppStatus | ''): void { this.status = s; this.loadList(); }
+  setStatus(s: WhatsAppState | ''): void { this.status = s; this.loadList(); }
   setChannel(c: MessageChannel | ''): void { this.channel = c; this.loadList(); }
 
   retry(m: WhatsAppMessageRow): void {
@@ -286,9 +343,5 @@ export class WhatsAppComponent implements OnInit {
       },
       error: err => { this.busyId = null; this.toast.error('WhatsApp', err?.error?.message ?? 'Could not send again.'); this.cdr.markForCheck(); }
     });
-  }
-
-  tone(s: WhatsAppStatus): string {
-    return s === 'Sent' ? 'ok' : s === 'Failed' ? 'bad' : s === 'Skipped' ? 'muted' : 'warn';
   }
 }

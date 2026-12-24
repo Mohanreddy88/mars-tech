@@ -92,6 +92,54 @@
             </button>
           </div>
           <div class="cell-sub mt-1">Save the template names first.</div>
+          @if (testResult; as t) {
+            <div class="alert py-2 mt-2 mb-0" [class.alert-info]="t.tone === 'info'" [class.alert-success]="t.tone === 'ok'" [class.alert-danger]="t.tone === 'bad'" role="status">
+              @if (t.waiting) { <span class="spinner-border spinner-border-sm me-1"></span> } {{ t.text }}
+            </div>
+          }
+          @if (settings.verifiedName === 'Test Number') {
+            <div class="alert alert-warning py-2 mt-2 mb-0"><strong>This is Meta's test number.</strong> It only reaches mobiles added to its list (developers.facebook.com → your app →
+              API setup → To → Manage phone number list). For all parents, connect the school's own number.</div>
+          }
+        </div>
+
+        <!-- Delivery status -->
+        <div class="webhook-box">
+          <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+            <strong>Delivery status</strong>
+            @if (settings.tracked && settings.webhookAt) { <span class="tag ok">Working</span> <span class="cell-sub">last report {{ settings.webhookAt | date: 'd MMM, h:mm a' }}</span> }
+            @else if (settings.tracked) { <span class="tag warn">Saved — no report yet</span> }
+            @else { <span class="tag muted">Not set up</span> }
+          </div>
+          <div class="cell-sub mb-2">Shows Delivered, Read or why a message failed. Without it "Sent" only means WhatsApp accepted the message.</div>
+          @if (!settings.tracked || editingWebhook || !settings.webhookAt) {
+            <ol class="cell-sub mb-2 ps-3">
+              <li>developers.facebook.com → your app → <strong>App settings → Basic</strong>: copy the <strong>App secret</strong> and save it here:
+                @if (settings.tracked && !editingWebhook) {
+                  <span class="tag ok">Saved</span> <button class="btn btn-sm btn-link p-0" (click)="editingWebhook = true">Change</button>
+                } @else {
+                  <div class="d-flex gap-2 flex-wrap my-1">
+                    <input class="search" type="password" [(ngModel)]="appSecret" maxlength="64" autocomplete="new-password" placeholder="App secret (32 characters)" aria-label="App secret" style="min-width: 240px" />
+                    <button class="btn btn-sm btn-primary" (click)="saveWebhook()" [disabled]="webhookSaving">
+                      @if (webhookSaving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save
+                    </button>
+                    @if (editingWebhook) { <button class="btn btn-sm btn-secondary" (click)="editingWebhook = false">Cancel</button> }
+                  </div>
+                  @if (webhookError) { <div class="text-danger">{{ webhookError }}</div> }
+                }
+              </li>
+              <li>Same app → <strong>WhatsApp → Configuration → Webhook → Edit</strong>, paste both, then "Verify and save":
+                <div class="copy-row"><span>Callback URL</span> <code>{{ settings.webhookUrl }}</code>
+                  <button class="btn btn-sm btn-link" (click)="copy(settings.webhookUrl)" title="Copy the callback URL"><i class="bi bi-clipboard"></i></button></div>
+                <div class="copy-row"><span>Verify token</span> <code>{{ settings.verifyToken }}</code>
+                  <button class="btn btn-sm btn-link" (click)="copy(settings.verifyToken)" title="Copy the verify token"><i class="bi bi-clipboard"></i></button></div>
+              </li>
+              <li>Under <strong>Webhook fields</strong>, subscribe to <strong>messages</strong>. Then send a test above.</li>
+            </ol>
+          } @else {
+            <button class="btn btn-sm btn-outline-primary" (click)="editingWebhook = true"><i class="bi bi-key"></i> Change</button>
+          }
+          @if (settings.tracked) { <button class="btn btn-sm btn-link text-danger" (click)="saveWebhook(true)">Switch off</button> }
         </div>
       }
     </section>
@@ -103,7 +151,7 @@
       <label class="switch-row">
         <input type="checkbox" [(ngModel)]="form.enabled" [disabled]="!settings.connected" />
         <span><strong>Send automatically</strong> — when money is received, when fees are sent or reminded, when a payment can't be confirmed, and when a new child is admitted.
-          The app's own notifications go out as before.</span>
+          The app's own notifications go out as before. <em>Off: messages go out only when someone in the office presses Send or Remind.</em></span>
       </label>
 
       @for (k of kinds; track k) {
@@ -252,12 +300,18 @@
   @if (list) {
     <div class="stat-tiles">
       <div class="stat-tile tone-green"><i class="bi bi-check2-all" aria-hidden="true"></i>
-        <div><div class="label">Sent, last 30 days</div><div class="value">{{ list.summary.sent }}</div></div></div>
+        <div><div class="label">Sent, last 30 days</div><div class="value">{{ list.summary.sent }}</div>
+          <div class="sub">{{ list.tracked ? list.summary.delivered + ' delivered · ' + list.summary.read + ' read' : 'accepted by WhatsApp' }}</div></div></div>
       <div class="stat-tile" [class.tone-red]="list.summary.failed > 0" [class.tone-blue]="list.summary.failed === 0"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
         <div><div class="label">Not delivered</div><div class="value">{{ list.summary.failed }}</div><div class="sub">failed or not sent</div></div></div>
       <div class="stat-tile tone-amber"><i class="bi bi-hourglass-split" aria-hidden="true"></i>
         <div><div class="label">Waiting</div><div class="value">{{ list.summary.waiting }}</div></div></div>
     </div>
+  }
+
+  @if (list && !list.tracked && settings.connected) {
+    <div class="alert alert-info py-2">"Sent" means WhatsApp accepted the message, not that it arrived. To see Delivered, Read or why it failed,
+      @if (canSetUp) { set up <a routerLink="/master/whatsapp">Delivery status in Master → WhatsApp &amp; SMS</a>. } @else { ask the head office to set up Delivery status. }</div>
   }
 
   <div class="filters-row">
@@ -302,7 +356,7 @@
                 <td><div class="wa-preview" [title]="m.preview">{{ m.preview }}</div>
                   @if (m.withPdf) { <div class="cell-sub"><i class="bi bi-file-earmark-pdf"></i> with {{ m.kind === 'Due' ? 'invoice' : 'receipt' }} PDF</div> }</td>
                 <td>
-                  <span class="tag" [ngClass]="tone(m.status)">{{ statusLabels[m.status] }}</span>
+                  <span class="tag" [ngClass]="tone(m)" [title]="m.readAt ? 'Read ' + (m.readAt | date: 'd MMM, h:mm a') : m.deliveredAt ? 'Delivered ' + (m.deliveredAt | date: 'd MMM, h:mm a') : ''">{{ statusLabels[state(m)] }}</span>
                   @if (m.error && m.status !== 'Sent') { <div class="cell-sub text-danger">{{ m.error }}</div> }
                   <div class="cell-sub">by {{ m.createdByName }}</div>
                 </td>

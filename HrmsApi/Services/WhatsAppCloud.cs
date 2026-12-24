@@ -11,6 +11,12 @@ public sealed record WhatsAppAccount(string PhoneNumberId, string AccessToken);
 /// <summary>The number Meta has for the Phone number ID.</summary>
 public sealed record WhatsAppNumberInfo(string DisplayNumber, string? VerifiedName);
 
+/// <summary>What Meta reported about a message it had accepted: "sent", "delivered", "read" or "failed" (with why).</summary>
+public sealed record WhatsAppDelivery(string MessageId, string Status, DateTime At, string? Error)
+{
+    public const string Delivered = "delivered", Read = "read", Failed = "failed";
+}
+
 /// <summary>Meta said no (bad token, template not approved, number not on WhatsApp) or couldn't be reached.</summary>
 public sealed class WhatsAppException(string message, bool retry = false, HttpStatusCode? status = null) : Exception(message)
 {
@@ -139,12 +145,22 @@ public sealed class WhatsAppCloudApi : IWhatsAppApi
             if (err.TryGetProperty("error_data", out var data)) details = Str(data, "details");
         }
         var retry = status is HttpStatusCode.TooManyRequests || (int)status >= 500 || code is 4 or 80007 or 130429 or 131000 or 131016 or 133004;
+        return new WhatsAppException(Explain(code, message, details) ?? $"WhatsApp answered {(int)status} ({status}).", retry, status);
+    }
+
+    /// <summary>A Meta error code in words the office understands, else Meta's own words; null = Meta said nothing.</summary>
+    private static string? Explain(int code, string? message, string? details)
+    {
         var text = code switch
         {
             190 => "The access token is not valid any more (it may have expired). Connect WhatsApp again with a permanent token.",
             10 or 200 => "The access token doesn't have permission to send from this number (give the system user whatsapp_business_messaging).",
             100 when (message ?? "").Contains("phone", StringComparison.OrdinalIgnoreCase) => "Check the Phone number ID (WhatsApp Manager → API setup).",
             131026 => "This number is not on WhatsApp (or can't receive messages).",
+            131049 => "WhatsApp chose not to deliver it to this person now (its limit on marketing messages). Make sure the template's category is Utility, or try again in a day.",
+            131050 => "This person has stopped marketing messages from the school on WhatsApp.",
+            131053 => "WhatsApp could not use the PDF.",
+            130472 => "WhatsApp did not deliver it (this person is in one of WhatsApp's own tests). Send it another way.",
             131030 => "Meta's test number can only send to numbers on its list: add this mobile in developers.facebook.com → your app → Try it out → To → Manage phone number list.",
             131047 => "More than 24 hours since the parent last wrote: only approved templates can be sent.",
             131051 => "This message type isn't supported.",
@@ -152,7 +168,7 @@ public sealed class WhatsAppCloudApi : IWhatsAppApi
             132001 => "The template doesn't exist in this language, or isn't approved yet. Check its name and language.",
             132005 => "A value is too long for the template.",
             132007 => "The template was paused or rejected by WhatsApp.",
-            132012 => "The template's header doesn't match (tick \"attach the PDF\" only when the template has a Document header, and always when it has one).",
+            132012 or 132018 => "The template's header doesn't match (tick \"attach the PDF\" only when the template has a Document header, and always when it has one).",
             133010 => "This phone number isn't registered with the WhatsApp Cloud API yet.",
             131042 => "There's a payment problem on the WhatsApp Business account (Meta Business → Billing).",
             131031 => "The WhatsApp Business account is locked or restricted.",
@@ -161,9 +177,43 @@ public sealed class WhatsAppCloudApi : IWhatsAppApi
         if (text == null)
         {
             var raw = string.IsNullOrWhiteSpace(details) ? message : $"{message} — {details}";
-            text = string.IsNullOrWhiteSpace(raw) ? $"WhatsApp answered {(int)status} ({status})." : "WhatsApp: " + raw;
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            text = "WhatsApp: " + raw;
         }
-        if (text.Length > 480) text = text[..479] + "…";
-        return new WhatsAppException(text, retry, status);
+        return text.Length > 480 ? text[..479] + "…" : text;
+    }
+
+    /// <summary>
+    /// The delivery reports in a webhook call (entry[].changes[].value.statuses[]); parents' own messages and
+    /// anything else are ignored.
+    /// </summary>
+    public static List<WhatsAppDelivery> ParseDeliveries(JsonElement root)
+    {
+        static IEnumerable<JsonElement> Items(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+                ? v.EnumerateArray() : Enumerable.Empty<JsonElement>();
+
+        var list = new List<WhatsAppDelivery>();
+        foreach (var change in Items(root, "entry").SelectMany(e => Items(e, "changes")))
+        {
+            if (change.ValueKind != JsonValueKind.Object || !change.TryGetProperty("value", out var value)) continue;
+            foreach (var st in Items(value, "statuses"))
+            {
+                if (Str(st, "id") is not { Length: > 0 } id || Str(st, "status") is not { } state) continue;
+                var at = long.TryParse(Str(st, "timestamp"), out var unix) && unix is > 0 and < 253402300800
+                    ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime : DateTime.UtcNow;
+                string? error = null;
+                if (state == WhatsAppDelivery.Failed)
+                {
+                    var err = Items(st, "errors").FirstOrDefault();
+                    var code = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("code", out var c)
+                               && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var n) ? n : 0;
+                    var details = err.ValueKind == JsonValueKind.Object && err.TryGetProperty("error_data", out var data) ? Str(data, "details") : null;
+                    error = Explain(code, Str(err, "message") ?? Str(err, "title"), details) ?? "WhatsApp could not deliver it.";
+                }
+                list.Add(new WhatsAppDelivery(id, state, at, error));
+            }
+        }
+        return list;
     }
 }

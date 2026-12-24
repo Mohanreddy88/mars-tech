@@ -6,6 +6,8 @@ import { environment } from '../../../environments/environment';
 // ── WhatsApp messages to parents about fees and new admissions (India): the school's own WhatsApp Business number ──
 
 export type WhatsAppKind = 'Receipt' | 'Due' | 'NotConfirmed' | 'Admission';
+/** What the office sees: "Sent" = WhatsApp accepted it; "Delivered" / "Read" come from Meta's delivery reports. */
+export type WhatsAppState = WhatsAppStatus | 'Delivered' | 'Read';
 export type WhatsAppStatus = 'Queued' | 'Sending' | 'Sent' | 'Failed' | 'Skipped';
 
 export interface WhatsAppTemplateHelp {
@@ -29,6 +31,11 @@ export interface WhatsAppSettings {
   dueTemplate: string | null;
   notConfirmedTemplate: string | null;
   admissionTemplate: string | null;
+  /** Delivery reports: typed in Meta → WhatsApp → Configuration. `tracked` = the App secret is saved; `webhookAt` = last report received. */
+  webhookUrl: string;
+  verifyToken: string;
+  tracked: boolean;
+  webhookAt: string | null;
   attachReceipt: boolean;
   /** "Fees pending" goes with the pending invoices as a PDF. */
   attachInvoice: boolean;
@@ -58,10 +65,14 @@ export interface WhatsAppMessageRow {
   studentId: number;
   studentName: string;
   withPdf: boolean;
+  deliveredAt: string | null;
+  readAt: string | null;
 }
 
 export interface WhatsAppMessageList {
-  summary: { sent: number; failed: number; waiting: number };
+  /** Delivery reports are set up (else "Sent" only means WhatsApp accepted it). */
+  tracked: boolean;
+  summary: { delivered: number; read: number; sent: number; failed: number; waiting: number };
   messages: WhatsAppMessageRow[];
 }
 
@@ -79,15 +90,17 @@ export interface WhatsAppForStudent {
   kind: 'Due' | 'Receipt';
   receiptId: number | null;
   familyNo: string | null;
-  /** Sent from the school's connected number, without opening WhatsApp. */
+  /** "Send" sends it from the school's connected number, without opening WhatsApp. */
   auto: boolean;
+  /** Connected; with auto false the template name is missing. */
+  connected: boolean;
   /** Sent automatically with the invoice / receipt PDF. */
   withPdf: boolean;
   manual: WhatsAppManual[];
 }
 
 /**
- * The parent's own chat with the message typed. On a computer straight in WhatsApp Web, without
+ * Only for a school that hasn't connected WhatsApp: the parent's own chat with the message typed. On a computer straight in WhatsApp Web, without
  * wa.me's "Continue to chat / download WhatsApp" page; on a phone wa.me opens the app itself.
  */
 export function whatsAppChatUrl(m: { phone: string; text: string }): string {
@@ -137,10 +150,22 @@ export const WHATSAPP_KIND_LABELS: Record<WhatsAppKind, string> = {
   Admission: 'Admission confirmed'
 };
 
-export const WHATSAPP_STATUS_LABELS: Record<WhatsAppStatus, string> = {
+/** Queued / Sent / Failed…, or Delivered / Read once Meta reported it. */
+export function whatsAppState(m: WhatsAppMessageRow): WhatsAppState {
+  return m.status !== 'Sent' ? m.status : m.readAt ? 'Read' : m.deliveredAt ? 'Delivered' : 'Sent';
+}
+
+/** Tag colour (.tag.ok / .bad / .muted / .warn). */
+export function whatsAppTone(m: WhatsAppMessageRow): string {
+  return m.status === 'Sent' ? 'ok' : m.status === 'Failed' ? 'bad' : m.status === 'Skipped' ? 'muted' : 'warn';
+}
+
+export const WHATSAPP_STATUS_LABELS: Record<WhatsAppState, string> = {
   Queued: 'Waiting',
   Sending: 'Sending',
   Sent: 'Sent',
+  Delivered: 'Delivered',
+  Read: 'Read',
   Failed: 'Failed',
   Skipped: 'Not sent'
 };
@@ -162,8 +187,16 @@ export class WhatsAppService {
   }): Observable<WhatsAppSettings> {
     return this.http.put<WhatsAppSettings>(`${this.api}/settings`, s);
   }
-  test(kind: WhatsAppKind, phone: string): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${this.api}/test`, { kind, phone });
+  /** The Meta app's App secret, for delivery reports; empty = off. */
+  saveWebhook(appSecret: string): Observable<WhatsAppSettings> {
+    return this.http.put<WhatsAppSettings>(`${this.api}/webhook`, { appSecret });
+  }
+  test(kind: WhatsAppKind, phone: string): Observable<{ id: string; tracked: boolean; message: string }> {
+    return this.http.post<{ id: string; tracked: boolean; message: string }>(`${this.api}/test`, { kind, phone });
+  }
+  /** What Meta reported about a test; status null = nothing yet. */
+  testStatus(id: string): Observable<{ status: 'delivered' | 'read' | 'failed' | null; error: string | null }> {
+    return this.http.get<any>(`${this.api}/test`, { params: { id } });
   }
 
   // Messages
@@ -198,7 +231,7 @@ export class WhatsAppService {
   }
 
   // A receipt (Fee Collection)
-  receipt(receiptId: number | null, familyNo: string | null): Observable<{ auto: boolean; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[] }> {
+  receipt(receiptId: number | null, familyNo: string | null): Observable<{ auto: boolean; connected: boolean; tracked: boolean; withPdf: boolean; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[] }> {
     const params: Record<string, string> = {};
     if (familyNo) params['familyNo'] = familyNo; else if (receiptId) params['receiptId'] = String(receiptId);
     return this.http.get<any>(`${this.api}/receipt`, { params });
@@ -208,7 +241,7 @@ export class WhatsAppService {
   }
 
   // Admission confirmed (after a new admission)
-  admission(studentId: number): Observable<{ auto: boolean; reference: string; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[] }> {
+  admission(studentId: number): Observable<{ auto: boolean; connected: boolean; reference: string; messages: WhatsAppMessageRow[]; manual: WhatsAppManual[] }> {
     return this.http.get<any>(`${this.api}/admission/${studentId}`);
   }
   sendAdmission(studentId: number): Observable<WhatsAppQueued> {

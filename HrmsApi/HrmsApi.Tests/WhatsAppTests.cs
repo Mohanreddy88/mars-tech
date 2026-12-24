@@ -403,6 +403,121 @@ public class WhatsAppTests
         }
     }
 
+    // ── "Send" pressed in the office, and delivery reports ──
+
+    [Fact]
+    public async Task Send_in_the_office_goes_directly_even_when_automatic_is_off()
+    {
+        var (db, api, wa, _) = Setup(enabled: false);
+        var receipt = await CollectAsync(db, Lasya, new[] { 10 }, 2000);
+        (await wa.QueueReceiptAsync(receipt.Id, null, "Office")).Queued.Should().Be(0);                    // by itself: off
+        (await wa.QueueReceiptAsync(receipt.Id, null, "Office", byOffice: true)).Queued.Should().Be(1);    // pressed Send
+        (await wa.QueueRemindersAsync(new[] { Arjun }, FeeCallList.DueNow, "Office")).Queued.Should().Be(1);
+        // One that was waiting from before the switch went off is still not sent
+        db.WhatsAppMessages.Add(new WhatsAppMessage { StudentId = Arjun, Phone = "+919876543210", Template = "fee_receipt" });
+        db.SaveChanges();
+
+        await wa.ProcessQueuedAsync();
+        api.Sent.Should().HaveCount(2);
+        db.WhatsAppMessages.Count(m => m.Status == WhatsAppMessage.Skipped && !m.ByOffice).Should().Be(1);
+
+        // Not connected, or no template: can't
+        var s = db.CompanySettings.Single();
+        s.WhatsAppReceiptTemplate = null;
+        wa.CanSend(s, WhatsAppMessage.KindReceipt).Should().BeFalse();
+        s.WhatsAppPhoneNumberId = null;
+        wa.CanSend(s, WhatsAppMessage.KindDue).Should().BeFalse();
+    }
+
+    private static string Report(string id, string status, string extra = "") =>
+        "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\"," +
+        $"\"statuses\":[{{\"id\":\"{id}\",\"status\":\"{status}\",\"timestamp\":\"1798099200\",\"recipient_id\":\"919876543210\"{extra}}}]}}}}]}}]}}";
+
+    private static List<WhatsAppDelivery> Parse(string json) => WhatsAppCloudApi.ParseDeliveries(JsonDocument.Parse(json).RootElement);
+
+    [Fact]
+    public async Task Delivery_reports_mark_messages_delivered_read_or_failed()
+    {
+        var (db, _, wa, _) = Setup();
+        await wa.QueueRemindersAsync(new[] { Lasya, Arjun }, FeeCallList.DueNow, "Office");
+        await wa.ProcessQueuedAsync();
+        var first = db.WhatsAppMessages.OrderBy(m => m.Id).First();
+        var second = db.WhatsAppMessages.OrderBy(m => m.Id).Last();
+
+        // Out of order: read first, then delivered; a "failed" after that is ignored
+        await wa.HandleDeliveriesAsync(Parse(Report(first.ProviderMessageId!, "read")));
+        await wa.HandleDeliveriesAsync(Parse(Report(first.ProviderMessageId!, "delivered")));
+        await wa.HandleDeliveriesAsync(Parse(Report(first.ProviderMessageId!, "failed")));
+        first.Status.Should().Be(WhatsAppMessage.Sent);
+        first.DeliveredAt.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1798099200).UtcDateTime);
+        first.ReadAt.Should().NotBeNull();
+        db.CompanySettings.Single().WhatsAppWebhookAt.Should().NotBeNull();
+
+        await wa.HandleDeliveriesAsync(Parse(Report(second.ProviderMessageId!, "failed",
+            ",\"errors\":[{\"code\":131049,\"title\":\"x\",\"message\":\"y\"}]")));
+        second.Status.Should().Be(WhatsAppMessage.Failed);
+        second.Error.Should().Contain("marketing");
+
+        // Send again starts clean, so a late report about the old try can't touch it
+        (await wa.RetryAsync(second.Id)).Should().BeNull();
+        second.ProviderMessageId.Should().BeNull();
+        second.Status.Should().Be(WhatsAppMessage.Queued);
+    }
+
+    [Fact]
+    public void Webhook_calls_without_delivery_reports_are_ignored()
+    {
+        Parse("{}").Should().BeEmpty();
+        Parse("[1]").Should().BeEmpty();
+        Parse("{\"entry\":[{\"changes\":[{\"value\":{\"messages\":[{\"id\":\"wamid.in\",\"text\":{\"body\":\"hi\"}}]}}]}]}").Should().BeEmpty();
+        Parse(Report("wamid.z", "failed")).Single().Error.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task The_webhook_only_accepts_calls_signed_by_Meta()
+    {
+        var (db, _, wa, _) = Setup();
+        await wa.QueueRemindersAsync(new[] { Arjun }, FeeCallList.DueNow, "Office");
+        await wa.ProcessQueuedAsync();
+        var m = db.WhatsAppMessages.Single();
+        var body = Report(m.ProviderMessageId!, "delivered");
+        const string secret = "0123456789abcdef0123456789abcdef";
+
+        async Task<int?> Post(string signature)
+        {
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
+            http.Request.Headers["X-Hub-Signature-256"] = signature;
+            var ctl = new HrmsApi.Controllers.WhatsAppWebhookController(wa, Microsoft.Extensions.Logging.Abstractions.NullLogger<HrmsApi.Controllers.WhatsAppWebhookController>.Instance)
+                { ControllerContext = new() { HttpContext = http } };
+            return ((Microsoft.AspNetCore.Mvc.StatusCodeResult)await ctl.Receive()).StatusCode;
+        }
+
+        var good = "sha256=" + RazorpaySignature.Sign(body, secret);
+        (await Post(good)).Should().Be(401);   // no App secret saved
+        db.CompanySettings.Single().WhatsAppAppSecretEncrypted = wa.EncryptAppSecret(secret);
+        db.SaveChanges();
+        (await Post("")).Should().Be(401);
+        (await Post("sha256=" + RazorpaySignature.Sign(body, "another"))).Should().Be(401);
+        m.DeliveredAt.Should().BeNull();
+        (await Post(good)).Should().Be(200);
+        m.DeliveredAt.Should().NotBeNull();
+
+        var verify = new HrmsApi.Controllers.WhatsAppWebhookController(wa, Microsoft.Extensions.Logging.Abstractions.NullLogger<HrmsApi.Controllers.WhatsAppWebhookController>.Instance);
+        ((Microsoft.AspNetCore.Mvc.ContentResult)verify.Verify("subscribe", wa.VerifyToken, "12345")).Content.Should().Be("12345");
+        ((Microsoft.AspNetCore.Mvc.StatusCodeResult)verify.Verify("subscribe", "wrong", "12345")).StatusCode.Should().Be(403);
+    }
+
+    [Fact]
+    public async Task A_test_message_shows_what_Meta_reported()
+    {
+        var (db, _, wa, _) = Setup();
+        var id = await wa.SendTestAsync(db.CompanySettings.Single(), WhatsAppMessage.KindReceipt, "+919876543210");
+        await wa.HandleDeliveriesAsync(new[] { new WhatsAppDelivery(id, WhatsAppDelivery.Failed, DateTime.UtcNow, "why") });
+        HrmsApi.Services.WhatsAppTests.Find(id)!.Error.Should().Be("why");
+        HrmsApi.Services.WhatsAppTests.Find("wamid.unknown").Should().BeNull();
+    }
+
     // ── Fakes ──
 
     private sealed class FakeWhatsApp : IWhatsAppApi
@@ -427,7 +542,7 @@ public class WhatsAppTests
             if (Throw != null) throw Throw;
             account.AccessToken.Should().Be("EAAG-test-token-abcdefghijkl");
             Sent.Add((toE164, template, bodyValues, document));
-            return Task.FromResult($"wamid.{Sent.Count}");
+            return Task.FromResult($"wamid.{Guid.NewGuid():N}");
         }
     }
 

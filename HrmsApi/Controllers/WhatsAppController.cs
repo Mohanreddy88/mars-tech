@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using HrmsApi.Data;
 using HrmsApi.Models;
+using HrmsApi.Platform;
 using HrmsApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,10 +30,11 @@ public partial class WhatsAppController : ControllerBase
     private readonly WhatsAppNotices _wa;
     private readonly IWhatsAppApi _api;
     private readonly IAuditService _audit;
+    private readonly ITenantContext _tenant;
 
-    public WhatsAppController(HrmsDbContext db, WhatsAppNotices wa, IWhatsAppApi api, IAuditService audit)
+    public WhatsAppController(HrmsDbContext db, WhatsAppNotices wa, IWhatsAppApi api, IAuditService audit, ITenantContext tenant)
     {
-        _db = db; _wa = wa; _api = api; _audit = audit;
+        _db = db; _wa = wa; _api = api; _audit = audit; _tenant = tenant;
     }
 
     // ════════════════════════════ Settings (head office) ════════════════════════════
@@ -93,6 +95,8 @@ public partial class WhatsAppController : ControllerBase
         s.WhatsAppDisplayNumber = null;
         s.WhatsAppVerifiedName = null;
         s.WhatsAppConnectedAt = null;
+        s.WhatsAppAppSecretEncrypted = null;
+        s.WhatsAppWebhookAt = null;
         s.WhatsAppEnabled = false;
         s.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
@@ -138,6 +142,27 @@ public partial class WhatsAppController : ControllerBase
         return Ok(SettingsView(s));
     }
 
+    /// <summary>
+    /// PUT /api/school/whatsapp/webhook { appSecret } — the Meta app's App secret, so delivery reports are
+    /// accepted (<see cref="WhatsAppWebhookController"/>); empty = off. Stored encrypted, never shown again.
+    /// </summary>
+    [HttpPut("webhook")]
+    [HeadOfficeOnly]
+    public async Task<IActionResult> SaveWebhook([FromBody] WhatsAppWebhookRequest req)
+    {
+        if (!_wa.CanStoreSecrets) return BadRequest(new { message = "The server can't store the secret safely (no server secret configured)." });
+        var secret = (req.AppSecret ?? "").Trim();
+        if (secret.Length > 0 && !AppSecret().IsMatch(secret))
+            return BadRequest(new { message = "The App secret is 32 letters and numbers: Meta → your app → App settings → Basic → App secret → Show.", field = "appSecret" });
+        var s = await _wa.SettingsAsync();
+        s.WhatsAppAppSecretEncrypted = secret.Length == 0 ? null : _wa.EncryptAppSecret(secret);
+        s.WhatsAppWebhookAt = null;
+        s.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await Audit("Updated", secret.Length == 0 ? "WhatsApp delivery reports switched off" : "WhatsApp delivery reports set up (App secret saved)");
+        return Ok(SettingsView(s));
+    }
+
     /// <summary>POST /api/school/whatsapp/test { kind, phone } — sends that template now with made-up values.</summary>
     [HttpPost("test")]
     [HeadOfficeOnly]
@@ -149,10 +174,19 @@ public partial class WhatsAppController : ControllerBase
         if (phone == null) return BadRequest(new { message = error ?? "Enter the mobile number to send the test to.", field = "phone" });
         try
         {
-            await _wa.SendTestAsync(s, kind, phone, HttpContext.RequestAborted);
-            return Ok(new { message = $"Sent to {phone}. It should arrive within a minute." });
+            var id = await _wa.SendTestAsync(s, kind, phone, HttpContext.RequestAborted);
+            return Ok(new { id, tracked = _wa.AppSecret(s) != null, message = $"WhatsApp accepted the message for {phone}." });
         }
         catch (WhatsAppException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>GET /api/school/whatsapp/test?id= — what Meta reported about a test: "delivered", "read", "failed" (error) or nothing yet.</summary>
+    [HttpGet("test")]
+    [HeadOfficeOnly]
+    public IActionResult TestStatus([FromQuery] string id)
+    {
+        var r = WhatsAppTests.Find(id ?? "");
+        return Ok(new { status = r?.Status, error = r?.Error });
     }
 
     private object SettingsView(CompanySettings s)
@@ -173,6 +207,11 @@ public partial class WhatsAppController : ControllerBase
             dueTemplate = s.WhatsAppDueTemplate,
             notConfirmedTemplate = s.WhatsAppNotConfirmedTemplate,
             admissionTemplate = s.WhatsAppAdmissionTemplate,
+            // Delivery reports: what to type in Meta → WhatsApp → Configuration, and whether they come in
+            webhookUrl = OnlinePaymentsController.WebhookAddress(_tenant, Request, WhatsAppWebhookController.Path),
+            verifyToken = _wa.VerifyToken,
+            tracked = _wa.AppSecret(s) != null,
+            webhookAt = s.WhatsAppWebhookAt,
             attachReceipt = s.WhatsAppAttachReceipt,
             attachInvoice = s.WhatsAppAttachInvoice,
             templates = WhatsAppMessage.Kinds.Select(k => new
@@ -200,7 +239,9 @@ public partial class WhatsAppController : ControllerBase
         {
             var list = _db.WhatsAppMessages.AsNoTracking();
             if (!string.IsNullOrEmpty(status))
-                list = waiting ? list.Where(m => m.Status == WhatsAppMessage.Queued || m.Status == WhatsAppMessage.Sending) : list.Where(m => m.Status == status);
+                list = waiting ? list.Where(m => m.Status == WhatsAppMessage.Queued || m.Status == WhatsAppMessage.Sending)
+                    : status == "Delivered" ? list.Where(m => m.DeliveredAt != null)
+                    : list.Where(m => m.Status == status);
             if (term != null)
                 list = list.Where(m => m.Student.FullName.ToLower().Contains(term) || m.ParentName.ToLower().Contains(term)
                                        || (m.Reference != null && m.Reference.ToLower().Contains(term))
@@ -228,8 +269,11 @@ public partial class WhatsAppController : ControllerBase
         int N(params string[] st) => counts.Where(c => st.Contains(c.Key)).Sum(c => c.n);
         return Ok(new
         {
+            tracked = _wa.AppSecret(await _wa.SettingsAsync()) != null,
             summary = new
             {
+                delivered = await _db.WhatsAppMessages.CountAsync(m => m.CreatedAt >= since && m.DeliveredAt != null),
+                read = await _db.WhatsAppMessages.CountAsync(m => m.CreatedAt >= since && m.ReadAt != null),
                 sent = N(WhatsAppMessage.Sent), failed = N(WhatsAppMessage.Failed, WhatsAppMessage.Skipped),
                 waiting = N(WhatsAppMessage.Queued, WhatsAppMessage.Sending)
             },
@@ -240,15 +284,16 @@ public partial class WhatsAppController : ControllerBase
     /// <summary>One message in the log (WhatsApp or SMS). <c>Why</c>: for an SMS, why it went by SMS.</summary>
     public sealed record MessageRow(int Id, string Channel, string Kind, string Status, string ParentName, string Phone, string Preview,
         string? Reference, string? Error, int Attempts, DateTime CreatedAt, DateTime? SentAt, string CreatedByName, int StudentId,
-        string StudentName, bool WithPdf, string? Why);
+        string StudentName, bool WithPdf, string? Why, DateTime? DeliveredAt = null, DateTime? ReadAt = null);
 
     private static readonly System.Linq.Expressions.Expression<Func<WhatsAppMessage, MessageRow>> Row = m => new MessageRow(
         m.Id, "WhatsApp", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
-        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null || m.FeeInvoiceIds != null, null);
+        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null || m.FeeInvoiceIds != null, null,
+        m.DeliveredAt, m.ReadAt);
 
     private static readonly System.Linq.Expressions.Expression<Func<SmsMessage, MessageRow>> SmsRow = m => new MessageRow(
         m.Id, "SMS", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
-        m.CreatedByName, m.StudentId, m.Student.FullName, false, m.Why);
+        m.CreatedByName, m.StudentId, m.Student.FullName, false, m.Why, null, null);
 
     /// <summary>POST /api/school/whatsapp/messages/{id}/retry — a failed message again.</summary>
     [HttpPost("messages/{id:int}/retry")]
@@ -270,13 +315,16 @@ public partial class WhatsAppController : ControllerBase
         if (receiptId == null && string.IsNullOrWhiteSpace(familyNo)) return BadRequest(new { message = "Which receipt?" });
         var s = await _wa.SettingsAsync();
         var (reference, firstId) = await ReceiptRefAsync(receiptId, familyNo);
-        var auto = _wa.Sends(s, WhatsAppMessage.KindReceipt);
+        var auto = _wa.CanSend(s, WhatsAppMessage.KindReceipt);
         var messages = reference == null ? new List<MessageRow>() : await _db.WhatsAppMessages.AsNoTracking()
             .Where(m => m.Kind == WhatsAppMessage.KindReceipt && m.Reference == reference)
             .OrderByDescending(m => m.Id).Take(20).Select(Row).ToListAsync();
         return Ok(new
         {
             auto,
+            connected = _wa.Account(s) != null,
+            tracked = _wa.AppSecret(s) != null,
+            withPdf = s.WhatsAppAttachReceipt,
             messages,
             manual = await _wa.ComposeReceiptAsync(firstId, familyNo)
         });
@@ -287,10 +335,10 @@ public partial class WhatsAppController : ControllerBase
     public async Task<IActionResult> SendReceipt([FromBody] WhatsAppReceiptRequest req)
     {
         var s = await _wa.SettingsAsync();
-        if (!_wa.Reaches(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Automatic WhatsApp / SMS receipts are off. Send it to each parent from the receipt window instead." });
+        if (!_wa.CanReach(s, WhatsAppMessage.KindReceipt)) return BadRequest(new { message = "Connect WhatsApp (or SMS) and add the \"payment received\" template first (Master → WhatsApp & SMS)." });
         var (reference, firstId) = await ReceiptRefAsync(req.ReceiptId, req.FamilyNo);
         if (reference == null) throw new KeyNotFoundException("Receipt not found.");
-        var r = await _wa.QueueReceiptAsync(firstId, req.FamilyNo, await StaffNameAsync());
+        var r = await _wa.QueueReceiptAsync(firstId, req.FamilyNo, await StaffNameAsync(), byOffice: true);
         await Audit("Created", $"WhatsApp receipt {reference} sent again ({r.Queued} message(s))");
         return Ok(r);
     }
@@ -322,7 +370,8 @@ public partial class WhatsAppController : ControllerBase
             .OrderByDescending(m => m.Id).Take(20).Select(Row).ToListAsync();
         return Ok(new
         {
-            auto = _wa.Reaches(s, WhatsAppMessage.KindAdmission),
+            auto = _wa.CanReach(s, WhatsAppMessage.KindAdmission),
+            connected = _wa.Account(s) != null,
             reference,
             messages,
             manual = await _wa.ComposeAdmissionAsync(studentId)
@@ -337,9 +386,9 @@ public partial class WhatsAppController : ControllerBase
                  ?? throw new KeyNotFoundException("Student not found.");
         if (!st.IsActive) return BadRequest(new { message = $"{st.FullName} is inactive." });
         var s = await _wa.SettingsAsync();
-        if (!_wa.Reaches(s, WhatsAppMessage.KindAdmission))
-            return BadRequest(new { message = "Automatic admission messages are off: add the \"admission confirmed\" template (Master → WhatsApp & SMS)." });
-        var r = await _wa.QueueAdmissionAsync(studentId, await StaffNameAsync());
+        if (!_wa.CanReach(s, WhatsAppMessage.KindAdmission))
+            return BadRequest(new { message = "Connect WhatsApp (or SMS) and add the \"admission confirmed\" template first (Master → WhatsApp & SMS)." });
+        var r = await _wa.QueueAdmissionAsync(studentId, await StaffNameAsync(), byOffice: true);
         await Audit("Created", $"WhatsApp admission message for {st.FullName} sent ({r.Queued} message(s))");
         return Ok(r);
     }
@@ -363,7 +412,8 @@ public partial class WhatsAppController : ControllerBase
                 kind = WhatsAppMessage.KindReceipt,
                 receiptId = last?.receiptId,
                 familyNo = last?.familyNo,
-                auto = _wa.Sends(s, WhatsAppMessage.KindReceipt),
+                auto = _wa.CanSend(s, WhatsAppMessage.KindReceipt),
+                connected = _wa.Account(s) != null,
                 withPdf = s.WhatsAppAttachReceipt,
                 manual = last == null ? new List<WhatsAppManual>() : await _wa.ComposeReceiptAsync(last.Value.receiptId, last.Value.familyNo)
             });
@@ -373,7 +423,8 @@ public partial class WhatsAppController : ControllerBase
             kind = WhatsAppMessage.KindDue,
             receiptId = (int?)null,
             familyNo = (string?)null,
-            auto = _wa.Sends(s, WhatsAppMessage.KindDue),
+            auto = _wa.CanSend(s, WhatsAppMessage.KindDue),
+            connected = _wa.Account(s) != null,
             withPdf = s.WhatsAppAttachInvoice,
             manual = await _wa.ComposeDueAsync(studentId, Scope(scope))
         });
@@ -388,8 +439,8 @@ public partial class WhatsAppController : ControllerBase
     public async Task<IActionResult> Remind([FromBody] WhatsAppRemindRequest req)
     {
         var s = await _wa.SettingsAsync();
-        if (!_wa.Reaches(s, WhatsAppMessage.KindDue))
-            return BadRequest(new { message = "Automatic reminders are off: connect WhatsApp (or SMS) and add the \"fees pending\" template (Master → WhatsApp & SMS)." });
+        if (!_wa.CanReach(s, WhatsAppMessage.KindDue))
+            return BadRequest(new { message = "Connect WhatsApp (or SMS) and add the \"fees pending\" template first (Master → WhatsApp & SMS)." });
         var students = _db.Students.Where(x => x.IsActive);
         if (req.StudentIds is { Count: > 0 }) students = students.Where(x => req.StudentIds.Contains(x.Id));
         else if (req.ClassId != null) students = students.Where(x => x.ClassId == req.ClassId);
@@ -418,9 +469,70 @@ public partial class WhatsAppController : ControllerBase
 
     private static string Cut(string v, int max) => v.Length <= max ? v : v[..max];
 
+    [GeneratedRegex(@"^[A-Za-z0-9]{32}$")] private static partial Regex AppSecret();
     [GeneratedRegex(@"^\d{6,30}$")] private static partial Regex Digits();
     [GeneratedRegex(@"^[a-z0-9_]{1,100}$")] private static partial Regex TemplateName();
     [GeneratedRegex(@"^[a-z]{2,3}(_[A-Z]{2})?$")] private static partial Regex Language();
+}
+
+/// <summary>
+/// /api/whatsapp/webhook — Meta tells us what happened to messages it accepted (delivered, read, failed). No login:
+/// GET is Meta's one-time check of the verify token; POST must be signed with the Meta app's App secret
+/// (X-Hub-Signature-256). The company comes from the address (sloka.marshrms.com/api/…), like every request.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+public class WhatsAppWebhookController : ControllerBase
+{
+    public const string Path = "/api/whatsapp/webhook";
+
+    private readonly WhatsAppNotices _wa;
+    private readonly ILogger<WhatsAppWebhookController> _logger;
+
+    public WhatsAppWebhookController(WhatsAppNotices wa, ILogger<WhatsAppWebhookController> logger)
+    {
+        _wa = wa; _logger = logger;
+    }
+
+    [HttpGet("api/whatsapp/webhook")]
+    public IActionResult Verify([FromQuery(Name = "hub.mode")] string? mode, [FromQuery(Name = "hub.verify_token")] string? token,
+        [FromQuery(Name = "hub.challenge")] string? challenge) =>
+        _wa.CanStoreSecrets && mode == "subscribe" && token?.Trim() == _wa.VerifyToken
+            ? Content(challenge ?? "", "text/plain")
+            : StatusCode(StatusCodes.Status403Forbidden);
+
+    [HttpPost("api/whatsapp/webhook")]
+    [RequestSizeLimit(3 * 1024 * 1024)]   // Meta's own limit
+    public async Task<IActionResult> Receive()
+    {
+        string body;
+        using (var reader = new StreamReader(Request.Body, System.Text.Encoding.UTF8))
+            body = await reader.ReadToEndAsync();
+
+        CompanySettings s;
+        try { s = await _wa.SettingsAsync(); }
+        catch (InvalidOperationException) { return Ok(); }
+        var secret = _wa.AppSecret(s);
+        var signature = Request.Headers["X-Hub-Signature-256"].FirstOrDefault() ?? "";
+        if (secret == null || !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase)
+            || !RazorpaySignature.WebhookIsValid(body, signature["sha256=".Length..], secret))   // the same HMAC-SHA256 hex
+        {
+            _logger.LogWarning("WhatsApp webhook ignored: {Why}", secret == null ? "no App secret saved for this company" : "wrong signature (check the App secret)");
+            return Unauthorized();
+        }
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            await _wa.HandleDeliveriesAsync(WhatsAppCloudApi.ParseDeliveries(doc.RootElement), HttpContext.RequestAborted);
+        }
+        catch (System.Text.Json.JsonException) { /* not something we can use: Meta shouldn't keep retrying it */ }
+        return Ok();
+    }
+}
+
+public class WhatsAppWebhookRequest
+{
+    [StringLength(100)] public string? AppSecret { get; set; }
 }
 
 public class WhatsAppConnectRequest
