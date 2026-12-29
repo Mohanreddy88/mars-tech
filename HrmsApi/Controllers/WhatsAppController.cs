@@ -288,7 +288,7 @@ public partial class WhatsAppController : ControllerBase
 
     private static readonly System.Linq.Expressions.Expression<Func<WhatsAppMessage, MessageRow>> Row = m => new MessageRow(
         m.Id, "WhatsApp", m.Kind, m.Status, m.ParentName, m.Phone, m.Preview, m.Reference, m.Error, m.Attempts, m.CreatedAt, m.SentAt,
-        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null || m.FeeInvoiceIds != null, null,
+        m.CreatedByName, m.StudentId, m.Student.FullName, m.FeeReceiptId != null || m.FamilyReceiptNo != null || m.FeePaymentId != null || m.FeeInvoiceIds != null, null,
         m.DeliveredAt, m.ReadAt);
 
     private static readonly System.Linq.Expressions.Expression<Func<SmsMessage, MessageRow>> SmsRow = m => new MessageRow(

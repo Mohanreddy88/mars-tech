@@ -162,7 +162,7 @@ public sealed partial class WhatsAppNotices
         }
     }
 
-    /// <summary>A payment on one invoice (Fees → invoice → payment, or a confirmed "I've paid"): no receipt PDF.</summary>
+    /// <summary>A payment on one invoice (Fees → invoice → payment, or a confirmed "I've paid"), with that payment's receipt PDF.</summary>
     public async Task<WhatsAppQueued> QueueInvoicePaymentAsync(FeeInvoice inv, FeePayment payment, string by)
     {
         try
@@ -176,7 +176,8 @@ public sealed partial class WhatsAppNotices
             {
                 "", SchoolName(s), country.Money(payment.Amount), name, payment.ReceiptNo, balance > 0 ? country.Money(balance) : "Nil"
             };
-            return await QueueAsync(s, WhatsAppMessage.KindReceipt, new[] { inv.StudentId }, values, by, payment.ReceiptNo, null, null, attach: false);
+            return await QueueAsync(s, WhatsAppMessage.KindReceipt, new[] { inv.StudentId }, values, by, payment.ReceiptNo, null, null, attach: false,
+                paymentId: s.WhatsAppAttachReceipt ? payment.Id : null);
         }
         catch (Exception ex)
         {
@@ -421,7 +422,7 @@ public sealed partial class WhatsAppNotices
 
     private async Task<WhatsAppQueued> QueueAsync(CompanySettings s, string kind, IReadOnlyCollection<int> studentIds, string[] values,
         string by, string? reference, int? receiptId, string? familyNo, bool attach, bool checkGap = false, bool kick = true,
-        IReadOnlyList<int>? invoiceIds = null, bool byOffice = false)
+        IReadOnlyList<int>? invoiceIds = null, bool byOffice = false, int? paymentId = null)
     {
         // WhatsApp when it sends this message; SMS instead when it doesn't (or as well, "Both")
         var wa = byOffice ? CanSend(s, kind) : Sends(s, kind);
@@ -458,6 +459,7 @@ public sealed partial class WhatsAppNotices
                 Variables = JsonSerializer.Serialize(mine), Preview = Cut(Fill(SuggestedText[kind], mine), 2000),
                 FeeReceiptId = attach && familyNo == null ? receiptId : null,
                 FamilyReceiptNo = attach ? familyNo : null,
+                FeePaymentId = paymentId,
                 FeeInvoiceIds = invoiceIds is { Count: > 0 } ? string.Join(",", invoiceIds.Take(MaxInvoicesInPdf)) : null,
                 Reference = reference == null ? null : Cut(reference, 60), CreatedByName = Cut(by, 150), ByOffice = byOffice
             });
@@ -583,6 +585,7 @@ public sealed partial class WhatsAppNotices
         Dictionary<string, (string id, string name)?> cache, CancellationToken ct)
     {
         if (m.FeeInvoiceIds != null) return await InvoicesDocumentAsync(s, account, m, cache, ct);
+        if (m.FeePaymentId is { } paymentId) return await PaymentDocumentAsync(s, account, m, paymentId, cache, ct);
         if (m.FeeReceiptId == null && m.FamilyReceiptNo == null) return null;
         var key = m.FamilyReceiptNo ?? "r" + m.FeeReceiptId;
         if (!cache.TryGetValue(key, out var hit))
@@ -599,6 +602,28 @@ public sealed partial class WhatsAppNotices
         return hit;
     }
 
+    /// <summary>The receipt of one payment on an invoice, the same PDF as Fees → invoice → receipt.</summary>
+    private async Task<(string mediaId, string fileName)?> PaymentDocumentAsync(CompanySettings s, WhatsAppAccount account, WhatsAppMessage m,
+        int paymentId, Dictionary<string, (string id, string name)?> cache, CancellationToken ct)
+    {
+        var key = "p" + paymentId;
+        if (cache.TryGetValue(key, out var hit)) return hit;
+        var inv = await _db.FeeInvoices.IgnoreQueryFilters().AsNoTracking()
+            .Include(i => i.Lines).Include(i => i.Payments).Include(i => i.Student).ThenInclude(x => x.Class)
+            .FirstOrDefaultAsync(i => i.StudentId == m.StudentId && i.Payments.Any(p => p.Id == paymentId), ct)
+            ?? throw new WhatsAppException("The payment was removed before it was sent.");
+        var payment = inv.Payments.First(p => p.Id == paymentId);
+        var header = await BranchNumbers.DocumentHeaderAsync(_db, s, m.StudentId);
+        var name = $"{payment.ReceiptNo}.pdf";
+        hit = (await _api.UploadPdfAsync(account, FeePdf.Receipt(header, inv, payment, await ActiveParentNamesAsync(m.StudentId, ct)), name, ct), name);
+        cache[key] = hit;
+        return hit;
+    }
+
+    private Task<List<string>> ActiveParentNamesAsync(int studentId, CancellationToken ct) =>
+        _db.StudentParents.IgnoreQueryFilters().Where(sp => sp.StudentId == studentId && sp.Parent.IsActive)
+            .Select(sp => sp.Parent.FullName).ToListAsync(ct);
+
     /// <summary>The pending invoices of a reminder as one PDF, with what is paid and left at the time of sending.</summary>
     private async Task<(string mediaId, string fileName)?> InvoicesDocumentAsync(CompanySettings s, WhatsAppAccount account, WhatsAppMessage m,
         Dictionary<string, (string id, string name)?> cache, CancellationToken ct)
@@ -611,8 +636,7 @@ public sealed partial class WhatsAppNotices
             .Where(i => ids.Contains(i.Id) && i.StudentId == m.StudentId && i.Status != FeeInvoice.Void)
             .OrderBy(i => i.DueDate).ThenBy(i => i.Id).ToListAsync(ct);
         if (invoices.Count == 0) throw new WhatsAppException("The invoices were cancelled or changed before it was sent. Send a new reminder.");
-        var parents = await _db.StudentParents.IgnoreQueryFilters().Where(sp => sp.StudentId == m.StudentId && sp.Parent.IsActive)
-            .Select(sp => sp.Parent.FullName).ToListAsync(ct);
+        var parents = await ActiveParentNamesAsync(m.StudentId, ct);
         var header = await BranchNumbers.DocumentHeaderAsync(_db, s, m.StudentId);
         var name = invoices.Count == 1 ? $"{invoices[0].InvoiceNo}.pdf" : "Fee-invoices.pdf";
         hit = (await _api.UploadPdfAsync(account, FeePdf.Invoices(header, invoices, parents), name, ct), name);

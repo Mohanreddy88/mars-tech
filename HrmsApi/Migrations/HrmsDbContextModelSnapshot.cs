@@ -4775,6 +4775,9 @@ namespace HrmsApi.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<int?>("FeePaymentId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("FeeReceiptId")
                         .HasColumnType("integer");
 
