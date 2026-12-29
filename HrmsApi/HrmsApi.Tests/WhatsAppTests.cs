@@ -208,6 +208,23 @@ public class WhatsAppTests
     }
 
     [Fact]
+    public async Task The_receipt_window_shows_only_the_last_message_to_each_parent()
+    {
+        var (db, api, wa, _) = Setup();
+        db.Parents.Single(p => p.Id == 2).Phone = "+919876500000";
+        db.SaveChanges();
+        var receipt = await CollectAsync(db, Lasya, new[] { 10 }, 2000);
+        for (var i = 0; i < 3; i++) await wa.QueueReceiptAsync(receipt.Id, null, "Office", byOffice: true);
+        db.WhatsAppMessages.Should().HaveCount(6);   // all kept for the log
+
+        var controller = new HrmsApi.Controllers.WhatsAppController(db, wa, api, null!, new NoTenant());
+        var ok = (Microsoft.AspNetCore.Mvc.OkObjectResult)await controller.Receipt(receipt.Id, null);
+        var shown = JsonSerializer.SerializeToElement(ok.Value).GetProperty("messages").EnumerateArray()
+            .Select(m => m.GetProperty("Id").GetInt32()).ToList();
+        shown.Should().Equal(db.WhatsAppMessages.OrderBy(m => m.Id).Select(m => m.Id).ToList().TakeLast(2));
+    }
+
+    [Fact]
     public async Task A_passing_problem_is_tried_again_and_a_lasting_one_fails()
     {
         var (db, api, wa, _) = Setup();

@@ -307,7 +307,7 @@ public partial class WhatsAppController : ControllerBase
 
     /// <summary>
     /// GET /api/school/whatsapp/receipt?receiptId=&amp;familyNo= — for the receipt window: automatic (and the
-    /// messages queued for it) or, when not connected, each parent's message to send by hand.
+    /// last message to each parent) or, when not connected, each parent's message to send by hand.
     /// </summary>
     [HttpGet("receipt")]
     public async Task<IActionResult> Receipt([FromQuery] int? receiptId, [FromQuery] string? familyNo)
@@ -316,9 +316,12 @@ public partial class WhatsAppController : ControllerBase
         var s = await _wa.SettingsAsync();
         var (reference, firstId) = await ReceiptRefAsync(receiptId, familyNo);
         var auto = _wa.CanSend(s, WhatsAppMessage.KindReceipt);
-        var messages = reference == null ? new List<MessageRow>() : await _db.WhatsAppMessages.AsNoTracking()
+        // One line per parent: the last message only (every try is in the log, Fees → WhatsApp & SMS)
+        var latest = reference == null ? new List<int>() : await _db.WhatsAppMessages
             .Where(m => m.Kind == WhatsAppMessage.KindReceipt && m.Reference == reference)
-            .OrderByDescending(m => m.Id).Take(20).Select(Row).ToListAsync();
+            .GroupBy(m => m.Phone).Select(g => g.Max(m => m.Id)).ToListAsync();
+        var messages = await _db.WhatsAppMessages.AsNoTracking()
+            .Where(m => latest.Contains(m.Id)).OrderBy(m => m.Id).Select(Row).ToListAsync();
         return Ok(new
         {
             auto,
