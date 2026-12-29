@@ -301,6 +301,26 @@ public class WhatsAppTests
         Values(m)[4].Should().Be("Not received yet");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_invoice_payment_has_its_receipt_pdf_only_with_the_tick(bool attach)
+    {
+        var (db, api, wa, _) = Setup(attach: attach);
+        var inv = db.FeeInvoices.Include(i => i.Payments).Include(i => i.Lines).Single(i => i.Id == 10);
+        var payment = new FeePayment { ReceiptNo = "RCP-1", Amount = 500, PaidOn = Today, Method = "UPI", RecordedByName = "Office" };
+        inv.Payments.Add(payment);
+        inv.Recalculate();
+        db.SaveChanges();
+
+        await wa.QueueInvoicePaymentAsync(inv, payment, "Office");
+        await wa.ProcessQueuedAsync();
+
+        db.WhatsAppMessages.Single().Status.Should().Be(WhatsAppMessage.Sent);
+        api.Uploads.Should().HaveCount(attach ? 1 : 0);
+        (api.Sent.Single().document != null).Should().Be(attach);   // must match the template's header, or Meta refuses it
+    }
+
     // ── Admission confirmed ──
 
     [Fact]
