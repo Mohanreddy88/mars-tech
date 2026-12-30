@@ -103,6 +103,9 @@ public class BranchesController : ControllerBase
             foreach (var x in await _db.StorePayments.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             foreach (var x in await _db.StorePurchases.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             foreach (var x in await _db.StoreMoves.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.GateVisits.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.GatePasses.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            // (a blocked person without a branch stays blocked in every branch)
             await _db.SaveChangesAsync();
         }
         await Audit("Created", b.Id, $"Added branch {b.Name}{(first ? " (existing classes, children and staff moved into it)" : "")}");
@@ -139,6 +142,8 @@ public class BranchesController : ControllerBase
             return BadRequest(new { message = $"{b.Name} has library books, which must be kept. Mark the branch inactive instead." });
         if (!inUse && await _db.StoreItems.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id))
             return BadRequest(new { message = $"{b.Name} has items in the school store, which must be kept. Mark the branch inactive instead." });
+        if (!inUse && (await _db.GateVisits.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id) || await _db.GatePasses.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id)))
+            return BadRequest(new { message = $"{b.Name} has a visitor register, which must be kept. Mark the branch inactive instead." });
         if (inUse)
             return BadRequest(new { message = $"{b.Name} still has classes, children, staff or branch admins. Move them first, or mark the branch inactive." });
 
@@ -156,6 +161,7 @@ public class BranchesController : ControllerBase
         _db.DayBookCloses.RemoveRange(await _db.DayBookCloses.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.LibraryStockChecks.RemoveRange(await _db.LibraryStockChecks.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.StoreSets.RemoveRange(await _db.StoreSets.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
+        _db.GateBlocks.RemoveRange(await _db.GateBlocks.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.Branches.Remove(b);
         await _db.SaveChangesAsync();
         await Audit("Deleted", id, $"Deleted branch {b.Name}");

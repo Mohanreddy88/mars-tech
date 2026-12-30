@@ -97,6 +97,8 @@ export class EmployeeDashboardComponent implements OnInit {
   library = false;
   /** This login runs the school store. */
   store = false;
+  /** This login works at the gate. */
+  gate = false;
 
   constructor(
     private http: HttpClient,
@@ -113,6 +115,7 @@ export class EmployeeDashboardComponent implements OnInit {
         this.expenses = !!me?.expenses;
         this.library = !!me?.library;
         this.store = !!me?.store;
+        this.gate = !!me?.gate;
         if (!me?.enabled || !me.isTeacher) return;
         const keys = new Set((me.menu ?? []).map(m => m.key));
         const all = [
@@ -120,6 +123,7 @@ export class EmployeeDashboardComponent implements OnInit {
           { key: 'attendance',    label: 'Attendance',   icon: 'bi-calendar2-check-fill', colour: '#16a34a', link: '/school/attendance' },
           ...(me.homework ? [{ key: 'homework', label: 'Homework', icon: 'bi-journal-text', colour: '#0891b2', link: '/school/homework' }] : []),
           ...(me.libraryBooks ? [{ key: 'my-class', label: 'Library books', icon: 'bi-bookmark-check', colour: '#b45309', link: '/school/library-books' }] : []),
+          ...(me.gateOn ? [{ key: 'my-class', label: 'Gate passes', icon: 'bi-door-open-fill', colour: '#4d7c0f', link: '/school/my-visitors' }] : []),
           { key: 'marks',         label: 'Marks',        icon: 'bi-clipboard-data-fill',  colour: '#7c3aed', link: '/school/marks' },
           { key: 'timetable',     label: 'Timetable',    icon: 'bi-clock-history',        colour: '#0284c7', link: '/school/timetable' },
           { key: 'messages',      label: 'Messages',     icon: 'bi-chat-dots-fill',       colour: '#e11d48', link: '/school/messages' },

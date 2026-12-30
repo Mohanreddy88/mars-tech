@@ -127,6 +127,16 @@ public class CompanySettings
     /// <summary>School store (India): uniforms, books and stationery. Off until switched on (Company Settings → School features).</summary>
     public bool StoreEnabled { get; set; }
 
+    /// <summary>Visitors &amp; Gate (India): visitors, gate passes and early leaving. Off until switched on (Company Settings → School features).</summary>
+    public bool GateEnabled { get; set; }
+    /// <summary>The person visited is asked before a visitor goes in.</summary>
+    public bool GateApproval { get; set; } = true;
+    public bool GatePhotoRequired { get; set; }
+    /// <summary>"17:00": when the gate hears who is still inside.</summary>
+    [MaxLength(5)] public string GateCloseAt { get; set; } = "17:00";
+    /// <summary>School date that notice was last sent.</summary>
+    public DateTime? GateNoticeOn { get; set; }
+
     /// <summary>
     /// Help chatbot answers with AI (Claude) when the server has an API key: personal questions
     /// ("how much do I owe?") and anything the FAQ list can't answer. Off = FAQ answers only.

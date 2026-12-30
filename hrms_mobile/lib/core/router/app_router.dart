@@ -64,6 +64,7 @@ import '../../features/school/presentation/child_results_screen.dart';
 import '../../features/school/presentation/bus_screens.dart';
 import '../../features/school/presentation/enquiries_screen.dart';
 import '../../features/school/presentation/expenses_screens.dart';
+import '../../features/school/presentation/gate_screens.dart';
 import '../../features/school/presentation/homework_screen.dart';
 import '../../features/school/presentation/library_screens.dart';
 import '../../features/school/presentation/store_screens.dart';
@@ -162,6 +163,10 @@ class Routes {
   /// School store (India): the store staff's counter, and what was bought for a parent's child.
   static const schoolStore = '/school/store';
   static const schoolChildStore = '/school/child-store';
+  /// Visitors & Gate (India): the gate's work, a staff member's own visitors, and when a parent's child left early.
+  static const schoolGate = '/school/gate';
+  static const schoolMyVisitors = '/school/my-visitors';
+  static const schoolChildGate = '/school/child-gate';
   static const schoolParents = '/school/parents';
   static const schoolFamilies = '/school/families';
   static const schoolPickupPeople = '/school/pickup-people';
@@ -197,7 +202,7 @@ class Routes {
       isTab(location) ? router.go(location) : router.push(location);
 
   /// Pages a parent login may open.
-  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolResults, schoolChildHomework, schoolChildBus, schoolChildLibrary, schoolChildStore, schoolStories, schoolTimetable, notifications, changePassword, assistant];
+  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolResults, schoolChildHomework, schoolChildBus, schoolChildLibrary, schoolChildStore, schoolChildGate, schoolStories, schoolTimetable, notifications, changePassword, assistant];
   static const _adminSchool = [schoolFees, schoolInvoice, schoolClasses, schoolChildren, schoolParents, schoolFamilies, schoolPickupPeople, schoolBanners];
 
   /// The app screen for a page link from a notification (web paths, e.g. "/parent/fees",
@@ -212,6 +217,7 @@ class Routes {
       if (uri.queryParameters['view'] == 'bus') return s.isParent ? '$schoolChildBus/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'library') return s.isParent ? '$schoolChildLibrary/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'store') return s.isParent ? '$schoolChildStore/${p[2]}' : null;
+      if (uri.queryParameters['view'] == 'gate') return s.isParent ? '$schoolChildGate/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'homework') return s.isParent ? '$schoolChildHomework/${p[2]}' : null;
       return '$schoolChild/${p[2]}${date != null ? '?date=$date' : ''}';
     }
@@ -232,6 +238,8 @@ class Routes {
     }
     // A staff member added a large expense (admins)
     if (uri.path == '/school/expenses') return s.isAdmin ? '$schoolExpenses?tab=expenses' : null;
+    // Someone is at the gate, a pass to allow, visitors still inside
+    if (uri.path == '/school/gate' || uri.path == '/school/my-visitors') return s.isParent ? null : '${uri.path}${uri.queryParameters['tab'] == 'passes' ? '?tab=passes' : ''}';
     // Something in the school store is low
     if (uri.path == '/school/store') return s.isParent ? null : '$schoolStore${uri.queryParameters['show'] == 'low' ? '?low=1' : ''}';
     // A staff member's own library book is due
@@ -361,6 +369,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '${Routes.schoolChildStore}/:id',
         builder: (context, state) => ChildStoreScreen(childId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(path: Routes.schoolGate, builder: (context, state) => GateScreen(tab: state.uri.queryParameters['tab'] == 'passes' ? 2 : 0)),
+      GoRoute(path: Routes.schoolMyVisitors, builder: (context, state) => MyVisitorsScreen(passes: state.uri.queryParameters['tab'] == 'passes')),
+      GoRoute(
+        path: '${Routes.schoolChildGate}/:id',
+        builder: (context, state) => ChildGateScreen(childId: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(path: Routes.schoolLibrary, builder: (context, state) => const LibraryScreen()),
       GoRoute(path: Routes.schoolLibraryBooks, builder: (context, state) => const MyLibraryScreen()),

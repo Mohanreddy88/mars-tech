@@ -76,6 +76,9 @@ public class SchoolController : ControllerBase
         // School store (India), when switched on: who runs it; parents see what their child bought
         var hasStore = enabled && india && company.StoreEnabled;
         var store = hasStore && await Store.MayRunAsync(_db, me);
+        // Visitors & Gate (India), when switched on: who works at the gate; other staff answer for their own visitors
+        var hasGate = enabled && india && company.GateEnabled;
+        var gate = hasGate && await Gate.MayRunAsync(_db, me);
         // School bus (India): a driver or attendant with today's trips to mark; a parent's children who take the bus
         var busTrips = enabled && india && company.BusAttendanceEnabled && me.EmployeeId is { } eid && await Transport.RoutesOf(_db, eid).AnyAsync();
         var busChildIds = enabled && india && me.IsParent
@@ -92,6 +95,8 @@ public class SchoolController : ControllerBase
             libraryBooks = hasLibrary,
             store,
             storeBought = hasStore,
+            gate,
+            gateOn = hasGate,
             busTrips,
             busChildIds,
             userId    = me.UserId,
@@ -103,7 +108,7 @@ public class SchoolController : ControllerBase
             children,
             // The School menu for this company's country (empty when it doesn't apply to this login)
             menu = !enabled ? Array.Empty<SchoolMenuItem>()
-                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework, library, store)
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework, library, store, hasGate)
                  : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country, homework)
                  : teaches ? SchoolMenu.ForSubjectTeacher(homework, marks)
                  : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),

@@ -255,6 +255,19 @@
               @if (savingStore) { <span class="spinner-border spinner-border-sm me-1"></span> } Save store
             </button>
           }
+
+          @if (schoolEnabled && gate) {
+            <h5 class="mt-4 mb-2">Visitors &amp; Gate</h5>
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="gate.enabled" name="gateOn" [disabled]="savingGate" />
+              <span class="toggle-track" [class.on]="gate.enabled"></span>
+              <span class="toggle-text">{{ gate.enabled ? 'On' : 'Off' }}</span>
+            </label>
+            <small class="d-block mt-2">Visitor register with passes, children leaving early and staff going out, with a menu of its own. Staff answer for their visitors. Switching it off keeps everything you entered.</small>
+            <button type="button" class="btn btn-primary btn-sm mt-3" (click)="saveGate()" [disabled]="savingGate">
+              @if (savingGate) { <span class="spinner-border spinner-border-sm me-1"></span> } Save gate
+            </button>
+          }
         </section>
 
         <section class="card-section">
