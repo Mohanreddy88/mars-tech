@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SchoolService, SchoolClass, StudentSave, ParentRecord, AdmissionDetails, SESSION_TYPES } from '../../../../core/services/school.service';
@@ -12,6 +12,9 @@ import { FeePlanState } from '../fee-plan-form/fee-plan';
 import { FeePlanFormComponent } from '../fee-plan-form/fee-plan-form.component';
 import { admissionProblemField } from '../../../../shared/india-ids';
 import { AdmissionFieldsComponent } from '../admission-fields/admission-fields.component';
+import { EnquiryAdmission, EnquiryService } from '../../../../core/services/enquiry.service';
+import { BusRoute, TransportService } from '../../../../core/services/transport.service';
+import { BusStops, BusStopsPickerComponent, findStop } from '../bus-child/bus-stops-picker.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { WhatsAppManual, WhatsAppService, whatsAppChatUrl } from '../../../../core/services/whatsapp.service';
 
@@ -52,7 +55,7 @@ interface ParentStep {
 @Component({
   selector: 'app-registration-wizard',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, FeePlanFormComponent, MoneyPipe],
+  imports: [DateInputComponent, CommonModule, FormsModule, PhoneInputComponent, AdmissionFieldsComponent, FeePlanFormComponent, MoneyPipe, BusStopsPickerComponent],
   templateUrl: './registration-wizard.component.html',
   styleUrls: ['../../school-shared.scss', './registration-wizard.component.scss']
 })
@@ -63,6 +66,10 @@ export class RegistrationWizardComponent implements OnInit {
 
   /** Closed; `saved` is true when a child was registered. */
   @Output() closed = new EventEmitter<boolean>();
+  /** India: opened with Admit on an enquiry; its details fill the form and saving closes it. */
+  @Input() enquiryId: number | null = null;
+  private enquiries = inject(EnquiryService);
+  enquiry: EnquiryAdmission | null = null;
 
   readonly sessionTypes = SESSION_TYPES;
   /** India: no half day / daycare sessions (the admission form is under Add Child). */
@@ -104,6 +111,29 @@ export class RegistrationWizardComponent implements OnInit {
 
   /** Steps: India Child · Parents · Fees · Check; elsewhere Child · Parents · Check. */
   get lastStep(): number { return this.isIndia ? 4 : 3; }
+  // ── India: school bus, chosen with the fees (its stop picks the transport slab) ──
+  private transport = inject(TransportService);
+  busRoutes: BusRoute[] = [];
+  bus: BusStops = { morning: null, evening: null };
+  private busSaved = false;
+
+  get busBranch(): number | null | undefined { return this.classes.find(c => c.id === this.child.classId)?.branchId; }
+  get anyBus(): boolean { return this.busRoutes.some(r => r.isActive && (this.busBranch === undefined || r.branchId === this.busBranch)); }
+  get busText(): string {
+    const m = findStop(this.busRoutes, this.bus.morning), e = findStop(this.busRoutes, this.bus.evening);
+    const one = (x: typeof m) => x ? `${x.route.name}, ${x.stop.name}` : 'no bus';
+    return !m && !e ? '' : m?.stop.id === e?.stop.id ? one(m) : `Morning: ${one(m)}. Evening: ${one(e)}`;
+  }
+
+  /** The slab that goes with the stops (the dearer one of two); the office can still change it below. */
+  busPicked(b: BusStops): void {
+    this.bus = b;
+    const names = [b.morning, b.evening].map(id => findStop(this.busRoutes, id)?.stop.slabName?.trim().toLowerCase()).filter(Boolean);
+    const slab = this.fees.transportItems.filter(i => names.includes(i.name.trim().toLowerCase())).sort((x, y) => y.amount - x.amount)[0];
+    if (slab) this.fees.transportItemId = slab.id!;
+    else if (!b.morning && !b.evening) this.fees.transportItemId = null;
+  }
+
   get feesStep(): number { return this.isIndia ? 3 : -1; }
 
   ngOnInit(): void {
@@ -111,6 +141,31 @@ export class RegistrationWizardComponent implements OnInit {
     this.school.getParents().subscribe({ next: p => { this.parents = p.filter(x => x.isActive); this.cdr.markForCheck(); }, error: () => {} });
     if (this.isIndia)
       this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.refreshAdmissionNo(); this.cdr.markForCheck(); }, error: () => {} });
+    if (this.isIndia)
+      this.transport.get().subscribe({ next: d => { this.busRoutes = d.routes; this.cdr.markForCheck(); }, error: () => {} });
+    if (this.isIndia && this.enquiryId != null)
+      this.enquiries.forAdmission(this.enquiryId).subscribe({
+        next: e => this.fillFromEnquiry(e),
+        error: err => { this.error = (err?.error?.message ?? 'The enquiry could not be read.') + ' Close this form and open the enquiry again.'; this.cdr.markForCheck(); }
+      });
+  }
+
+  private fillFromEnquiry(e: EnquiryAdmission): void {
+    this.enquiry = e;
+    if (e.childName) this.child.fullName = e.childName;
+    this.child.dateOfBirth = e.dateOfBirth;
+    this.child.classId = e.classId;
+    if (this.admission && e.presentSchool) this.admission.previousSchool = e.presentSchool;
+    if (e.relation === 'Mother' || e.relation === 'Father') {
+      const p = this.side[e.relation];
+      if (e.parentId != null) { p.mode = 'existing'; p.existingId = e.parentId; }   // a brother or sister is in the school
+      else { p.fullName = e.parentName; p.phone = e.mobile; }
+    } else {
+      this.child.emergencyContactName = e.parentName;
+      this.child.emergencyContactPhone = e.mobile;
+    }
+    this.refreshAdmissionNo();
+    this.cdr.markForCheck();
   }
 
   /** Date of birth problem shown under the box: not in the future, and (India) at least 3 years old today. */
@@ -212,7 +267,7 @@ export class RegistrationWizardComponent implements OnInit {
   }
 
   private saveChild(allowDuplicate: boolean): void {
-    if (this.childId != null) { this.saveFees(); return; }   // a retry after the fees failed
+    if (this.childId != null) { this.saveBus(); return; }   // a retry after the bus or the fees failed
     const ids = this.sides.map(s => this.parentId(s)).filter((x): x is number => x != null);
     this.school.createStudent({
       ...this.child,
@@ -226,7 +281,8 @@ export class RegistrationWizardComponent implements OnInit {
       noFatherOnRecord: this.side.Father.mode === 'none',
       allowDuplicate,
       ...(this.isIndia && this.admission ? { admission: { ...this.admission } } : {}),
-      notifyParents: this.isIndia && this.notifyParents
+      notifyParents: this.isIndia && this.notifyParents,
+      ...(this.enquiry ? { enquiryId: this.enquiry.id } : {})
     }).subscribe({
       next: r => {
         this.childId = r.id;
@@ -234,8 +290,7 @@ export class RegistrationWizardComponent implements OnInit {
         this.smsQueued = r.smsQueued ?? 0;
         this.saveTcDocument();
         this.givenAdmissionNo = (this.autoAdmissionNo || !this.child.admissionNo) && r.admissionNo ? r.admissionNo : null;
-        if (this.isIndia && this.fees.enabled && this.fees.quote?.structure && !this.fees.done) { this.saveFees(); return; }
-        this.finish('');
+        this.saveBus();
       },
       error: err => {
         if (err?.error?.duplicate) { this.saving = false; this.duplicateQuestion = err.error.message; this.cdr.markForCheck(); return; }
@@ -335,6 +390,18 @@ export class RegistrationWizardComponent implements OnInit {
     this.tcFile = null;
     this.admissionApi.uploadDocument(this.childId, 'Transfer certificate', file).subscribe({
       error: () => this.toast.error('TC not saved', 'The child is admitted, but the TC file could not be saved. Upload it under Edit → Documents.')
+    });
+  }
+
+  /** India: the bus stops, then the fees. */
+  private saveBus(): void {
+    const next = () => {
+      if (this.isIndia && this.fees.enabled && this.fees.quote?.structure && !this.fees.done) this.saveFees(); else this.finish('');
+    };
+    if (this.busSaved || (!this.bus.morning && !this.bus.evening)) { next(); return; }
+    this.transport.assign([this.childId!], this.bus.morning, this.bus.evening).subscribe({
+      next: r => { this.busSaved = true; if (r.warning) this.toast.warning('Bus is full', r.warning); next(); },
+      error: err => this.fail(`The child is saved, but the school bus was not: ${err?.error?.message ?? 'please try again.'} Fix this and press Save again.`)
     });
   }
 

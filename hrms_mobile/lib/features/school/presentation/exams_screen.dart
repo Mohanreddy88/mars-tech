@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/exams.dart';
 import 'school_avatar.dart';
 import 'school_widgets.dart';
 
 /// Marks & Results (India schools): admins and class teachers enter each subject's marks for
-/// their classes, see the class results, write the remark for the progress card and open the
+/// their classes (subject teachers: only their own subjects), the attendance and co-curricular grades, see the class results, write the remark for the progress card and open the
 /// progress cards, hall tickets and date sheet (PDF). Exams are set up on the website.
 class ExamsScreen extends ConsumerStatefulWidget {
   const ExamsScreen({super.key});
@@ -45,27 +46,34 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
   @override
   Widget build(BuildContext context) {
     final mine = ref.watch(myExamsProvider);
+    // A subject teacher only enters marks: no results
+    final results = mine.valueOrNull?.classes.any((c) => c.full) ?? true;
     return DefaultTabController(
-      length: 2,
+      key: ValueKey(results),
+      length: results ? 2 : 1,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Marks & Results'),
-          bottom: const TabBar(tabs: [Tab(text: 'Enter marks'), Tab(text: 'Results')]),
+          title: Text(results ? 'Marks & Results' : 'Marks'),
+          bottom: results ? const TabBar(tabs: [Tab(text: 'Enter marks'), Tab(text: 'Results')]) : null,
         ),
         body: mine.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(myExamsProvider)),
           data: (m) {
+            final note = m.unmatched.isEmpty
+                ? null
+                : "${m.unmatched.join(', ')}: no exam subject has this name. Ask the office to use the same name in the timetable and the exam subjects.";
             if (m.yearName == null || m.exams.isEmpty || m.classes.isEmpty) {
               return _Empty(
                 icon: Icons.fact_check_outlined,
                 title: 'No exams to enter yet',
                 text: m.isAdmin
                     ? "Set up this year's subjects and exams on the website (School → Exams)."
-                    : "The office hasn't set up exams for your classes yet.",
+                    : note ?? "The office hasn't set up exams for your classes yet.",
               );
             }
             final classId = m.classes.any((c) => c.id == _classId) ? _classId! : m.classes.first.id;
+            final cls = m.classes.firstWhere((c) => c.id == classId);
             final exams = m.examsOf(classId);
             final examId = exams.any((e) => e.id == _examId) ? _examId : (exams.isEmpty ? null : exams.last.id);
             final exam = exams.where((e) => e.id == examId).firstOrNull;
@@ -82,6 +90,11 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
                   if (id != examId && await _okToLeave()) setState(() => _examId = id);
                 },
               ),
+              if (note != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+                ),
               const Divider(height: 1),
               Expanded(
                 child: exam == null
@@ -93,10 +106,15 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
                           exam: exam,
                           classId: classId,
                           subjects: m.subjectsOf(classId),
+                          full: cls.full,
+                          areas: cls.areas,
                           onDirty: (d) => _marksDirty = d,
                         ),
-                        _Results(key: ValueKey('r-$classId-${exam.id}'), exam: exam, classId: classId,
-                            className: m.classes.firstWhere((c) => c.id == classId).name),
+                        if (results)
+                          cls.full
+                              ? _Results(key: ValueKey('r-$classId-${exam.id}'), exam: exam, classId: classId, className: cls.name)
+                              : const _Empty(icon: Icons.bar_chart_outlined, title: 'No results for this class',
+                                  text: 'You enter the marks of your subject here. The class teacher and the office see the results.'),
                       ]),
               ),
             ]);
@@ -152,7 +170,12 @@ class _Pickers extends StatelessWidget {
 // ── Enter marks ───────────────────────────────────────────────────────────
 
 class _EnterMarks extends ConsumerStatefulWidget {
-  const _EnterMarks({super.key, required this.exam, required this.classId, required this.subjects, required this.onDirty});
+  const _EnterMarks({super.key, required this.exam, required this.classId, required this.subjects, required this.onDirty,
+      required this.full, required this.areas});
+  /// The whole class (attendance too), not just a subject teacher's own subjects.
+  final bool full;
+  /// Shows the "Co-curricular" chip.
+  final bool areas;
   final ExamInfo exam;
   final int classId;
   final List<ClassSubject> subjects;
@@ -165,10 +188,14 @@ class _EnterMarks extends ConsumerStatefulWidget {
 class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliveClientMixin {
   /// The "Attendance" chip beside the subjects (days present / working days for the progress card).
   static const _attendanceId = -1;
+  /// The "Co-curricular" chip: letter grades (Art, Sports, Behaviour …), one area at a time.
+  static const _areasId = -2;
 
   int? _subjectId;
   MarkSheet? _sheet;
   AttendanceSheet? _days;
+  AreaSheet? _areas;
+  int _area = 0;
   final _present = <int, TextEditingController>{};
   final _working = <int, TextEditingController>{};
   final _classDays = TextEditingController();
@@ -184,7 +211,11 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
   @override
   void initState() {
     super.initState();
-    if (widget.subjects.isNotEmpty) _load(widget.subjects.first.subjectId);
+    if (widget.subjects.isNotEmpty) {
+      _load(widget.subjects.first.subjectId);
+    } else if (widget.areas) {
+      _load(_areasId);
+    }
   }
 
   @override
@@ -199,7 +230,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
   }
 
   bool get _onAttendance => _subjectId == _attendanceId;
-  bool get _dirty => _onAttendance
+  bool get _onAreas => _subjectId == _areasId;
+  bool get _dirty => _onAreas
+      ? _areas?.rows.any((r) => r.changed.isNotEmpty) ?? false
+      : _onAttendance
       ? _days?.rows.any((r) => r.changed) ?? false
       : _sheet?.rows.any((r) => r.changed) ?? false;
 
@@ -211,6 +245,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
   Future<void> _load(int subjectId) async {
     setState(() { _subjectId = subjectId; _loading = true; _error = null; });
     if (subjectId == _attendanceId) return _loadAttendance();
+    if (subjectId == _areasId) return _loadAreas();
     try {
       final s = await ref.read(examsRepositoryProvider).marks(widget.exam.id, widget.classId, subjectId);
       if (!mounted || _subjectId != subjectId) return; // another subject was picked meanwhile
@@ -249,6 +284,38 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
     } catch (e) {
       if (mounted && _onAttendance) setState(() { _error = e; _loading = false; });
     }
+  }
+
+  Future<void> _loadAreas() async {
+    try {
+      final d = await ref.read(examsRepositoryProvider).areaGrades(widget.exam.id, widget.classId);
+      if (!mounted || !_onAreas) return;
+      setState(() {
+        _areas = d;
+        _loading = false;
+        if (_area >= d.areas.length) _area = 0;
+      });
+      widget.onDirty(false);
+    } catch (e) {
+      if (mounted && _onAreas) setState(() { _error = e; _loading = false; });
+    }
+  }
+
+  Future<bool> _saveAreas() async {
+    final d = _areas;
+    if (d == null) return false;
+    final sent = d.rows.where((r) => r.changed.isNotEmpty).toList();
+    setState(() => _saving = true);
+    final ok = await attempt(context,
+        () => ref.read(examsRepositoryProvider).saveAreaGrades(widget.exam.id, widget.classId, sent), done: 'Grades saved');
+    if (ok) {
+      for (final r in sent) {
+        r.saved = Map.of(r.grades);
+      }
+      widget.onDirty(false);
+    }
+    if (mounted) setState(() => _saving = false);
+    return ok;
   }
 
   void _fillWorkingDays() {
@@ -295,8 +362,10 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(_onAttendance ? 'Save the attendance first?' : 'Save the marks first?'),
-          content: Text(_onAttendance
+          title: Text(_onAreas ? 'Save the grades first?' : _onAttendance ? 'Save the attendance first?' : 'Save the marks first?'),
+          content: Text(_onAreas
+              ? "The grades you chose haven't been saved."
+              : _onAttendance
               ? "The attendance you typed hasn't been saved."
               : "The marks you typed for this subject haven't been saved."),
           actions: [
@@ -323,6 +392,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
 
   Future<bool> _save() async {
     if (_onAttendance) return _saveAttendance();
+    if (_onAreas) return _saveAreas();
     final s = _sheet;
     if (s == null || _subjectId == null) return false;
     if (s.rows.any((r) => _invalid(r, s.maxMarks) != null)) {
@@ -347,7 +417,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    if (widget.subjects.isEmpty) {
+    if (widget.subjects.isEmpty && !widget.areas) {
       return const _Empty(icon: Icons.menu_book_outlined, title: 'No subjects yet',
           text: 'Add the subjects this class takes on the website (School → Exams → Subjects).');
     }
@@ -359,13 +429,22 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           children: [
-            Padding(
+            if (widget.full) Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
                 avatar: _onAttendance ? null : const Icon(Icons.event_available_outlined, size: 18),
                 label: const Text('Attendance'),
                 selected: _onAttendance,
                 onSelected: _saving ? null : (_) => _pickSubject(_attendanceId),
+              ),
+            ),
+            if (widget.areas) Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: _onAreas ? null : const Icon(Icons.palette_outlined, size: 18),
+                label: const Text('Co-curricular'),
+                selected: _onAreas,
+                onSelected: _saving ? null : (_) => _pickSubject(_areasId),
               ),
             ),
             for (final sub in widget.subjects)
@@ -386,6 +465,8 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
         Expanded(child: ErrorView(error: _error!, onRetry: () => _load(_subjectId!)))
       else if (_onAttendance) ...[
         if (_days != null) ..._attendance(theme, _days!),
+      ] else if (_onAreas) ...[
+        if (_areas != null) ..._areaGrades(theme, _areas!),
       ] else if (s != null) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -394,7 +475,7 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
               child: Text('Out of ${marksText(s.maxMarks)} · ${s.rows.where((r) => r.entered).length} of ${s.rows.length} entered',
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             ),
-            if (s.isLocked) const Pill('Locked — results are final', tone: PillTone.warn),
+            if (s.isLocked) const Pill('Closed — results are final', tone: PillTone.warn),
           ]),
         ),
         Expanded(
@@ -494,11 +575,83 @@ class _EnterMarksState extends ConsumerState<_EnterMarks> with AutomaticKeepAliv
               icon: _saving
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.save_outlined),
-              label: Text(_dirty ? label : (_onAttendance ? 'No changes to save' : 'Saved')),
+              label: Text(_dirty ? label : (_onAttendance || _onAreas ? 'No changes to save' : 'Saved')),
             ),
           ),
         ),
       );
+
+  /// One area at a time: a letter per child, tapped again to take it off.
+  List<Widget> _areaGrades(ThemeData theme, AreaSheet d) {
+    final grey = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    if (d.areas.isEmpty) {
+      return const [Expanded(child: _Empty(icon: Icons.palette_outlined, title: 'No co-curricular areas', text: ''))];
+    }
+    final area = d.areas[_area];
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          DropdownButtonFormField<int>(
+            value: _area,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Area', isDense: true, border: OutlineInputBorder()),
+            items: [for (var i = 0; i < d.areas.length; i++) DropdownMenuItem(value: i, child: Text(d.areas[i].name, overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() => _area = v ?? 0),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: Text('Prints on the progress card · ${d.rows.where((r) => r.grades[area.id] != null).length} of ${d.rows.length} graded',
+                  style: grey),
+            ),
+            if (d.isLocked) const Pill('Closed — results are final', tone: PillTone.warn),
+          ]),
+        ]),
+      ),
+      Expanded(
+        child: d.rows.isEmpty
+            ? const _Empty(icon: Icons.groups_outlined, title: 'No children in this class', text: '')
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                itemCount: d.rows.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final r = d.rows[i];
+                  final now = r.grades[area.id];
+                  // A grade saved before the school changed its letters stays visible
+                  final letters = [...d.scale, if (now != null && !d.scale.contains(now)) now];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        SchoolAvatar(kind: 'students', id: r.studentId, version: r.photoUpdatedAt, name: r.name, gender: r.gender, radius: 14),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(r.roll == null ? r.name : '${r.roll}. ${r.name}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                      ]),
+                      const SizedBox(height: 4),
+                      Wrap(spacing: 6, children: [
+                        for (final g in letters)
+                          ChoiceChip(
+                            label: Text(g),
+                            showCheckmark: false,
+                            selected: now == g,
+                            onSelected: d.isLocked || _saving
+                                ? null
+                                : (on) {
+                                    on ? r.grades[area.id] = g : r.grades.remove(area.id);
+                                    _changed();
+                                  },
+                          ),
+                      ]),
+                    ]),
+                  );
+                },
+              ),
+      ),
+      _saveBar(d.isLocked, 'Save grades'),
+    ];
+  }
 
   /// Days present / working days of each child, with the working days filled for the whole class at once.
   List<Widget> _attendance(ThemeData theme, AttendanceSheet d) {
@@ -680,6 +833,65 @@ class _ResultsState extends ConsumerState<_Results> {
     if (mounted) setState(() => _busy = null);
   }
 
+  Future<void> _publish() async {
+    if (_remarksDirty) {
+      toast(context, 'Save the remarks first: they are printed on the progress cards.', error: true);
+      return;
+    }
+    final d = _data!;
+    final missing = d.results.where((r) => !r.complete).length;
+    var notify = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Publish ${widget.exam.name} results of ${widget.className}?'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Parents can then see the results and progress cards. Marks and remarks are closed while published.'
+                '${missing == 0 ? '' : '\n\n$missing with missing marks will show as "not ready".'}'),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Tell parents in the app'),
+              value: notify,
+              onChanged: (v) => set(() => notify = v ?? true),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Publish')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _setPublished(() => ref.read(examsRepositoryProvider).publish(widget.exam.id, widget.classId, notify: notify), 'Published to parents');
+  }
+
+  Future<void> _unpublish() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Unpublish results?'),
+        content: const Text('Parents will no longer see these results. Marks can be changed again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unpublish')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _setPublished(() => ref.read(examsRepositoryProvider).unpublish(widget.exam.id, widget.classId), 'Hidden from parents');
+  }
+
+  Future<void> _setPublished(Future<void> Function() action, String done) async {
+    setState(() => _saving = true);
+    final ok = await attempt(context, action, done: done);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) await _load();
+  }
+
   Future<void> _childPdfs(StudentResult r) async {
     final repo = ref.read(examsRepositoryProvider);
     final pick = await showModalBottomSheet<String>(
@@ -749,6 +961,24 @@ class _ResultsState extends ConsumerState<_Results> {
             ],
           ),
           const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(d.publishedAt == null ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  color: d.publishedAt == null ? theme.colorScheme.onSurfaceVariant : const Color(0xFF16A34A)),
+              title: Text(d.publishedAt == null ? 'Not published' : 'Published to parents',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(d.publishedAt == null
+                  ? "Parents can't see these results yet.${d.canPublish ? '' : ' The office publishes them.'}"
+                  : '${Fmt.date(d.publishedAt!.add(Duration(minutes: Fmt.utcOffsetMinutes)))} by ${d.publishedBy ?? 'the office'}. Marks and remarks are closed.'),
+              trailing: !d.canPublish
+                  ? null
+                  : d.publishedAt == null
+                      ? FilledButton(onPressed: _saving || done.isEmpty ? null : _publish, child: const Text('Publish'))
+                      : TextButton(onPressed: _saving ? null : _unpublish, child: const Text('Unpublish')),
+            ),
+          ),
+          const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             _PdfButton('Progress cards', Icons.assignment_ind_outlined, _busy == 'cards',
                 _busy != null ? null : () => _pdf('cards', () => repo.progressCards(exam.id, widget.classId), 'Progress-Cards-${exam.name}-$cls')),
@@ -811,9 +1041,16 @@ class _ResultsState extends ConsumerState<_Results> {
                           ],
                         ]),
                       ),
+                    if (r.areas.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(spacing: 8, runSpacing: 6,
+                            children: [for (final a in r.areas) Pill('${a.area}  ${a.grade}', tone: PillTone.neutral)]),
+                      ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _remarks[r.studentId],
+                      enabled: d.publishedAt == null,
                       maxLength: 300,
                       maxLines: 2,
                       minLines: 1,
@@ -843,7 +1080,7 @@ class _ResultsState extends ConsumerState<_Results> {
           if (d.results.isNotEmpty) ...[
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: _saving || !_remarksDirty ? null : _saveRemarks,
+              onPressed: _saving || !_remarksDirty || d.publishedAt != null ? null : _saveRemarks,
               icon: const Icon(Icons.save_outlined),
               label: const Text('Save remarks'),
             ),

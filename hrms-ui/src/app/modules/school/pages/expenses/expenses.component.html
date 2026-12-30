@@ -1,0 +1,94 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>{{ options && !options.isAdmin ? 'Expenses' : 'Expenses & Day Book' }}</h3>
+      <p>{{ options && !options.isAdmin ? 'Add what the school spent. You see the expenses you added.' : 'What the school spends, and the cash in the box each day.' }}</p>
+    </div>
+    <div class="header-actions">
+      @if (options; as o) {
+        @if (o.isAdmin && !branch()?.isBranchAdmin) { <button class="btn btn-outline-secondary" (click)="settings = true"><i class="bi bi-gear"></i> Settings</button> }
+        @if (o.isAdmin && tab === 'expenses') { <button class="btn btn-outline-primary" (click)="repeating = true"><i class="bi bi-arrow-repeat"></i> Repeat last month</button> }
+        @if (tab !== 'report') { <button class="btn btn-primary" (click)="add()"><i class="bi bi-plus-lg"></i> {{ tab === 'income' ? 'Add money in' : tab === 'bank' ? 'Add cash and bank' : 'Add expense' }}</button> }
+      }
+    </div>
+  </div>
+
+  @if (error) { <div class="alert alert-danger">{{ error }}</div> }
+  @else if (!options) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+  @else {
+    @if (options.isAdmin) {
+      <div class="reg-tabs" role="tablist">
+        @for (t of tabs; track t.key) { <button type="button" role="tab" [attr.aria-selected]="tab === t.key" [class.active]="tab === t.key" (click)="go(t.key)">{{ t.label }}</button> }
+      </div>
+    }
+
+    @if (options.branches.length && !list) {
+      <div class="which"><label for="e-branch">Branch</label>
+        @if (tab === 'day') { <select id="e-branch" [(ngModel)]="dayBranch">@for (b of options.branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }</select> }
+        @else { <select id="e-branch" [(ngModel)]="f.branchId"><option [ngValue]="null">All branches</option>@for (b of options.branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }</select> }</div>
+    }
+
+    @if (tab === 'day') { <app-day-book [branchId]="dayBranch" [version]="version" (branchPicked)="setDay($event)" /> }
+    @if (tab === 'report') { <app-money-report [today]="options.today" [branchId]="f.branchId" [version]="version" /> }
+
+    @if (list) {
+      <div class="filters-row">
+        <span class="dates"><app-date-input ariaLabel="From" [(ngModel)]="f.from" (ngModelChange)="load()" [max]="options.today" /> to <app-date-input ariaLabel="To" [(ngModel)]="f.to" (ngModelChange)="load()" [max]="options.today" /></span>
+        @if (options.branches.length) { <select [(ngModel)]="f.branchId" (ngModelChange)="load()" aria-label="Branch"><option [ngValue]="null">All branches</option>@for (b of options.branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }</select> }
+        @if (list !== 'Transfer') {
+          <select [(ngModel)]="f.typeId" (ngModelChange)="load()" aria-label="Type"><option [ngValue]="null">All types</option>@for (t of types; track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }</select>
+          <select [(ngModel)]="f.method" (ngModelChange)="load()" aria-label="Paid by"><option [ngValue]="null">Any way of paying</option>@for (m of options.methods; track m) { <option [ngValue]="m">{{ m }}</option> }</select>
+        }
+        @if (list === 'Expense' && options.buses.length) { <select [(ngModel)]="f.busId" (ngModelChange)="load()" aria-label="Bus"><option [ngValue]="null">All buses</option>@for (b of options.buses; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }</select> }
+        <div class="list-search"><i class="bi bi-search"></i><input type="search" [(ngModel)]="f.q" (ngModelChange)="load()" placeholder="Name, voucher or note" aria-label="Search" /></div>
+        <span class="lists"><button class="btn btn-sm btn-outline-primary" (click)="download('pdf')" [disabled]="busy || !data?.count"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+          <button class="btn btn-sm btn-outline-primary" (click)="download('xlsx')" [disabled]="busy || !data?.count"><i class="bi bi-file-earmark-excel"></i> Excel</button></span>
+      </div>
+
+      @if (!data) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+      @else if (!data.rows.length) {
+        <div class="table-card empty-state"><i class="bi" [class.bi-receipt]="list === 'Expense'" [class.bi-cash-coin]="list === 'Income'" [class.bi-bank]="list === 'Transfer'"></i>
+          <h5>{{ filtered ? 'Nothing found' : list === 'Expense' ? 'No expenses in these days' : list === 'Income' ? 'No other money in these days' : 'No cash was moved in these days' }}</h5>
+          @if (!filtered && list === 'Income') { <p>Donations, hall rent, sale of old items. Fees come into the day book by themselves.</p> }
+          @if (!filtered && list === 'Transfer') { <p>Cash put in the bank or taken from it. It is not an expense, so it doesn't change the school's money.</p> }</div>
+      } @else {
+        <div class="totals">@if (list !== 'Transfer') { <strong>{{ data.total | money }}</strong> } <span class="cell-sub">{{ data.count }} {{ data.count === 1 ? 'entry' : 'entries' }}{{ data.count > data.shown ? ', the newest ' + data.shown + ' shown (Excel has all)' : '' }}</span>
+          @if (data.byType.length > 1) { @for (t of data.byType.slice(0, 5); track t.typeId) { <button type="button" class="chip" (click)="f.typeId = t.typeId; load()">{{ typeName(t.typeId) }} <b>{{ t.total | money: 0 }}</b></button> } }</div>
+        <div class="table-card scroll"><table class="table align-middle mb-0">
+          <thead><tr><th>Date</th><th>{{ list === 'Expense' ? 'For' : list === 'Income' ? 'From' : 'What' }}</th><th>Voucher</th><th>{{ list === 'Transfer' ? 'Reference' : 'Paid by' }}</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody>
+            @for (e of data.rows; track e.id) {
+              <tr [class.off]="e.status === 'Cancelled'">
+                <td class="text-nowrap">{{ e.date | date: 'dd-MM-yyyy' }}@if (e.dayClosed && options.isAdmin) { <i class="bi bi-lock-fill lock" title="This day is closed"></i> }</td>
+                <td><strong>{{ e.type }}</strong><div class="cell-sub">{{ e.party }}{{ e.busName ? ' · ' + e.busName : '' }}{{ options.branches.length ? ' · ' + branchName(e.branchId) : '' }}</div>
+                  @if (e.note) { <div class="cell-sub">{{ e.note }}</div> }
+                  @if (e.status === 'Cancelled') { <div class="tag bad">Cancelled by {{ e.cancelledByName }}: {{ e.cancelReason }}</div> }</td>
+                <td>{{ e.voucherNo }}<div class="cell-sub">{{ e.createdByName }}</div></td>
+                <td>{{ list === 'Transfer' ? (e.reference ?? '—') : e.method }}@if (list !== 'Transfer' && e.reference) { <div class="cell-sub">{{ e.reference }}</div> }</td>
+                <td class="num amount">{{ e.amount | money }}</td>
+                <td class="actions-cell">
+                  @if (e.hasFile) { <button class="btn btn-sm btn-outline-primary" (click)="open(e, 'file')" title="Bill" [attr.aria-label]="'Bill of ' + e.voucherNo"><i class="bi bi-paperclip"></i></button> }
+                  <button class="btn btn-sm btn-outline-primary ms-1" (click)="open(e, 'voucher')" title="Voucher" [attr.aria-label]="'Print ' + e.voucherNo"><i class="bi bi-printer"></i></button>
+                  @if (options.isAdmin && e.status === 'Active') {
+                    <button class="btn btn-sm btn-warning ms-1" (click)="form = { list, entry: e }" title="Edit" [attr.aria-label]="'Edit ' + e.voucherNo"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-danger ms-1" (click)="cancelling = e" title="Cancel this entry" [attr.aria-label]="'Cancel ' + e.voucherNo"><i class="bi bi-x-lg"></i></button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+      }
+    }
+  }
+</div>
+
+@if (options) {
+  @if (form; as x) { <app-expense-form [options]="options" [list]="x.list" [entry]="x.entry" [branchId]="tab === 'day' ? dayBranch : f.branchId" (closed)="closed($event)" /> }
+  @if (repeating) { <app-repeat-bills [options]="options" [branchId]="f.branchId" (closed)="closed($event)" /> }
+  @if (settings) { <app-expense-settings (closed)="settingsClosed($event)" /> }
+}
+@if (cancelling; as e) {
+  <app-input-modal [show]="true" [title]="'Cancel ' + e.voucherNo" [message]="'Why is ' + (e.amount | money) + ' cancelled? The entry stays in the list, marked cancelled.'" placeholder="Reason" [required]="true" confirmText="Cancel the entry" cancelText="Keep it"
+    (confirmed)="cancel($event)" (cancelled)="cancelling = null" />
+}

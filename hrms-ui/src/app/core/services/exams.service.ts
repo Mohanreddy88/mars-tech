@@ -30,7 +30,21 @@ export interface ExamItem {
   papers: number;
   /** Summative: internal (FA) share of the marks, e.g. 20 (20% internal + 80% written); 0 = one mark per subject. */
   internalPercent: number;
+  /** Share (%) of the yearly result; null = not set (the year's marks are added up). */
+  weightPercent: number | null;
 }
+/** A co-curricular area graded with letters (Art, Sports, Behaviour …). */
+export interface ExamAreaItem { id: number; name: string; isActive: boolean; }
+export interface AreaGrade { areaId: number; area: string; grade: string; }
+/** The class's co-curricular grades in one exam. */
+export interface AreaSheet {
+  exam: { id: number; name: string; isLocked: boolean; isPublished: boolean };
+  /** The school's letters, best first. */
+  scale: string[];
+  areas: { id: number; name: string }[];
+  students: { id: number; name: string; admissionNo: string | null; roll: number | null; gender: string | null; photoUpdatedAt: string | null; grades: { areaId: number; grade: string }[] }[];
+}
+export interface AreaGradeSave { studentId: number; areaId: number; grade: string | null; }
 export interface GradeRow { grade: string; minPercent: number; gradePoint: number; remark: string | null; }
 
 export interface ExamSetup {
@@ -42,6 +56,11 @@ export interface ExamSetup {
   standardSubjects: string[];
   /** Below this % a subject is a fail ("*"). */
   passPercent: number;
+  areas: ExamAreaItem[];
+  areaScale: string[];
+  standardAreas: string[];
+  /** Last year's exams that aren't in this year yet; null = nothing to copy. */
+  copyFrom: { year: string; names: string[] } | null;
 }
 
 /** One child on the hall ticket list. */
@@ -63,10 +82,14 @@ export interface HallTicketList {
   students: HallTicketStudent[];
 }
 
+/** full = every subject, results and cards; otherwise a subject teacher (own subjects only). areas = may give co-curricular grades. */
+export interface MyExamClass extends ClassItem { full: boolean; areas: boolean; }
 export interface MyExams {
   currentYear: { id: number; name: string } | null;
   isAdmin: boolean;
-  classes: ClassItem[];
+  classes: MyExamClass[];
+  /** Timetable subjects of a subject teacher that match no exam subject, e.g. "Karate (V-A)". */
+  unmatched: string[];
   exams: ExamItem[];
   subjects: { classId: number; subjectId: number; name: string; code: string | null }[];
 }
@@ -82,7 +105,9 @@ export interface GridCellData {
   suggestedInternal: number | null;
 }
 export interface MarksGrid {
-  exam: { id: number; name: string; kind: ExamKind; maxMarks: number; isLocked: boolean; internalPercent: number };
+  exam: { id: number; name: string; kind: ExamKind; maxMarks: number; isLocked: boolean; isPublished: boolean; internalPercent: number };
+  /** False = a subject teacher: only their own subjects, no attendance. */
+  full: boolean;
   /** The FA exams the suggested internal marks come from. */
   internalFrom: string[];
   passPercent: number;
@@ -114,8 +139,34 @@ export interface StudentResult {
   complete: boolean; rank: number | null; remark: string | null;
   /** Every counted subject passed (null until complete). */
   passed: boolean | null;
+  areas: AreaGrade[] | null;
 }
+/** A class's result over the whole year. share = the exam's part (%) of it; null = marks are added up. */
+export interface YearResults {
+  year: string;
+  exams: { id: number; name: string; share: number | null }[];
+  subjects: { id: number; name: string; code: string | null }[];
+  results: StudentResult[];
+}
+/** What parents need to see a published result: null = nothing, fees due up to today paid, or the whole year's. */
+export type ResultsFeeRule = 'DueNow' | 'Year' | null;
+/** The publishing part of a class's results (null publishedAt = parents don't see them). */
+export interface ResultsPublishing {
+  canPublish: boolean; publishedAt: string | null; publishedBy: string | null;
+  feeRule: ResultsFeeRule; showRank: boolean;
+  /** Children the fees rule holds back (office only); allowed = the office lets the parents see it anyway. */
+  held: { studentId: number; due: number; allowed: boolean }[];
+}
+export interface PublishClass { classId: number; name: string; children: number; complete: number; publishedAt: string | null; }
+/** A parent's view of one published exam. */
+export interface ChildExamResult {
+  id: number; name: string; publishedAt: string; state: 'Ready' | 'NotReady' | 'FeesDue';
+  feesDue: number | null; canPay: boolean; result: StudentResult | null;
+}
+export interface ChildResults { year: string | null; exams: ChildExamResult[]; }
+
 export interface ResultsSheet {
+  publishing: ResultsPublishing;
   exam: { id: number; name: string; maxMarks: number; isLocked: boolean };
   subjects: { id: number; name: string; code: string | null }[];
   results: StudentResult[];
@@ -171,6 +222,21 @@ export class ExamsService {
   deleteExam(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/${id}`); }
   standardExams(): Observable<{ added: number }> { return this.http.post<{ added: number }>(`${this.api}/standard`, {}); }
 
+  /** Last year's exams for this year (no days, date sheets or marks). */
+  copyPreviousExams(): Observable<{ added: number; year: string }> { return this.http.post<{ added: number; year: string }>(`${this.api}/copy-previous`, {}); }
+  /** Every exam's share of the yearly result (100 together), or all null. */
+  saveWeights(rows: { examId: number; percent: number | null }[]): Observable<void> { return this.http.put<void>(`${this.api}/weights`, { rows }); }
+  annualResults(classId: number): Observable<YearResults> { return this.http.get<YearResults>(`${this.api}/annual-results`, { params: { classId } }); }
+
+  // ── Co-curricular grades ──
+  saveAreas(areas: ExamAreaItem[], scale: string[]): Observable<void> { return this.http.put<void>(`${this.api}/areas`, { areas, scale }); }
+  areaGrades(examId: number, classId: number): Observable<AreaSheet> {
+    return this.http.get<AreaSheet>(`${this.api}/${examId}/area-grades`, { params: { classId } });
+  }
+  saveAreaGrades(examId: number, classId: number, cells: AreaGradeSave[]): Observable<{ changed: number }> {
+    return this.http.put<{ changed: number }>(`${this.api}/${examId}/area-grades`, { classId, cells });
+  }
+
   saveGrades(rows: GradeRow[]): Observable<void> { return this.http.put<void>(`${this.api}/grades`, rows); }
 
   mine(): Observable<MyExams> { return this.http.get<MyExams>(`${this.api}/mine`); }
@@ -194,6 +260,28 @@ export class ExamsService {
   }
   saveRemarks(examId: number, classId: number, rows: { studentId: number; remark: string }[]): Observable<void> {
     return this.http.put<void>(`${this.api}/${examId}/remarks`, { classId, rows });
+  }
+
+  // ── Results for parents ──
+  publishClasses(examId: number): Observable<PublishClass[]> { return this.http.get<PublishClass[]>(`${this.api}/${examId}/publishing`); }
+  publish(examId: number, classId: number, notify: boolean): Observable<{ ready: number; notReady: number; told: number }> {
+    return this.http.post<{ ready: number; notReady: number; told: number }>(`${this.api}/${examId}/publish`, { classId, notify });
+  }
+  unpublish(examId: number, classId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${examId}/publish`, { params: { classId } });
+  }
+  setFeeWaiver(examId: number, studentId: number, allow: boolean): Observable<void> {
+    return this.http.put<void>(`${this.api}/${examId}/fee-waiver`, { studentId, allow });
+  }
+  saveResultsSettings(feeRule: ResultsFeeRule, showRank: boolean): Observable<void> {
+    return this.http.put<void>(`${this.api}/results-settings`, { feeRule, showRank });
+  }
+  /** A parent's own child. */
+  myResults(studentId: number): Observable<ChildResults> {
+    return this.http.get<ChildResults>(`${this.api}/my-results`, { params: { studentId } });
+  }
+  myCard(examId: number, studentId: number): Observable<Blob> {
+    return this.http.get(`${this.api}/${examId}/my-card`, { params: { studentId }, responseType: 'blob' });
   }
 
   progressCards(examId: number, classId: number, studentId?: number): Observable<Blob> {

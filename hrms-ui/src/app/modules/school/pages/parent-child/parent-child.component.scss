@@ -90,3 +90,36 @@
     &:not(:disabled):hover { background: #eef2ff; }
   }
 }
+
+/* Exam results */
+.exam-result { margin-bottom: 14px; h5 { margin-bottom: 2px; } }
+.exam-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.exam-sum {
+  display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 12px;
+  > div { display: flex; flex-direction: column; align-items: flex-start; }
+  span { font-size: 12px; color: #6b7280; }
+  strong { font-size: 17px; }
+}
+.exam-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+.exam-subject {
+  display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f1f3f6; font-size: 14px;
+  > span:first-child { flex: 1; }
+  .got { font-weight: 600; &.low { color: #dc2626; } }
+}
+.exam-remark { background: #f5f3ff; color: #4c1d95; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-top: 12px; small { color: #6b7280; } }
+.fees-hold {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff7ed; color: #9a3412; border-radius: 8px; padding: 12px;
+  > span { flex: 1; min-width: 200px; }
+}
+
+.homework {
+  margin-bottom: 12px;
+  .hw-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; h5 { margin: 0; } .tag { margin: 0; } }
+  .hw-done { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #374151; cursor: pointer; input { width: 18px; height: 18px; } }
+  p { white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; color: #1f2937; margin-bottom: 10px; }
+  .hw-open { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 0 8px 10px 0; span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  &.done { background: #f9fafb; h5, p { color: #6b7280; } .hw-done { color: #16a34a; } }
+}
+
+/* Results: co-curricular grades (Art A, Sports A+ …) */
+.exam-areas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; span { background: #f1f5f9; border-radius: 999px; padding: 3px 10px; font-size: 13px; } }

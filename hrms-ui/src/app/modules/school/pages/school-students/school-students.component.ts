@@ -3,6 +3,7 @@ import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SchoolService, SchoolClass, Student, StudentSave, ParentRecord, AdmissionDetails, SESSION_TYPES, ageText, sameStandard } from '../../../../core/services/school.service';
+import { TransportService } from '../../../../core/services/transport.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
@@ -37,6 +38,9 @@ export class SchoolStudentsComponent implements OnInit {
 
   private school = inject(SchoolService);
   private admissionApi = inject(AdmissionService);
+  private transport = inject(TransportService);
+  /** India: the bus of each child who takes one. */
+  buses = new Map<number, string>();
   private feeApi = inject(FeeStructureService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -203,6 +207,7 @@ export class SchoolStudentsComponent implements OnInit {
       },
       error: err => { this.toast.error('Load Failed', err?.error?.message ?? 'Could not load classes.'); this.cdr.markForCheck(); }
     });
+    if (this.isIndia) this.loadBuses();
     this.school.loadMe().subscribe(me => {
       this.isAdmin = !!me?.isAdmin;
       this.meLoaded = true;
@@ -211,6 +216,16 @@ export class SchoolStudentsComponent implements OnInit {
       if (this.isAdmin && this.isIndia)
         this.admissionApi.options().subscribe({ next: o => { this.admissionOptions = o; this.cdr.markForCheck(); }, error: () => {} });
       this.cdr.markForCheck();
+    });
+  }
+
+  private loadBuses(): void {
+    this.transport.classBuses().subscribe({
+      next: list => {
+        this.buses = new Map(list.map(b => [b.studentId, b.morning === b.evening ? b.morning! : [b.morning && `Morning: ${b.morning}`, b.evening && `Evening: ${b.evening}`].filter(Boolean).join('; ')]));
+        this.cdr.markForCheck();
+      },
+      error: () => {}
     });
   }
 

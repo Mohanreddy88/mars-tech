@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/storage/company_store.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/home_tiles.dart';
@@ -279,6 +280,9 @@ class _Tiles extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(schoolUnreadProvider).valueOrNull;
+    final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
+    final homework = ref.watch(schoolMeProvider).valueOrNull?.homework ?? false;
+    final bus = ref.watch(schoolMeProvider).valueOrNull?.busChildIds.contains(child.id) ?? false;
     final dayRoute = '${Routes.schoolChild}/${child.id}';
 
     return HomeTileGrid(tiles: [
@@ -287,6 +291,12 @@ class _Tiles extends ConsumerWidget {
       HomeTile('Attendance', Icons.event_available_outlined, TileColors.attendance, () => context.push('$dayRoute?view=attendance')),
       HomeTile('Absence / pickup', Icons.edit_note_outlined, TileColors.note, () => context.push('$dayRoute?view=notes')),
       HomeTile('Timetable', Icons.schedule_outlined, TileColors.teacher, () => context.push('${Routes.schoolTimetable}?student=${child.id}')),
+      if (homework)
+        HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => context.push('${Routes.schoolChildHomework}/${child.id}')),
+      if (bus)
+        HomeTile('School bus', Icons.directions_bus_outlined, TileColors.news, () => context.push('${Routes.schoolChildBus}/${child.id}')),
+      if (india)
+        HomeTile('Results', Icons.emoji_events_outlined, TileColors.reports, () => context.push('${Routes.schoolResults}/${child.id}')),
       HomeTile('Stories', Icons.collections_outlined, TileColors.report, () => context.push(Routes.schoolStories)),
       HomeTile('Messages', Icons.forum_outlined, TileColors.messages, () => context.go(Routes.parentMessages),
           badge: unread?.messages ?? 0),

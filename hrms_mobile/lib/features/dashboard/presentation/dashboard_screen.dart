@@ -98,6 +98,7 @@ class _DashboardBody extends ConsumerWidget {
             HomeTile('Messages', Icons.forum_outlined, TileColors.messages, () => open(Routes.schoolMessages), badge: unread),
             HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
             HomeTile('My class', Icons.groups_outlined, TileColors.school, () => open(Routes.schoolMyClass)),
+            if (me.homework) HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => open(Routes.schoolHomework)),
             if (india) HomeTile('Marks', Icons.grading_outlined, TileColors.report, () => open(Routes.schoolExams)),
             HomeTile('Stories', Icons.collections_outlined, TileColors.report, () => open(Routes.schoolStories)),
             HomeTile('Class timetable', Icons.calendar_view_week_outlined, TileColors.teacher, () => open(Routes.schoolClassTimetable)),
@@ -107,6 +108,17 @@ class _DashboardBody extends ConsumerWidget {
         HomeTileGrid(tiles: [
           if (me?.enabled == true)
             HomeTile('My timetable', Icons.schedule_outlined, TileColors.teacher, () => open(Routes.schoolTimetable)),
+          if (me?.busTrips == true)
+            HomeTile('School bus', Icons.directions_bus_outlined, TileColors.news, () => open(Routes.schoolBusTrips)),
+          if (me?.enquiries == true)
+            HomeTile('Enquiries', Icons.phone_callback_outlined, TileColors.messages, () => open(Routes.schoolEnquiries)),
+          if (me?.expenses == true)
+            HomeTile('Expenses', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolExpenses)),
+          // Takes a subject in the timetable without being named on a class
+          if (!teacher && me?.homework == true)
+            HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => open(Routes.schoolHomework)),
+          if (!teacher && me?.marks == true)
+            HomeTile('Marks', Icons.grading_outlined, TileColors.report, () => open(Routes.schoolExams)),
           HomeTile('Apply leave', Icons.edit_calendar_outlined, TileColors.leave, () => open(Routes.applyLeave)),
           HomeTile('My leave', Icons.beach_access_outlined, TileColors.today, () => open(Routes.leave),
               badge: data.stats.pendingApprovals),

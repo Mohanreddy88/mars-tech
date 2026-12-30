@@ -1,0 +1,106 @@
+<div class="modal-overlay">
+  <div class="modal-box wide">
+    <div class="modal-header-row">
+      <h5>{{ d ? d.enquiry.parentName : 'Enquiry' }} @if (d) { <span class="tag {{ status[d.enquiry.status].tag }}">{{ status[d.enquiry.status].label }}</span> }</h5>
+      <button class="btn-close-modal" (click)="closed.emit(false)" [disabled]="saving" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="modal-form">
+      @if (error) { <div class="alert alert-danger">{{ error }}</div> }
+      @else if (!d) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+      @else {
+        @let e = d.enquiry;
+        <div class="enq-contact">
+          <strong>{{ phone(e.mobile) }}</strong>
+          <a class="btn btn-sm btn-outline-primary" [href]="'tel:' + e.mobile"><i class="bi bi-telephone"></i> Call</a>
+          <a class="btn btn-sm btn-outline-success" [href]="chat(e)" target="hrms-whatsapp"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="edit.emit(e)"><i class="bi bi-pencil"></i> Edit</button>
+          @if (options.isAdmin && e.status !== 'Admitted') {
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="confirmDelete = true" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+          }
+        </div>
+
+        <dl class="enq-facts">
+          <div><dt>Class wanted</dt><dd>{{ e.classWanted }} ({{ e.forYear }})</dd></div>
+          <div><dt>Child</dt><dd>{{ e.childName ?? 'Not given' }}@if (e.dateOfBirth) {, born {{ e.dateOfBirth | date: 'dd-MM-yyyy' }}}</dd></div>
+          <div><dt>Relation</dt><dd>{{ e.relation }}</dd></div>
+          @if (e.presentSchool) { <div><dt>Present school</dt><dd>{{ e.presentSchool }}</dd></div> }
+          <div><dt>How they heard</dt><dd>{{ e.source ?? (e.online ? 'Online form' : 'Not asked') }}</dd></div>
+          <div><dt>Handled by</dt><dd>{{ e.handledByName ?? 'Nobody yet' }}</dd></div>
+          @if (e.branchName) { <div><dt>Branch</dt><dd>{{ e.branchName }}</dd></div> }
+          @if (e.nextDate) { <div><dt>Next call</dt><dd [class.text-danger]="e.late">{{ dayLabel(e.nextDate) }}{{ e.late ? ' (late)' : '' }}</dd></div> }
+          @if (e.notes) { <div class="full"><dt>Notes</dt><dd>{{ e.notes }}</dd></div> }
+        </dl>
+
+        @if (d.student; as s) {
+          <div class="alert alert-success py-2">Admitted as {{ s.fullName }}{{ s.admissionNo ? ', admission no. ' + s.admissionNo : '' }}.
+            @if (options.isAdmin) { <a [routerLink]="['/school/student', s.id]">Open the student</a> }</div>
+        } @else if (e.status !== 'Admitted' && d.children.length) {
+          <div class="alert alert-info py-2">
+            Children in the school with this mobile number:
+            @for (c of d.children; track c.id) {
+              <div>{{ c.fullName }}, {{ c.className ?? 'no class yet' }}
+                @if (options.isAdmin) { <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="confirmLink = c" [disabled]="saving">This is the child, mark as admitted</button> }</div>
+            }
+          </div>
+        }
+
+        @if (e.status !== 'Admitted') {
+          <div class="enq-next">
+            <h6>{{ e.status === 'NotJoining' ? 'They came back? Write it here' : 'After the call or visit' }}</h6>
+            @if (formError) { <div class="alert alert-danger py-2 mb-2">{{ formError }}</div> }
+            <div class="enq-chips" role="group" aria-label="What happened">
+              @for (o of outcomes; track o.key) {
+                @if (o.key !== 'NotJoining' || e.status !== 'NotJoining') {
+                  <button type="button" [class.on]="f.status === o.key" [attr.aria-pressed]="f.status === o.key" (click)="f.status = o.key">{{ o.label }}</button>
+                }
+              }
+            </div>
+            <div class="form-grid">
+              @if (f.status === 'NotJoining') {
+                <div class="form-group span-2">
+                  <label for="enq-reason">Why?</label>
+                  <select id="enq-reason" [(ngModel)]="f.reason"><option [ngValue]="null" disabled>Choose</option>@for (r of options.reasons; track r) { <option [ngValue]="r">{{ r }}</option> }</select>
+                </div>
+              }
+              <div class="form-group span-2">
+                <label for="enq-note">{{ f.status === 'NotJoining' ? 'Note' : 'What was said' }}</label>
+                <input id="enq-note" type="text" maxlength="500" [(ngModel)]="f.note" autocomplete="off" [placeholder]="f.status === 'NotJoining' ? '' : 'e.g. Will come with the father on Saturday'" />
+              </div>
+              @if (f.status !== 'NotJoining') {
+                <div class="form-group">
+                  <label for="enq-date">Next call</label>
+                  <app-date-input inputId="enq-date" [(ngModel)]="f.nextDate" [min]="options.today" />
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <h6 class="mt-3">History</h6>
+        <ul class="enq-history">
+          @for (h of d.history; track h.id) {
+            <li><span class="tag {{ status[h.status].tag }}">{{ status[h.status].label }}</span> {{ h.note }}
+              <div class="cell-sub">{{ when(h.at) }}, {{ h.byName }}@if (h.nextDate) { · next call {{ dayLabel(h.nextDate) }} }</div></li>
+          }
+          <li><span class="tag info">New</span> {{ e.online ? 'Sent on the online form' : 'Added by ' + e.createdByName }}<div class="cell-sub">{{ dayLabel(e.enquiredOn) }}</div></li>
+        </ul>
+      }
+    </div>
+    @if (d && d.enquiry.status !== 'Admitted') {
+      <div class="modal-footer-row">
+        @if (options.isAdmin) { <button class="btn btn-success me-auto" (click)="admit()" [disabled]="saving"><i class="bi bi-person-check"></i> Admit</button> }
+        @else { <span class="cell-sub me-auto align-self-center">An admin does the admission.</span> }
+        <button class="btn btn-secondary" (click)="closed.emit(false)" [disabled]="saving">Close</button>
+        <button class="btn btn-primary" (click)="save()" [disabled]="saving">@if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save</button>
+      </div>
+    }
+  </div>
+</div>
+@if (confirmDelete) {
+  <app-confirm-modal [show]="true" variant="danger" title="Delete enquiry" message="Delete this enquiry and its history? If the parent isn't joining, choose Not joining instead, so it counts in the report."
+                     confirmText="Delete" (confirmed)="remove()" (cancelled)="confirmDelete = false" />
+}
+@if (confirmLink; as c) {
+  <app-confirm-modal [show]="true" variant="info" title="Mark as admitted" [message]="'This enquiry was for ' + c.fullName + ' (' + (c.className ?? 'no class yet') + '), who is already admitted?'"
+                     confirmText="Yes, mark as admitted" (confirmed)="link(c)" (cancelled)="confirmLink = null" />
+}

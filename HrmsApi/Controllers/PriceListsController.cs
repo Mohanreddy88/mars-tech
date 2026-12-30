@@ -273,6 +273,11 @@ public class PriceListsController : ControllerBase
         }
         else if (req.How == "refund")
         {
+            // Optional (older apps don't send it): without it the refund can't be in the day book
+            if (req.Method != null && !MoneyEntry.Methods.Contains(req.Method)) return BadRequest(new { message = "Choose how the money was returned.", field = "method" });
+            if (req.RefundedOn?.Date > SchoolClock.Today) return BadRequest(new { message = "The date can't be in the future.", field = "refundedOn" });
+            d.RefundMethod = req.Method;
+            d.RefundedOn = (req.RefundedOn ?? SchoolClock.Today).Date;
             d.Status = StudentDeposit.Refunded;
             d.Note = note;
         }
@@ -336,4 +341,7 @@ public class SettleDepositRequest
     public string? How { get; set; }
     public int? InvoiceId { get; set; }
     public string? Note { get; set; }
+    /// <summary>Refund: Cash, UPI, Bank transfer, Cheque or Card, and the day (default today).</summary>
+    public string? Method { get; set; }
+    public DateTime? RefundedOn { get; set; }
 }

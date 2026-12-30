@@ -1,0 +1,200 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Transport</h3>
+      <p>School buses, their routes, and the children on them.</p>
+    </div>
+    <div class="header-actions">
+      @if (data) {
+        @if (!branch()?.isBranchAdmin) { <button class="btn btn-outline-secondary" (click)="message = { route: null }"><i class="bi bi-gear"></i> Settings</button> }
+        @switch (tab) {
+          @case ('routes') { <button class="btn btn-primary" (click)="routeForm = { route: null }"><i class="bi bi-plus-lg"></i> Add route</button> }
+          @case ('buses') { <button class="btn btn-primary" (click)="busForm = { kind: 'bus', bus: null, person: null }"><i class="bi bi-plus-lg"></i> Add bus</button> }
+          @case ('people') { <button class="btn btn-primary" (click)="busForm = { kind: 'person', bus: null, person: null }"><i class="bi bi-plus-lg"></i> Add person</button> }
+        }
+      }
+    </div>
+  </div>
+
+  <ng-template #lists let-list>
+    <span class="lists">
+      <button class="btn btn-sm btn-outline-primary" (click)="download(list, 'pdf')" [disabled]="exporting"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+      <button class="btn btn-sm btn-outline-primary" (click)="download(list, 'xlsx')" [disabled]="exporting"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+    </span>
+  </ng-template>
+
+  @if (error) { <div class="alert alert-danger">{{ error }}</div> }
+  @else if (!data) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+  @else {
+    <div class="reg-tabs" role="tablist">
+      @for (t of tabs; track t.key) {
+        <button type="button" role="tab" [attr.aria-selected]="tab === t.key" [class.active]="tab === t.key" (click)="go(t.key)">{{ t.label }} @if (t.count) { <span class="tab-count">{{ t.count }}</span> }</button>
+      }
+    </div>
+
+    @switch (tab) {
+      @case ('routes') {
+        @if (data.routes.length) {
+          <div class="filters-row"><span class="cell-sub">{{ data.routes.length }} {{ data.routes.length === 1 ? 'route' : 'routes' }}</span><ng-container *ngTemplateOutlet="lists; context: { $implicit: 'routes' }" /></div>
+          <div class="route-grid">
+            @for (r of data.routes; track r.id) {
+              <section class="route" [class.off]="!r.isActive">
+                <header>
+                  <div><h5>{{ r.name }}</h5><div class="cell-sub">{{ r.busName ? r.busName + ' (' + r.busNumber + ')' : 'No bus chosen' }}{{ data.branches.length ? ' · ' + branchName(r.branchId) : '' }}</div></div>
+                  @if (!r.isActive) { <span class="tag muted">Not in use</span> }
+                </header>
+                <button type="button" class="seats" (click)="showRoute(r)" [title]="'Show the children of ' + r.name">
+                  <span>{{ most(r) }}{{ r.seats ? ' of ' + r.seats + ' seats' : (most(r) === 1 ? ' child' : ' children') }}</span>
+                  @if (r.seats) { <span class="bar"><span [style.width.%]="most(r) * 100 / r.seats" [class.full]="most(r) > r.seats"></span></span> }
+                  <span class="cell-sub">Morning {{ r.morning }}, evening {{ r.evening }}</span>
+                </button>
+                <dl><dt>Driver</dt><dd>{{ r.driverName ?? 'Not chosen' }}</dd><dt>Attendant</dt><dd>{{ r.attendantName ?? 'Not chosen' }}</dd></dl>
+                <ol>
+                  @for (s of r.stops; track s.id) {
+                    <li><span class="stop">{{ s.name }}</span><span class="cell-sub">{{ clock(s.pickupTime) }}{{ s.pickupTime && s.dropTime ? ' / ' : '' }}{{ clock(s.dropTime) }}</span><span class="kids">{{ s.children || '' }}</span></li>
+                  }
+                </ol>
+                <footer>
+                  <button class="btn btn-sm btn-outline-primary" (click)="message = { route: r }" [disabled]="!most(r)"><i class="bi bi-megaphone"></i> Message parents</button>
+                  <button class="btn btn-sm btn-warning ms-auto" (click)="routeForm = { route: r }" title="Edit" [attr.aria-label]="'Edit ' + r.name"><i class="bi bi-pencil"></i></button>
+                  <button class="btn btn-sm btn-danger" (click)="deleting = { kind: 'routes', id: r.id, name: r.name }" title="Delete" [attr.aria-label]="'Delete ' + r.name"><i class="bi bi-trash"></i></button>
+                </footer>
+              </section>
+            }
+          </div>
+        } @else {
+          <div class="table-card empty-state"><i class="bi bi-signpost-split"></i><h5>No routes yet</h5>
+            <p>Add your buses and drivers first, then a route with its stops. After that, choose a stop for each child.</p>
+            @if (!data.buses.length) { <button class="btn btn-primary" (click)="go('buses')">Start with the buses</button> }</div>
+        }
+      }
+
+      @case ('children') {
+        <div class="filters-row">
+          <div class="list-search"><i class="bi bi-search"></i><input type="search" [(ngModel)]="q" placeholder="Search name or admission no." aria-label="Search children" /></div>
+          <select [(ngModel)]="show" aria-label="Which children">
+            <option value="bus">On the bus</option><option value="none">Not on the bus</option><option value="all">All children</option>
+            <option value="check">Please check ({{ toCheck }})</option>
+            @for (r of data.routes; track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+          </select>
+          <select [(ngModel)]="classId" aria-label="Class"><option [ngValue]="null">All classes</option>@for (c of classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }</select>
+          @if (data.routes.length) { <ng-container *ngTemplateOutlet="lists; context: { $implicit: 'children' }" /> }
+        </div>
+        @if (toCheck && show !== 'check') {
+          <div class="alert alert-warning py-2 check-note"><span><strong>Please check {{ toCheck }} {{ toCheck === 1 ? 'child' : 'children' }}:</strong> the bus and the transport fee don't go together.</span>
+            <button class="btn btn-sm btn-outline-secondary" (click)="show = 'check'; classId = null; q = ''">Show</button></div>
+        }
+        @if (picked.size) {
+          <div class="picked"><strong>{{ picked.size }} chosen</strong><button class="btn btn-sm btn-primary" (click)="assignPicked()"><i class="bi bi-bus-front"></i> Choose bus stop</button>
+            <button class="btn btn-sm btn-outline-secondary" (click)="picked.clear()">Clear</button></div>
+        }
+        @if (!childrenLoaded) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+        @else if (rows; as list) {
+          @if (list.length) {
+            <div class="table-card scroll"><table class="table align-middle mb-0">
+              <thead><tr><th><input type="checkbox" class="form-check-input" [checked]="allPicked" (change)="pickAll()" aria-label="Choose all shown" /></th><th>Child</th><th>Class</th><th>Morning</th><th>Evening</th><th>Transport fee</th><th></th></tr></thead>
+              <tbody>
+                @for (c of list; track c.id) {
+                  <tr>
+                    <td><input type="checkbox" class="form-check-input" [checked]="picked.has(c.id)" (change)="toggle(c.id)" [attr.aria-label]="'Choose ' + c.fullName" /></td>
+                    <td><a class="name" [routerLink]="['/school/student', c.id]">{{ c.fullName }}</a><div class="cell-sub">{{ c.admissionNo }}</div></td>
+                    <td>{{ c.className ?? '—' }}</td>
+                    <td>@if (stopText(c.morningStopId, 'pickupTime'); as s) { {{ s.stop }}<div class="cell-sub">{{ s.route }}</div> } @else { — }</td>
+                    <td>@if (stopText(c.eveningStopId, 'dropTime'); as s) { {{ s.stop }}<div class="cell-sub">{{ s.route }}</div> } @else { — }</td>
+                    <td>@if (c.fee > 0) { {{ c.fee | money }}<div class="cell-sub">{{ c.feeSlab }}</div> } @else { — }
+                      @if (c.check) { <div class="tag warn">{{ c.check === 'NoFee' && !c.hasPlan ? 'On the bus, no fees set yet' : checkText[c.check] }}</div> }</td>
+                    <td class="actions-cell">
+                      <button class="btn btn-sm btn-outline-primary" (click)="assign([c])">{{ c.morningStopId || c.eveningStopId ? 'Change bus' : 'Add to bus' }}</button>
+                      @if (c.check && c.hasPlan) { <button class="btn btn-sm btn-outline-primary ms-1" (click)="assign([c], true)">Change fee</button> }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table></div>
+          } @else {
+            <div class="table-card empty-state"><i class="bi" [class.bi-check2-circle]="show === 'check'" [class.bi-bus-front]="show !== 'check'"></i><h5>{{ show === 'check' ? 'Nothing to check' : 'No children here' }}</h5>
+              @if (show === 'check') { <p>Every child on the bus pays for it, and nobody pays without a bus.</p> }</div>
+          }
+        }
+      }
+
+      @case ('buses') {
+        @if (data.buses.length) {
+          <div class="table-card scroll"><table class="table align-middle mb-0">
+            <thead><tr><th>Bus</th><th>Number</th><th>Seats</th><th>Routes</th><th>Notes</th><th></th></tr></thead>
+            <tbody>
+              @for (b of data.buses; track b.id) {
+                <tr [class.off]="!b.isActive"><td><strong>{{ b.name }}</strong>@if (!b.isActive) { <span class="tag muted ms-2">Not in use</span> }<div class="cell-sub">{{ branchName(b.branchId) }}</div></td>
+                  <td class="text-nowrap">{{ b.number }}</td><td>{{ b.seats }}</td><td>{{ b.routes.join(', ') || '—' }}</td><td>{{ b.notes }}</td>
+                  <td class="actions-cell"><button class="btn btn-sm btn-warning" (click)="busForm = { kind: 'bus', bus: b, person: null }" title="Edit" [attr.aria-label]="'Edit ' + b.name"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-danger ms-1" (click)="deleting = { kind: 'buses', id: b.id, name: b.name }" title="Delete" [attr.aria-label]="'Delete ' + b.name"><i class="bi bi-trash"></i></button></td></tr>
+              }
+            </tbody>
+          </table></div>
+        } @else { <div class="table-card empty-state"><i class="bi bi-bus-front"></i><h5>No buses yet</h5><p>Add each bus with its number, seats and the dates its papers end.</p></div> }
+      }
+
+      @case ('people') {
+        @if (data.people.length) {
+          <div class="table-card scroll"><table class="table align-middle mb-0">
+            <thead><tr><th>Name</th><th>Works as</th><th>Mobile</th><th>Routes</th><th>App login</th><th></th></tr></thead>
+            <tbody>
+              @for (p of data.people; track p.id) {
+                <tr [class.off]="!p.isActive"><td><strong>{{ p.name }}</strong>@if (!p.isActive) { <span class="tag muted ms-2">Not in use</span> }<div class="cell-sub">{{ p.employeeId ? 'Our staff' : 'Not on our staff' }}{{ data.branches.length ? ' · ' + branchName(p.branchId) : '' }}</div></td>
+                  <td>{{ p.role }}@if (p.licenceNo) { <div class="cell-sub">Licence {{ p.licenceNo }}</div> }</td><td class="text-nowrap"><a [href]="'tel:' + p.mobile">{{ phone(p.mobile) }}</a></td><td>{{ p.routes.join(', ') || '—' }}</td>
+                  <td>{{ p.hasLogin ? 'Yes' : 'No' }}</td>
+                  <td class="actions-cell"><button class="btn btn-sm btn-warning" (click)="busForm = { kind: 'person', bus: null, person: p }" title="Edit" [attr.aria-label]="'Edit ' + p.name"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-danger ms-1" (click)="deleting = { kind: 'people', id: p.id, name: p.name }" title="Delete" [attr.aria-label]="'Delete ' + p.name"><i class="bi bi-trash"></i></button></td></tr>
+              }
+            </tbody>
+          </table></div>
+        } @else { <div class="table-card empty-state"><i class="bi bi-person-badge"></i><h5>No drivers or attendants yet</h5><p>Choose them from your staff, or type the name for a hired bus.</p></div> }
+      }
+
+      @case ('papers') {
+        @if (data.papers.length) {
+          <div class="filters-row"><span class="cell-sub">Admins are reminded 30 days and 7 days before a paper ends, and on the day.</span><ng-container *ngTemplateOutlet="lists; context: { $implicit: 'papers' }" /></div>
+          <div class="table-card scroll"><table class="table align-middle mb-0">
+            <thead><tr><th>Bus / driver</th><th>Paper</th><th>Ends on</th><th>Status</th></tr></thead>
+            <tbody>@for (p of data.papers; track $index) { <tr><td><strong>{{ p.owner }}</strong></td><td>{{ p.paper }}</td><td>{{ p.until ? (p.until | date: 'dd-MM-yyyy') : '—' }}</td><td><span class="tag {{ paperTag[p.status].tag }}">{{ paperTag[p.status].text }}</span></td></tr> }</tbody>
+          </table></div>
+        } @else { <div class="table-card empty-state"><i class="bi bi-file-earmark-text"></i><h5>No papers yet</h5><p>They are entered with each bus and driver.</p></div> }
+      }
+
+      @case ('trips') {
+        <div class="filters-row"><div class="trip-date"><app-date-input ariaLabel="Date" [(ngModel)]="date" (ngModelChange)="loadTrips()" [max]="data.today" /></div></div>
+        @if (!trips) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+        @else if (!trips.length) { <div class="table-card empty-state"><i class="bi bi-bus-front"></i><h5>No trips {{ date === data.today ? 'yet today' : 'on this day' }}</h5><p>A trip appears here when the driver or attendant marks the first child in the app.</p></div> }
+        @else {
+          <div class="table-card scroll"><table class="table align-middle mb-0">
+            <thead><tr><th>Route</th><th>Trip</th><th>Started</th><th>Ended</th><th>Got on</th><th>Still on the bus</th><th></th></tr></thead>
+            <tbody>
+              @for (t of trips; track t.id) {
+                <tr><td><strong>{{ t.routeName }}</strong><div class="cell-sub">{{ t.busName }}</div></td><td>{{ t.direction }}</td><td>{{ clock(t.startedAt) }}</td>
+                  <td>{{ t.endedAt ? clock(t.endedAt) : 'Not ended' }}<div class="cell-sub">{{ t.endedByName }}</div></td><td>{{ t.children.length }}</td>
+                  <td>@if (stillOn(t)) { <span class="tag" [class.bad]="t.endedAt" [class.info]="!t.endedAt">{{ stillOn(t) }}</span> } @else { 0 }</td>
+                  <td class="actions-cell"><button class="btn btn-sm btn-outline-primary" (click)="openTrip = openTrip === t.id ? null : t.id" [attr.aria-expanded]="openTrip === t.id">{{ openTrip === t.id ? 'Hide' : 'Show' }} children</button></td></tr>
+                @if (openTrip === t.id) {
+                  <tr class="trip-kids"><td colspan="7"><table class="table table-sm mb-0"><thead><tr><th>Child</th><th>Got on</th><th>Got off</th></tr></thead><tbody>
+                    @for (c of t.children; track c.studentId) { <tr><td>{{ c.fullName }} <span class="cell-sub">{{ c.className }}</span></td><td>{{ clock(c.onAt) }} <span class="cell-sub">by {{ c.onByName }}</span></td>
+                      <td>@if (c.offAt) { {{ clock(c.offAt) }} <span class="cell-sub">by {{ c.offByName }}</span> } @else { <span class="tag" [class.bad]="t.endedAt">Not marked</span> }</td></tr> }
+                  </tbody></table></td></tr>
+                }
+              }
+            </tbody>
+          </table></div>
+        }
+      }
+    }
+  }
+</div>
+
+@if (data) {
+  @if (busForm; as f) { <app-bus-form [data]="data" [kind]="f.kind" [bus]="f.bus" [person]="f.person" (closed)="closed($event)" /> }
+  @if (routeForm; as f) { <app-bus-route-form [data]="data" [route]="f.route" (closed)="closed($event)" /> }
+  @if (message; as m) { <app-bus-message [data]="data" [route]="m.route" (closed)="closed($event)" /> }
+  @if (dialog; as d) { <app-bus-child-dialog [children]="d.children" [routes]="data.routes" [stops]="d.stops" [feesOnly]="d.feesOnly" (closed)="closed($event)" /> }
+}
+@if (deleting; as d) {
+  <app-confirm-modal [show]="true" variant="danger" [title]="'Delete ' + d.name" [message]="'Delete ' + d.name + '? This can\'t be undone.'" confirmText="Delete" (confirmed)="remove()" (cancelled)="deleting = null" />
+}

@@ -38,6 +38,11 @@
         </div>
       } @else {
 
+      @if (enquiry && step === 1) {
+        <div class="alert alert-info py-2 mb-3">Filled from the enquiry of {{ enquiry.parentName }}: {{ enquiry.classWanted }}, {{ enquiry.forYear }}.
+          @if (enquiry.sections !== 1) { Choose the class{{ enquiry.sections > 1 ? ' and section' : '' }} below. }</div>
+      }
+
       <!-- ── Step 1: child ── -->
       @if (step === 1) {
         <!-- India: read the previous school's TC and fill the form -->
@@ -218,6 +223,11 @@
         @if (fees.done) {
           <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> The fees are saved.</div>
         } @else {
+          @if (anyBus && !fees.loading) {
+            <div class="section-title">School bus (optional)</div>
+            <app-bus-stops-picker [routes]="busRoutes" [branchId]="busBranch" [stops]="bus" (stopsChange)="busPicked($event)" />
+            <div class="section-title">Fees</div>
+          }
           <label class="check mb-3"><input type="checkbox" [(ngModel)]="fees.enabled" /> Set the fees now</label>
           @if (!fees.enabled) {
             <div class="cell-sub">You can set them later: Edit the child → Fees, or Fee Collection → the child → Set fee.</div>
@@ -232,6 +242,7 @@
         <div class="review">
           <div class="review-row"><span>Child</span><strong>{{ child.fullName }}</strong></div>
           <div class="review-row"><span>{{ isIndia ? 'Class' : 'Class · session' }}</span><strong>{{ className(child.classId) }}{{ isIndia ? '' : ' · ' + child.sessionType }}</strong></div>
+          @if (busText) { <div class="review-row"><span>School bus</span><strong>{{ busText }}</strong></div> }
           @if (child.dateOfBirth) { <div class="review-row"><span>Date of birth</span><strong>{{ child.dateOfBirth | date: 'd MMM yyyy' }}</strong></div> }
           @for (s of sides; track s) {
             <div class="review-row">

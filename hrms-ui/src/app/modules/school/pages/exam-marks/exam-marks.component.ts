@@ -2,9 +2,12 @@ import { Component, HostListener, Input, OnInit, ChangeDetectorRef, inject } fro
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
-import { ExamItem, ExamsService, GridAttendanceSave, GridCellSave, GridSubject, MarksGrid, MyExams, ResultsSheet, StudentResult } from '../../../../core/services/exams.service';
+import { Observable, firstValueFrom } from 'rxjs';
+import { AreaGradeSave, AreaSheet, ExamItem, ExamsService, GridAttendanceSave, GridCellSave, GridSubject, MarksGrid, MyExams, PublishClass, ResultsFeeRule, ResultsSheet, StudentResult, MyExamClass, YearResults } from '../../../../core/services/exams.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { BranchService } from '../../../../core/services/branch.service';
+import { utc } from '../../../../core/services/school.service';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { saveBlob } from '../../../../core/services/admission.service';
 
 /** One box pair of the marks sheet: what's typed ("AB" = absent) and what was saved. */
@@ -27,7 +30,7 @@ interface GridRow { id: number; name: string; admissionNo: string | null; roll: 
 /** A row's live result while typing. */
 interface RowResult { total: number; max: number; gpa: number | null; complete: boolean; failed: Set<number>; }
 
-type MarksTab = 'enter' | 'results' | 'blank';
+type MarksTab = 'enter' | 'areas' | 'results' | 'blank';
 
 /**
  * School → Marks & Results (India): admins and class teachers (their own classes). Choose the
@@ -35,7 +38,8 @@ type MarksTab = 'enter' | 'results' | 'blank';
  * summative with internal assessment, "AB" = absent, live total / GPA / fails) — or see the class "Results" (totals,
  * percentage, grade, GPA, rank), write each child's remark and download progress cards, the
  * year's progress cards, the class's date sheet and the result sheet; "Empty marks list" prints a blank
- * sheet (PDF / Excel) for teachers. Hall tickets are under Exams & Subjects → Hall tickets.
+ * sheet (PDF / Excel) for teachers. "Co-curricular" = letter grades (Art, Sports, Behaviour …). Subject teachers (timetable)
+ * get only their own subjects, without results. Hall tickets are under Exams & Subjects → Hall tickets.
  */
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
@@ -43,7 +47,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 @Component({
   selector: 'app-exam-marks',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent, ConfirmModalComponent],
+  imports: [CommonModule, FormsModule, RouterLink, SchoolAvatarComponent, ConfirmModalComponent, MoneyPipe],
   templateUrl: './exam-marks.component.html',
   styleUrls: ['../../school-shared.scss', './exam-marks.component.scss']
 })
@@ -88,12 +92,22 @@ export class ExamMarksComponent implements OnInit {
   }
 
   get exams(): ExamItem[] { return (this.mine?.exams ?? []).filter(e => this.classId != null && e.classIds.includes(this.classId)); }
+  get cls(): MyExamClass | undefined { return this.mine?.classes.find(c => c.id === this.classId); }
+  /** Every subject, results and cards (office, teachers named on the class); a subject teacher has only their subjects. */
+  get full(): boolean { return !!this.cls?.full; }
+  get anyFull(): boolean { return !!this.mine?.classes.some(c => c.full); }
+  get hasSubjects(): boolean { return this.full || !!this.mine?.subjects.some(s => s.classId === this.classId); }
+  get tabs(): MarksTab[] {
+    return [...(this.hasSubjects ? ['enter' as const] : []), ...(this.cls?.areas ? ['areas' as const] : []),
+            ...(this.full ? ['results' as const] : []), ...(this.hasSubjects ? ['blank' as const] : [])];
+  }
   get exam(): ExamItem | undefined { return this.exams.find(e => e.id === this.examId); }
 
   /** Keep the exam if the class sits it, else the first one; then load. */
   pickExam(): void {
     if (!this.exams.some(e => e.id === this.examId)) this.examId = this.exams[0]?.id ?? null;
     this.onlySubject = null;
+    if (!this.tabs.includes(this.tab)) this.tab = this.tabs[0] ?? 'enter';
     this.reload();
   }
 
@@ -102,16 +116,99 @@ export class ExamMarksComponent implements OnInit {
   setTab(t: MarksTab): void { if (t !== this.tab && this.confirmLeave()) { this.tab = t; this.reload(); } }
 
   private confirmLeave(): boolean {
-    if (!this.dirty && !this.remarksDirty) return true;
+    if (!this.dirty && !this.remarksDirty && !this.areasDirty) return true;
     const ok = confirm('You have changes that are not saved. Leave them?');
-    if (ok) { this.dirty = false; this.remarksDirty = false; }
+    if (ok) { this.dirty = false; this.remarksDirty = false; this.areasDirty = false; }
     return ok;
   }
 
   @HostListener('window:beforeunload', ['$event'])
-  unsaved(e: BeforeUnloadEvent): void { if (this.dirty || this.remarksDirty) e.preventDefault(); }
+  unsaved(e: BeforeUnloadEvent): void { if (this.dirty || this.remarksDirty || this.areasDirty) e.preventDefault(); }
 
-  reload(): void { this.tab === 'enter' ? this.loadGrid() : this.tab === 'results' ? this.loadResults() : this.loadBlank(); }
+  reload(): void {
+    switch (this.tab) {
+      case 'enter': this.loadGrid(); break;
+      case 'areas': this.loadAreas(); break;
+      case 'results': this.loadResults(); break;
+      default: this.loadBlank();
+    }
+  }
+
+  // ── Co-curricular grades ──
+
+  areaSheet: AreaSheet | null = null;
+  /** Grades as chosen: "child-area" → letter ('' = not graded). */
+  areaGrade: Record<string, string> = {};
+  private areaSaved: Record<string, string> = {};
+  areasDirty = false;
+
+  get areasLocked(): boolean { return !!this.areaSheet?.exam.isLocked || !!this.areaSheet?.exam.isPublished; }
+  areaKey(student: number, area: number): string { return `${student}-${area}`; }
+  /** The letters, plus one saved before the school changed its letters. */
+  areaOptions(key: string): string[] {
+    const scale = this.areaSheet?.scale ?? [], old = this.areaSaved[key];
+    return old && !scale.includes(old) ? [...scale, old] : scale;
+  }
+
+  loadAreas(): void {
+    this.areaSheet = null; this.areasDirty = false; this.sheetError = '';
+    if (!this.examId || !this.classId) return;
+    this.api.areaGrades(this.examId, this.classId).subscribe({
+      next: s => {
+        this.areaGrade = {};
+        for (const st of s.students) for (const a of s.areas)
+          this.areaGrade[this.areaKey(st.id, a.id)] = st.grades.find(g => g.areaId === a.id)?.grade ?? '';
+        this.areaSaved = { ...this.areaGrade };
+        this.areaSheet = s;
+        this.cdr.markForCheck();
+      },
+      error: err => { this.sheetError = err?.error?.message ?? 'Could not load the grades.'; this.cdr.markForCheck(); }
+    });
+  }
+
+  /** The same grade for every child who has none yet in this area. */
+  fillArea(area: number, grade: string): void {
+    if (!grade) return;
+    for (const st of this.areaSheet!.students) {
+      const k = this.areaKey(st.id, area);
+      if (!this.areaGrade[k]) this.areaGrade[k] = grade;
+    }
+    this.areasDirty = true;
+  }
+
+  saveAreas(): void {
+    const s = this.areaSheet;
+    if (!s || !this.classId) return;
+    const cells: AreaGradeSave[] = [];
+    for (const st of s.students) for (const a of s.areas) {
+      const k = this.areaKey(st.id, a.id);
+      if (this.areaGrade[k] !== this.areaSaved[k]) cells.push({ studentId: st.id, areaId: a.id, grade: this.areaGrade[k] || null });
+    }
+    if (!cells.length) { this.areasDirty = false; this.toast.info('Grades', 'No changes to save.'); return; }
+    this.saving = true;
+    this.api.saveAreaGrades(s.exam.id, this.classId, cells).subscribe({
+      next: r => { this.saving = false; this.toast.success('Grades', `Saved (${r.changed} change${r.changed === 1 ? '' : 's'}).`); this.loadAreas(); },
+      error: err => { this.saving = false; this.toast.error('Grades', err?.error?.message ?? 'Could not save.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  // ── The year's results ──
+
+  year: YearResults | null = null;
+  get yearRows(): StudentResult[] { return [...(this.year?.results ?? [])].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)); }
+  get yearHow(): string {
+    const e = this.year?.exams ?? [];
+    return e.some(x => x.share != null) ? e.filter(x => x.share).map(x => `${x.name} ${x.share}%`).join(' + ')
+      : `the marks of ${e.map(x => x.name).join(', ')} added up`;
+  }
+  openYear(): void {
+    if (!this.classId) return;
+    this.busy = 'year';
+    this.api.annualResults(this.classId).subscribe({
+      next: y => { this.busy = ''; this.year = y; this.cdr.markForCheck(); },
+      error: err => { this.busy = ''; this.toast.error('Results', err?.error?.message ?? 'Could not load.'); this.cdr.markForCheck(); }
+    });
+  }
 
   // ── Empty marks list (for teachers to fill in by hand) ──
 
@@ -141,7 +238,7 @@ export class ExamMarksComponent implements OnInit {
   // ── Enter marks (whole class) ──
 
   get split(): boolean { return (this.grid?.exam.internalPercent ?? 0) > 0; }
-  get locked(): boolean { return !!this.grid?.exam.isLocked; }
+  get locked(): boolean { return !!this.grid?.exam.isLocked || !!this.grid?.exam.isPublished; }
   get shownSubjects(): GridSubject[] {
     const all = this.grid?.subjects ?? [];
     return this.onlySubject == null ? all : all.filter(s => s.id === this.onlySubject);
@@ -389,6 +486,88 @@ export class ExamMarksComponent implements OnInit {
     this.api.saveRemarks(this.results.exam.id, this.classId, Object.entries(this.remarks).map(([id, remark]) => ({ studentId: +id, remark }))).subscribe({
       next: () => { this.saving = false; this.remarksDirty = false; this.toast.success('Remarks', 'Saved.'); this.loadResults(); },
       error: err => { this.saving = false; this.toast.error('Remarks', err?.error?.message ?? 'Could not save.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  // ── Publish to parents (office) ──
+
+  private branches = inject(BranchService);
+  readonly utc = utc;
+  /** The publish window: this class, or every class whose results are complete. */
+  publishDlg: { classes: PublishClass[]; all: boolean; notify: boolean; done: number; total: number } | null = null;
+  confirmUnpublish = false;
+  settingsDlg: { feeRule: ResultsFeeRule; showRank: boolean } | null = null;
+
+  get published(): boolean { return !!this.results?.publishing.publishedAt; }
+  /** The rules are shared by every branch: the head office sets them. */
+  get canSetRules(): boolean { return !!this.mine?.isAdmin && !this.branches.isBranchAdmin; }
+  get heldCount(): number { return this.results?.publishing.held.filter(h => !h.allowed).length ?? 0; }
+  held(studentId: number): { due: number; allowed: boolean } | undefined { return this.results?.publishing.held.find(h => h.studentId === studentId); }
+  get thisClass(): PublishClass | undefined { return this.publishDlg?.classes.find(c => c.classId === this.classId); }
+  /** Not published yet and no child has missing marks. */
+  get readyClasses(): PublishClass[] { return (this.publishDlg?.classes ?? []).filter(c => !c.publishedAt && c.children > 0 && c.complete === c.children); }
+
+  classNames(list: PublishClass[]): string { return list.map(c => c.name).join(', '); }
+
+  openPublish(): void {
+    if (this.remarksDirty) { this.toast.error('Publish', 'Save the remarks first: they are printed on the progress cards.'); return; }
+    if (!this.examId) return;
+    this.busy = 'publish';
+    this.api.publishClasses(this.examId).subscribe({
+      next: classes => { this.busy = ''; this.publishDlg = { classes, all: false, notify: true, done: 0, total: 0 }; this.cdr.markForCheck(); },
+      error: err => { this.busy = ''; this.toast.error('Publish', err?.error?.message ?? 'Could not load the classes.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  /** One class per request, so a big school doesn't wait on a single long one. */
+  async publish(): Promise<void> {
+    const d = this.publishDlg, examId = this.examId;
+    if (!d || !examId || !this.thisClass) return;
+    const classes = d.all ? this.readyClasses : [this.thisClass];
+    if (!classes.length) return;
+    this.saving = true; d.total = classes.length; d.done = 0;
+    let ok = 0, problem = '';
+    for (const c of classes) {
+      try { await firstValueFrom(this.api.publish(examId, c.classId, d.notify)); ok++; }
+      catch (err: any) { problem = `${c.name}: ${err?.error?.message ?? 'could not be published.'}`; }
+      d.done++;
+      this.cdr.markForCheck();
+    }
+    this.saving = false; this.publishDlg = null;
+    if (ok) this.toast.success('Results', ok === 1 ? 'Published. Parents can see the results now.' : `Published for ${ok} classes. Parents can see the results now.`);
+    if (problem) this.toast.error('Publish', problem);
+    this.loadResults();
+    this.cdr.markForCheck();
+  }
+
+  unpublish(): void {
+    this.confirmUnpublish = false;
+    if (!this.examId || !this.classId) return;
+    this.api.unpublish(this.examId, this.classId).subscribe({
+      next: () => { this.toast.success('Results', 'Hidden from parents. Marks can be changed again.'); this.loadResults(); },
+      error: err => this.toast.error('Results', err?.error?.message ?? 'Could not unpublish.')
+    });
+  }
+
+  toggleWaiver(studentId: number, allow: boolean): void {
+    if (!this.examId) return;
+    this.api.setFeeWaiver(this.examId, studentId, allow).subscribe({
+      next: () => { const h = this.results?.publishing.held.find(x => x.studentId === studentId); if (h) h.allowed = allow; this.cdr.markForCheck(); },
+      error: err => this.toast.error('Results', err?.error?.message ?? 'Could not save.')
+    });
+  }
+
+  openSettings(): void {
+    const p = this.results?.publishing;
+    if (p) this.settingsDlg = { feeRule: p.feeRule, showRank: p.showRank };
+  }
+  saveSettings(): void {
+    const s = this.settingsDlg;
+    if (!s) return;
+    this.saving = true;
+    this.api.saveResultsSettings(s.feeRule, s.showRank).subscribe({
+      next: () => { this.saving = false; this.settingsDlg = null; this.toast.success('Results', 'Saved.'); if (!this.remarksDirty) this.loadResults(); this.cdr.markForCheck(); },
+      error: err => { this.saving = false; this.toast.error('Results', err?.error?.message ?? 'Could not save.'); this.cdr.markForCheck(); }
     });
   }
 

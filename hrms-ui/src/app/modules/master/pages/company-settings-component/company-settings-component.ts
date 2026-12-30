@@ -5,6 +5,7 @@ import {
   CompanySettingsService, CompanySettings, CompanySettingsUpdate
 } from '../../../../core/services/company-settings.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { HomeworkService, HomeworkSettings } from '../../../../core/services/homework.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
 import { CompanyType } from '../../../../core/country';
 
@@ -44,7 +45,8 @@ export class CompanySettingsComponent implements OnInit {
     private settings: CompanySettingsService,
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
-    private school: SchoolService
+    private school: SchoolService,
+    private homeworkApi: HomeworkService
   ) {}
 
   ngOnInit(): void {
@@ -77,7 +79,31 @@ export class CompanySettingsComponent implements OnInit {
   times: SchoolTimesSetting | null = null;
   savingTimes = false;
 
+  /** Homework on / off and the time parents are told. */
+  homework: HomeworkSettings | null = null;
+  savingHomework = false;
+
+  saveHomework(): void {
+    if (!this.homework) return;
+    this.savingHomework = true;
+    this.homeworkApi.saveSettings(this.homework).subscribe({
+      next: h => {
+        this.homework = h;
+        this.savingHomework = false;
+        this.school.loadMe(true).subscribe();   // the menu shows or hides Homework
+        this.toast.success('Homework', 'Saved.');
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.savingHomework = false;
+        this.toast.error('Homework', err?.error?.message ?? 'Could not save.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   loadTimes(): void {
+    this.homeworkApi.settings().subscribe({ next: h => { this.homework = h; this.cdr.detectChanges(); }, error: () => {} });
     this.school.times().subscribe({ next: t => { this.times = t; this.cdr.detectChanges(); }, error: () => {} });
   }
 

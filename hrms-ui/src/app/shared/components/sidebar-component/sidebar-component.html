@@ -113,6 +113,12 @@
             <span>{{ f.label }}</span>
           </li>
         }
+        @if (expensesMenu; as x) {
+          <li [routerLink]="x.route" routerLinkActive="active-menu">
+            <i class="bi bi-wallet2"></i>
+            <span>{{ x.label }}</span>
+          </li>
+        }
 
         <!-- India: Exams is its own menu (tabs: Exams & Subjects, Marks & Results) -->
         @if (examsMenu) {
@@ -353,6 +359,36 @@
         }
       }
 
+      <!-- Teachers not named on a class who take subjects in the timetable: homework and marks of their subjects -->
+      @if (school?.homework && !school?.isTeacher) {
+        <li routerLink="/school/homework" routerLinkActive="active-menu">
+          <i class="bi bi-journal-text"></i>
+          <span>Homework</span>
+        </li>
+      }
+      @if (school?.marks && !school?.isTeacher && !school?.isAdmin) {
+        <li routerLink="/school/marks" routerLinkActive="active-menu">
+          <i class="bi bi-clipboard-data"></i>
+          <span>Marks</span>
+        </li>
+      }
+
+      <!-- Staff the school chose to add expenses -->
+      @if (school?.expenses && !school?.isAdmin) {
+        <li routerLink="/school/expenses" routerLinkActive="active-menu">
+          <i class="bi bi-wallet2"></i>
+          <span>Expenses</span>
+        </li>
+      }
+
+      <!-- Staff the school chose for admission enquiries (e.g. the receptionist) -->
+      @if (school?.enquiries && !school?.isAdmin) {
+        <li routerLink="/school/enquiries" routerLinkActive="active-menu">
+          <i class="bi bi-telephone-inbound"></i>
+          <span>Enquiries</span>
+        </li>
+      }
+
       @if (school) {
         <li routerLink="/school/my-timetable" routerLinkActive="active-menu">
           <i class="bi bi-clock-history"></i>
@@ -395,7 +431,7 @@
         <span>Home</span>
       </li>
       <li [routerLink]="['/parent/child', school?.children?.[0]?.id ?? 0]" routerLinkActive="active-menu">
-        <i class="bi bi-journal-heart"></i>
+        <i class="bi bi-journal-richtext"></i>
         <span>{{ (school?.children?.length ?? 0) > 1 ? 'My Children' : 'My Child' }}</span>
       </li>
       <li routerLink="/parent/messages" routerLinkActive="active-menu">

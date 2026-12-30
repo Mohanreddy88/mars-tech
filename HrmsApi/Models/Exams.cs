@@ -62,6 +62,11 @@ public class Exam
     /// <summary>Results finished: marks can no longer be changed (until unlocked).</summary>
     public bool      IsLocked       { get; set; }
     public DateTime  CreatedAt      { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// Share of the yearly result, e.g. 5 (%); the exams of a year add up to 100. Null on every exam = the yearly
+    /// result simply adds up all marks; null on this one only = shown on the yearly card but not counted.
+    /// </summary>
+    public decimal?  WeightPercent  { get; set; }
 
     // Printed on the hall tickets and the date sheet
     /// <summary>Where the exam is held, e.g. "Main block, Hyderabad". Empty = the school itself.</summary>
@@ -157,6 +162,63 @@ public class ExamAttendance
 
     public Exam    Exam    { get; set; } = null!;
     public Student Student { get; set; } = null!;
+}
+
+/// <summary>
+/// An exam's results shown to the parents of one class ("Publish to parents"). While the row exists the class's
+/// marks, attendance and remarks for the exam can't be changed; unpublishing removes it.
+/// </summary>
+public class ExamPublication
+{
+    public int      ExamId          { get; set; }
+    public int      ClassId         { get; set; }
+    public DateTime PublishedAt     { get; set; } = DateTime.UtcNow;
+    public string   PublishedByName { get; set; } = string.Empty;
+
+    public Exam        Exam  { get; set; } = null!;
+    public SchoolClass Class { get; set; } = null!;
+}
+
+/// <summary>
+/// The office lets a child's parents see one exam's result although fees are due
+/// (<see cref="CompanySettings.ResultsFeeRule"/>).
+/// </summary>
+public class ExamFeeWaiver
+{
+    public int      ExamId        { get; set; }
+    public int      StudentId     { get; set; }
+    public DateTime AllowedAt     { get; set; } = DateTime.UtcNow;
+    public string   AllowedByName { get; set; } = string.Empty;
+
+    public Exam    Exam    { get; set; } = null!;
+    public Student Student { get; set; } = null!;
+}
+
+/// <summary>A co-curricular area graded with a letter instead of marks, e.g. "Art", "Sports", "Behaviour" (every class).</summary>
+public class ExamArea
+{
+    public int    Id        { get; set; }
+    public string Name      { get; set; } = string.Empty;
+    public int    SortOrder { get; set; }
+    public bool   IsActive  { get; set; } = true;
+}
+
+/// <summary>
+/// A child's grade in a co-curricular area for one exam, e.g. "A+" (one of the school's
+/// <see cref="CompanySettings.ExamAreaScale"/>). Not part of the total, GPA or rank.
+/// </summary>
+public class ExamAreaGrade
+{
+    public int      ExamId    { get; set; }
+    public int      StudentId { get; set; }
+    public int      AreaId    { get; set; }
+    public string   Grade     { get; set; } = string.Empty;
+    public string   EnteredBy { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public Exam     Exam    { get; set; } = null!;
+    public Student  Student { get; set; } = null!;
+    public ExamArea Area    { get; set; } = null!;
 }
 
 /// <summary>One row of the grade scale: from this percentage up, e.g. A1 from 91% = 10 grade points.</summary>

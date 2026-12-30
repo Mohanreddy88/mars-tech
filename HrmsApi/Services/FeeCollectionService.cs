@@ -102,6 +102,7 @@ public static class FeeCollectionService
         }
         // Whatever cash / UPI is left over is kept as advance (unused advance simply stays in credit)
         receipt.AdvanceAdded = pools.Where(x => x.method != AdvanceMethod).Sum(x => x.left);
+        if (receipt.AdvanceAdded > 0) receipt.AdvanceMethods = DayBook.SaveParts(pools.Where(x => x.method != AdvanceMethod).Select(x => (x.method, x.left)));
 
         if (cheque != null) { cheque.FeeReceipt = receipt; cheque.ReceiptNo = receipt.ReceiptNo; }   // a cleared cheque: saved with its receipt
         db.FeeReceipts.Add(receipt);
@@ -217,6 +218,7 @@ public static class FeeCollectionService
             {
                 ReceiptNo = receiptNo, FamilyReceiptNo = familyNo, StudentId = sid, PaidOn = paidOn.Date,
                 AmountReceived = share[sid].Sum(), AdvanceUsed = advanceUsed[sid], AdvanceAdded = added,
+                AdvanceMethods = added > 0 ? DayBook.SaveParts(pools.Select(x => (x.method, x.left))) : null,
                 Methods = methods.Length == 0 ? "Advance credit" : methods.Length > 300 ? methods[..300] : methods,
                 Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(), RecordedByName = byName
             };

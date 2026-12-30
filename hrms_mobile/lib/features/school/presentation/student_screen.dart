@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'school_widgets.dart' show phoneText;
+import '../../../core/utils/company_country.dart';
+import '../data/bus.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_admin.dart';
 import '../data/school_models.dart' show ymdToDate, schoolToday;
+import 'bus_screens.dart' show BusWays;
 import 'admin_setup_screens.dart' show ChildFormScreen;
 import 'setup_widgets.dart';
 import '../../../core/widgets/person_avatar.dart';
@@ -144,6 +147,9 @@ class _StudentScreenState extends ConsumerState<StudentScreen> {
             },
           ),
       ],
+      // ── School bus (India; changed on the web) ──
+      if (ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false)
+        if (ref.watch(childBusProvider(c.id)).valueOrNull case final bus?) ...[const SectionTitle('School bus'), BusWays(bus: bus)],
       // ── Health and safety ──
       const SectionTitle('Health and safety'),
       _row(Icons.medical_information_outlined, 'Allergies / medical notes', c.medicalNotes),

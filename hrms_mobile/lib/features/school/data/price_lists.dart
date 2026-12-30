@@ -187,9 +187,10 @@ class PriceListsRepository {
         return (r.data ?? const []).map((e) => DepositRec.fromJson(e as Map<String, dynamic>)).toList();
       });
 
-  /// [how]: 'refund' or 'deduct' (from [invoiceId]).
-  Future<void> settle(int id, String how, {int? invoiceId, String? note}) => _call(() =>
-      _dio.post<void>('school/fees/deposits/$id/settle', data: {'how': how, 'invoiceId': invoiceId, 'note': note}));
+  /// [how]: 'refund' or 'deduct' (from [invoiceId]). [method], [refundedOn]: how and when it was returned (India, for the day book).
+  Future<void> settle(int id, String how, {int? invoiceId, String? note, String? method, String? refundedOn}) => _call(() =>
+      _dio.post<void>('school/fees/deposits/$id/settle',
+          data: {'how': how, 'invoiceId': invoiceId, 'note': note, 'method': method, 'refundedOn': refundedOn}));
 }
 
 final priceListsRepositoryProvider = Provider<PriceListsRepository>((ref) => PriceListsRepository(ref.watch(dioProvider)));

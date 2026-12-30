@@ -82,10 +82,12 @@ public static class ExamsPdf
     /// the child's details, the marks (FA / SA parts when the exam has internal marks; "*" = failed, "#" = not added
     /// to the total), a progress chart (GPA in each exam of the year so far, the pass line, P / F underneath),
     /// overall grade and attendance, class teacher's and principal's remarks, the parent's acknowledgement with
-    /// the address, and the grade scale. <paramref name="exam"/> is the exam of a single card (null = annual card).
+    /// the address, and the grade scale. <paramref name="exam"/> is the exam of a single card (null = annual card);
+    /// <paramref name="shares"/> = each exam's share (%) of the annual result (null = marks added up).
     /// </summary>
     public static byte[] ProgressCards(CompanySettings company, string title, string yearName, IReadOnlyList<ProgressCard> cards,
-        IReadOnlyList<GradeBand> scale, Exam? exam = null, string? section = null, decimal passPercent = ExamResults.DefaultPassPercent) =>
+        IReadOnlyList<GradeBand> scale, Exam? exam = null, string? section = null, decimal passPercent = ExamResults.DefaultPassPercent,
+        IReadOnlyList<decimal>? shares = null) =>
         Document.Create(doc =>
         {
             var today = SchoolClock.Today.ToString("dd/MM/yyyy", Inv);
@@ -97,7 +99,8 @@ public static class ExamsPdf
                     page.Size(PageSizes.A4);
                     page.Margin(22);
                     page.DefaultTextStyle(x => x.FontSize(8.5f).FontFamily("Arial"));
-                    page.Content().Border(1.2f).BorderColor(Accent).Padding(12).Column(col =>
+                    // A very full card (many subjects and areas) is printed a little smaller, never on a second page
+                    page.Content().Border(1.2f).BorderColor(Accent).Padding(12).ScaleToFit().Column(col =>
                     {
                         var r = card.Result;
                         col.Item().Element(x => CertificatesPdf.Letterhead(x, company));
@@ -141,11 +144,19 @@ public static class ExamsPdf
                         }
                         else
                         {
-                            col.Item().PaddingTop(6).Element(x => AnnualTable(x, r, card.Exams));
-                            col.Item().PaddingTop(6).Element(x => ChartBox(x, chart, maxGp, passPercent, 18, 104, 26));
+                            col.Item().PaddingTop(6).Element(x => AnnualTable(x, r, card.Exams, shares));
+                            if (shares != null)
+                                col.Item().PaddingTop(2).Text("Each subject's yearly result: " + string.Join(" + ", card.Exams.Select((e, i) => (e.Exam, share: shares[i]))
+                                    .Where(x => x.share > 0).Select(x => $"{x.Exam} {N(x.share)}%")) + ".").FontSize(7).Italic();
+                            col.Item().PaddingTop(6).Element(x => ChartBox(x, chart, maxGp, passPercent, 18, r.Areas is { Count: > 0 } ? 78 : 104, 26));
                         }
                         if (!r.Complete)
                             col.Item().PaddingTop(2).Text("Some marks are not entered yet: the result is not final.").FontSize(7.5f).Italic().FontColor(Colors.Red.Darken2);
+
+                        var areas = r.Areas ?? new();
+                        if (areas.Count > 0) col.Item().PaddingTop(5).Element(x => AreaTable(x, areas));
+                        // A card with many areas has a little less room for the hand-written remarks
+                        var remarkHeight = areas.Count == 0 ? 80 : 58;
 
                         // Overall grade, attendance
                         var overallRemark = r.Grade == null ? "" : r.Passed == false ? "NEEDS TO IMPROVE"
@@ -180,13 +191,13 @@ public static class ExamsPdf
                         // Remarks: class teacher, principal
                         col.Item().PaddingTop(5).Row(row =>
                         {
-                            row.RelativeItem().Element(x => Panel(x, "Remarks", 80, c =>
+                            row.RelativeItem().Element(x => Panel(x, "Remarks", remarkHeight, c =>
                             {
                                 c.Item().Text(r.Remark ?? "").Italic();
                                 c.Item().ExtendVertical().AlignBottom().Text("CLASS TEACHER").FontSize(7.5f);
                             }));
                             row.ConstantItem(12);
-                            row.RelativeItem().Element(x => Panel(x, "Remarks", 80, c => c.Item().ExtendVertical().AlignBottom().AlignRight()
+                            row.RelativeItem().Element(x => Panel(x, "Remarks", remarkHeight, c => c.Item().ExtendVertical().AlignBottom().AlignRight()
                                 .Width(150).Element(s => PrincipalSign(s, company, 34))));
                         });
 
@@ -389,6 +400,23 @@ public static class ExamsPdf
         return sb.ToString();
     }
 
+    /// <summary>Co-curricular grades (Art, Sports, Behaviour …), four to a row.</summary>
+    private static void AreaTable(IContainer container, IReadOnlyList<AreaGrade> areas) =>
+        container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Column(c =>
+        {
+            c.Item().Background(Colors.Grey.Darken3).PaddingVertical(2).AlignCenter().Text("CO-CURRICULAR GRADES").FontColor(Colors.White).Bold().FontSize(7.5f);
+            c.Item().Table(t =>
+            {
+                t.ColumnsDefinition(d => { for (var i = 0; i < 4; i++) { d.RelativeColumn(3); d.RelativeColumn(); } });
+                IContainer B(IContainer x) => x.Border(0.4f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(2).PaddingHorizontal(4);
+                foreach (var a in areas)
+                {
+                    t.Cell().Element(B).Text(a.Area).FontSize(8).ClampLines(1);
+                    t.Cell().Element(B).AlignCenter().Text(a.Grade).FontSize(8).Bold();
+                }
+            });
+        });
+
     /// <summary>"Grade point explanation": grade, marks percentage (e.g. "91 to 100") and grade point, in two halves.</summary>
     private static void GradeScale(IContainer container, List<GradeBand> bands)
     {
@@ -421,7 +449,8 @@ public static class ExamsPdf
         });
     }
 
-    private static void AnnualTable(IContainer container, StudentResult overall, List<(string Exam, StudentResult Result)> exams) =>
+    private static void AnnualTable(IContainer container, StudentResult overall, List<(string Exam, StudentResult Result)> exams,
+        IReadOnlyList<decimal>? shares) =>
         container.Table(t =>
         {
             t.ColumnsDefinition(c =>
@@ -431,8 +460,8 @@ public static class ExamsPdf
                 c.RelativeColumn(1.5f); c.RelativeColumn(); c.RelativeColumn();
             });
             t.Cell().Element(Head).Text("Subject").FontColor(Colors.White).Bold().FontSize(8);
-            foreach (var (name, res) in exams)
-                t.Cell().Element(Head).AlignCenter().Text($"{name}\n/{N(res.Subjects.FirstOrDefault()?.MaxMarks)}").FontColor(Colors.White).Bold().FontSize(8);
+            foreach (var ((name, res), i) in exams.Select((e, i) => (e, i)))
+                t.Cell().Element(Head).AlignCenter().Text($"{name}\n/{N(res.Subjects.FirstOrDefault()?.MaxMarks)}{(shares == null ? "" : $" ({N(shares[i])}%)")}").FontColor(Colors.White).Bold().FontSize(8);
             foreach (var h in new[] { "Total", "%", "Grade" })
                 t.Cell().Element(Head).AlignCenter().Text(h).FontColor(Colors.White).Bold().FontSize(8);
 

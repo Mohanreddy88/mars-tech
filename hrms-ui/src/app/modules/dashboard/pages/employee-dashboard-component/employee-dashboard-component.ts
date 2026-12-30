@@ -89,6 +89,11 @@ export class EmployeeDashboardComponent implements OnInit {
   /** Class teacher (school): quick links to their class's pages. */
   teacherActions: { label: string; icon: string; colour: string; link: string }[] = [];
 
+  /** The school lets this login work on admission enquiries. */
+  enquiries = false;
+  /** The school lets this login add expenses. */
+  expenses = false;
+
   constructor(
     private http: HttpClient,
     private router: Router,
@@ -100,11 +105,14 @@ export class EmployeeDashboardComponent implements OnInit {
     this.loadDashboard();
     this.schoolService.loadMe().subscribe({
       next: me => {
+        this.enquiries = !!me?.enquiries;
+        this.expenses = !!me?.expenses;
         if (!me?.enabled || !me.isTeacher) return;
         const keys = new Set((me.menu ?? []).map(m => m.key));
         const all = [
           { key: 'my-class',      label: 'My class',     icon: 'bi-easel2-fill',          colour: '#0d9488', link: '/school/my-class' },
           { key: 'attendance',    label: 'Attendance',   icon: 'bi-calendar2-check-fill', colour: '#16a34a', link: '/school/attendance' },
+          ...(me.homework ? [{ key: 'homework', label: 'Homework', icon: 'bi-journal-text', colour: '#0891b2', link: '/school/homework' }] : []),
           { key: 'marks',         label: 'Marks',        icon: 'bi-clipboard-data-fill',  colour: '#7c3aed', link: '/school/marks' },
           { key: 'timetable',     label: 'Timetable',    icon: 'bi-clock-history',        colour: '#0284c7', link: '/school/timetable' },
           { key: 'messages',      label: 'Messages',     icon: 'bi-chat-dots-fill',       colour: '#e11d48', link: '/school/messages' },

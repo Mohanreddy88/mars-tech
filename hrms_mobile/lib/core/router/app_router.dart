@@ -59,6 +59,12 @@ import '../../features/school/presentation/banners_screen.dart';
 import '../../features/school/presentation/fees_admin_screens.dart';
 import '../../features/school/presentation/fees_screens.dart';
 import '../../features/school/presentation/messages_screens.dart';
+import '../../features/school/presentation/child_homework_screen.dart';
+import '../../features/school/presentation/child_results_screen.dart';
+import '../../features/school/presentation/bus_screens.dart';
+import '../../features/school/presentation/enquiries_screen.dart';
+import '../../features/school/presentation/expenses_screens.dart';
+import '../../features/school/presentation/homework_screen.dart';
 import '../../features/school/presentation/parent_home_screen.dart';
 import '../../features/school/presentation/parent_screens.dart';
 import '../../features/school/presentation/parent_account_screen.dart';
@@ -134,6 +140,19 @@ class Routes {
   static const schoolInvoice = '/school/invoice'; // /{invoiceId}
   static const schoolClasses = '/school/classes';
   static const schoolChildren = '/school/children';
+  /// A parent's child: the exam results the school has published.
+  static const schoolResults = '/school/child-results';
+  /// Homework: staff give it; a parent's child has its own page (/{studentId}).
+  static const schoolHomework = '/school/homework';
+  static const schoolChildHomework = '/school/child-homework';
+
+  /// School bus (India): a parent's child, and the driver's / attendant's trips.
+  static const schoolChildBus = '/school/child-bus';
+  static const schoolBusTrips = '/school/bus-trips';
+  /// Admission enquiries (India): admins and the staff the school chose (the API decides).
+  static const schoolEnquiries = '/school/enquiries';
+  /// Expenses and today's money (India): admins, and the staff the school chose (the API decides).
+  static const schoolExpenses = '/school/expenses';
   static const schoolParents = '/school/parents';
   static const schoolFamilies = '/school/families';
   static const schoolPickupPeople = '/school/pickup-people';
@@ -169,7 +188,7 @@ class Routes {
       isTab(location) ? router.go(location) : router.push(location);
 
   /// Pages a parent login may open.
-  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolStories, schoolTimetable, notifications, changePassword, assistant];
+  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolResults, schoolChildHomework, schoolChildBus, schoolStories, schoolTimetable, notifications, changePassword, assistant];
   static const _adminSchool = [schoolFees, schoolInvoice, schoolClasses, schoolChildren, schoolParents, schoolFamilies, schoolPickupPeople, schoolBanners];
 
   /// The app screen for a page link from a notification (web paths, e.g. "/parent/fees",
@@ -180,8 +199,13 @@ class Routes {
     final p = uri.pathSegments;
     final date = uri.queryParameters['date'];
     if (p.length >= 3 && p[0] == 'parent' && p[1] == 'child') {
+      if (uri.queryParameters['view'] == 'results') return s.isParent ? '$schoolResults/${p[2]}' : null;
+      if (uri.queryParameters['view'] == 'bus') return s.isParent ? '$schoolChildBus/${p[2]}' : null;
+      if (uri.queryParameters['view'] == 'homework') return s.isParent ? '$schoolChildHomework/${p[2]}' : null;
       return '$schoolChild/${p[2]}${date != null ? '?date=$date' : ''}';
     }
+    // A message to the parents of a bus route
+    if (uri.path == '/parent') return s.isParent ? parentHome : null;
     if (uri.path == '/parent/fees') return s.isParent ? parentFees : null;
     if (uri.path == '/school/fees') return s.isAdmin ? schoolFees : null;
     if (uri.path == '/parent/announcements') return s.isParent ? parentAnnouncements : schoolAnnouncements;
@@ -190,6 +214,13 @@ class Routes {
       return c != null ? '$schoolChat/$c' : (s.isParent ? parentMessages : schoolMessages);
     }
     if (uri.path == '/school/attendance') return s.isParent ? null : '$schoolAttendance${date != null ? '?date=$date' : ''}';
+    // New online enquiry (?id=), or the morning's "5 parents to call today"
+    if (uri.path == '/school/enquiries') {
+      final id = int.tryParse(uri.queryParameters['id'] ?? '');
+      return s.isParent ? null : '$schoolEnquiries${id != null ? '?id=$id' : ''}';
+    }
+    // A staff member added a large expense (admins)
+    if (uri.path == '/school/expenses') return s.isAdmin ? '$schoolExpenses?tab=expenses' : null;
     // "Chatbot AI answers stopped / work again" (admins)
     if (uri.path == '/master/chatbot') return s.isAdmin ? chatbotAdmin : null;
     // Pick-up people: the office approves, the parent hears back
@@ -285,6 +316,28 @@ final routerProvider = Provider<GoRouter>((ref) {
           date: state.uri.queryParameters['date'],
           view: ChildDayView.parse(state.uri.queryParameters['view']),
         ),
+      ),
+      GoRoute(
+        path: '${Routes.schoolResults}/:id',
+        builder: (context, state) => ChildResultsScreen(childId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: '${Routes.schoolChildHomework}/:id',
+        builder: (context, state) => ChildHomeworkScreen(childId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(path: Routes.schoolHomework, builder: (context, state) => const HomeworkScreen()),
+      GoRoute(path: Routes.schoolBusTrips, builder: (context, state) => const BusTripsScreen()),
+      GoRoute(
+        path: '${Routes.schoolChildBus}/:id',
+        builder: (context, state) => ChildBusScreen(childId: int.parse(state.pathParameters['id']!)),
+      ),
+      GoRoute(
+        path: Routes.schoolEnquiries,
+        builder: (context, state) => EnquiriesScreen(openId: int.tryParse(state.uri.queryParameters['id'] ?? '')),
+      ),
+      GoRoute(
+        path: Routes.schoolExpenses,
+        builder: (context, state) => ExpensesScreen(showList: state.uri.queryParameters['tab'] == 'expenses'),
       ),
       GoRoute(path: Routes.assistant, builder: (context, state) => const AssistantScreen()),
       GoRoute(path: Routes.chatbotAdmin, builder: (context, state) => const ChatbotAdminScreen()),

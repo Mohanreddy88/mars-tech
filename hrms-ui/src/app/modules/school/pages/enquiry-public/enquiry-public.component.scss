@@ -1,0 +1,16 @@
+.page { min-height: 100vh; background: #f1f5f9; padding-bottom: 32px; }
+header { background: var(--brand); color: #fff; text-align: center; padding: 28px 16px 60px;
+  img { width: 72px; height: 72px; object-fit: contain; background: #fff; border-radius: 16px; padding: 6px; margin-bottom: 10px; }
+  h1 { font-size: 22px; font-weight: 800; margin: 0; color: #fff; overflow-wrap: anywhere; } p { margin: 4px 0 0; opacity: .9; } }
+main { width: min(520px, calc(100% - 24px)); margin: -40px auto 0; background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 4px 20px rgba(15, 23, 42, .1); }
+label { display: block; font-size: 14px; font-weight: 600; color: #374151; margin: 14px 0 6px; }
+form > label:first-child { margin-top: 0; }
+form input[type="text"], select, textarea { width: 100%; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 16px; background: #fff; font-family: inherit; }
+form input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+h2 { font-size: 16px; font-weight: 700; color: #1f2937; margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e2e8f0; small { color: #64748b; font-weight: 400; } }
+.send { width: 100%; margin-top: 20px; padding: 13px; border: 0; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 700; font-size: 16px; &:disabled { opacity: .7; } }
+.problem { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 14px; }
+.small { font-size: 12.5px; color: #64748b; margin: 12px 0 0; text-align: center; }
+.hp { position: absolute; left: -9999px; }
+.message { text-align: center; padding: 24px 8px; font-size: 15px; i { font-size: 44px; color: #64748b; } &.ok i { color: #15803d; } h2 { border: 0; margin: 8px 0; padding: 0; font-size: 20px; } }

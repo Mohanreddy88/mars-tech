@@ -1,0 +1,13 @@
+.reg-tabs { display: flex; flex-wrap: wrap; button { border: 0; background: none; cursor: pointer; white-space: nowrap; } }
+.which { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 14px; label { font-weight: 600; margin: 0; } select { padding: 8px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; background: #fff; } }
+.dates { display: flex; align-items: center; gap: 8px; font-size: 14px; app-date-input { width: 160px; } }
+.lists { display: inline-flex; gap: 8px; margin-left: auto; }
+.list-search { position: relative;
+  i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  input { width: 100%; padding: 8px 12px 8px 34px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; } }
+.totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; > strong { font-size: 20px; font-weight: 800; } }
+.chip { border: 1px solid #e2e8f0; background: #fff; border-radius: 999px; padding: 3px 11px; font-size: 12.5px; color: #334155; &:hover { border-color: var(--area, #15803d); } }
+.table-card.scroll { overflow-x: auto; }
+.num { text-align: right; } .amount { font-weight: 700; white-space: nowrap; }
+.lock { color: #94a3b8; margin-left: 6px; font-size: 12px; }
+tr.off td { .amount, strong { text-decoration: line-through; } &.amount { text-decoration: line-through; } color: #94a3b8; }

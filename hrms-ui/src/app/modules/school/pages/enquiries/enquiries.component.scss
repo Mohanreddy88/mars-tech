@@ -1,0 +1,15 @@
+.reg-tabs {
+  display: flex; flex-wrap: wrap;
+  button { border: 0; background: none; cursor: pointer; white-space: nowrap; }
+}
+.enq-count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #e2e8f0; color: #334155; font-size: 11.5px; line-height: 18px; text-align: center;
+  &.late { background: #dc2626; color: #fff; } }
+.list-search { position: relative;
+  i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  input { width: 100%; padding: 8px 12px 8px 34px; border: 1.5px solid #d1d5db; border-radius: 8px; font-size: 14px; } }
+.table-card table { min-width: 940px; }
+.enq-busy { opacity: .6; }
+.enq-row { cursor: pointer; }
+.enq-name { border: 0; background: none; padding: 0; font-weight: 700; color: #1f2937; text-align: left; &:hover { color: var(--area, #2563eb); text-decoration: underline; } }
+.enq-note { max-width: 260px; overflow-wrap: anywhere; }
+.enq-late { color: #b91c1c; font-weight: 700; .cell-sub { color: #b91c1c; } }

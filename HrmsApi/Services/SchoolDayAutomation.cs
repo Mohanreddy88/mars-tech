@@ -217,6 +217,14 @@ public sealed class SchoolDayService : BackgroundService
         }
         await SchoolDayAutomation.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(),
             DateTime.UtcNow, _logger);
+        // Homework: the parents of each class are told once about the day's homework
+        await HomeworkNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
+        // Admission enquiries (India): in the morning, how many parents each person has to call
+        await EnquiryNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
+        // School transport (India): bus papers and licences about to end
+        await TransportNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
+        // Day book (India): receipts cancelled or payments removed since the last look
+        await DayBook.SyncAsync(db);
         // Fees Master (India): this month's automatic fees, once a day
         await FeeHeadGenerator.RunAutomaticAsync(db, DateTime.UtcNow, _logger);
         // Online fee payments: orders still open are checked with Razorpay (paid but the app was closed)
