@@ -7,6 +7,7 @@ import {
 import { ToastService } from '../../../../core/services/toast.service';
 import { LibraryService } from '../../../../core/services/library.service';
 import { StoreService } from '../../../../core/services/store.service';
+import { GateService } from '../../../../core/services/gate.service';
 import { HomeworkService, HomeworkSettings } from '../../../../core/services/homework.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
 import { CompanyType, country } from '../../../../core/country';
@@ -50,7 +51,8 @@ export class CompanySettingsComponent implements OnInit {
     private school: SchoolService,
     private homeworkApi: HomeworkService,
     private libraryApi: LibraryService,
-    private storeApi: StoreService
+    private storeApi: StoreService,
+    private gateApi: GateService
   ) {}
 
   ngOnInit(): void {
@@ -152,7 +154,31 @@ export class CompanySettingsComponent implements OnInit {
     });
   }
 
+  /** Visitors & Gate on / off (India only; null = not offered). */
+  gate: { enabled: boolean } | null = null;
+  savingGate = false;
+
+  saveGate(): void {
+    if (!this.gate) return;
+    this.savingGate = true;
+    this.gateApi.saveSwitch(this.gate.enabled).subscribe({
+      next: l => {
+        this.gate = l;
+        this.savingGate = false;
+        this.school.loadMe(true).subscribe();   // the menu shows or hides Visitors & Gate
+        this.toast.success('Visitors & Gate', 'Saved.');
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.savingGate = false;
+        this.toast.error('Visitors & Gate', err?.error?.message ?? 'Could not save.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   loadTimes(): void {
+    if (country().code === 'IN') this.gateApi.getSwitch().subscribe({ next: l => { this.gate = l; this.cdr.detectChanges(); }, error: () => {} });
     if (country().code === 'IN') this.libraryApi.getSwitch().subscribe({ next: l => { this.library = l; this.cdr.detectChanges(); }, error: () => {} });
     if (country().code === 'IN') this.storeApi.getSwitch().subscribe({ next: l => { this.store = l; this.cdr.detectChanges(); }, error: () => {} });
     this.homeworkApi.settings().subscribe({ next: h => { this.homework = h; this.cdr.detectChanges(); }, error: () => {} });

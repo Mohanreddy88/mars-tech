@@ -18,6 +18,8 @@ const AREAS: [prefix: string, area: string][] = [
   ['/school/library', 'library'],
   ['/school/library-books', 'library'],
   ['/school/store', 'store'],
+  ['/school/gate', 'gate'],
+  ['/school/my-visitors', 'gate'],
   ['/school/messages', 'comms'],
   ['/school/announcements', 'comms'],
   ['/school/stories', 'comms'],

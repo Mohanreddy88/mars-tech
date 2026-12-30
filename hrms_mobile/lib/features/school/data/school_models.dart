@@ -29,6 +29,8 @@ class SchoolMe {
     this.libraryBooks = false,
     this.store = false,
     this.storeBought = false,
+    this.gate = false,
+    this.gateOn = false,
     this.busChildIds = const [],
     this.school = SchoolInfo.empty,
   });
@@ -63,6 +65,12 @@ class SchoolMe {
   /// India: the school store is switched on; parents see what was bought for their child.
   final bool storeBought;
 
+  /// India: works at the gate (admins, and the staff the school chose).
+  final bool gate;
+
+  /// India: Visitors & Gate is switched on; staff answer for their own visitors.
+  final bool gateOn;
+
   /// India: the parent's children who take the school bus.
   final List<int> busChildIds;
   final int userId;
@@ -86,6 +94,8 @@ class SchoolMe {
         libraryBooks: j['libraryBooks'] as bool? ?? false,
         store: j['store'] as bool? ?? false,
         storeBought: j['storeBought'] as bool? ?? false,
+        gate: j['gate'] as bool? ?? false,
+        gateOn: j['gateOn'] as bool? ?? false,
         busChildIds: [for (final x in j['busChildIds'] as List<dynamic>? ?? const []) _i(x)],
         userId: _i(j['userId']),
         name: j['name'] as String? ?? '',

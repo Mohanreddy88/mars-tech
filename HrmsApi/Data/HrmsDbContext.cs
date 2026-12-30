@@ -135,6 +135,10 @@ public class HrmsDbContext : DbContext
     public DbSet<StorePurchaseLine>     StorePurchaseLines    => Set<StorePurchaseLine>();
     public DbSet<StoreMove>             StoreMoves            => Set<StoreMove>();
     public DbSet<StoreStaff>            StoreStaff            => Set<StoreStaff>();
+    public DbSet<GateVisit>             GateVisits            => Set<GateVisit>();
+    public DbSet<GatePass>              GatePasses            => Set<GatePass>();
+    public DbSet<GateBlock>             GateBlocks            => Set<GateBlock>();
+    public DbSet<GateStaff>             GateStaff             => Set<GateStaff>();
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
@@ -875,6 +879,7 @@ public class HrmsDbContext : DbContext
         ConfigureDayBook(modelBuilder);
         ConfigureLibrary(modelBuilder);
         ConfigureStore(modelBuilder);
+        ConfigureGate(modelBuilder);
     }
 
     private static void ConfigureTransport(ModelBuilder modelBuilder)
@@ -1036,6 +1041,85 @@ public class HrmsDbContext : DbContext
         modelBuilder.Entity<LibraryStaff>(e =>
         {
             e.ToTable("LibraryStaff");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureGate(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<GateVisit>(e =>
+        {
+            e.ToTable("GateVisits");
+            e.Property(x => x.PassNo).IsRequired().HasMaxLength(40);
+            e.Property(x => x.Date).HasColumnType("date");
+            // Two gates, or the gate and the person visited, at the same moment
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10).IsConcurrencyToken();
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            e.Property(x => x.From).HasMaxLength(100);
+            e.Property(x => x.Purpose).IsRequired().HasMaxLength(30);
+            e.Property(x => x.HostName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.StudentName).HasMaxLength(150);
+            e.Property(x => x.VehicleNo).HasMaxLength(20);
+            e.Property(x => x.CardNo).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.PhotoPath).HasMaxLength(300);
+            e.Property(x => x.ExpectedAt).HasMaxLength(5);
+            e.Property(x => x.AnsweredByName).HasMaxLength(150);
+            e.Property(x => x.Answer).HasMaxLength(300);
+            e.Property(x => x.InByName).HasMaxLength(150);
+            e.Property(x => x.OutByName).HasMaxLength(150);
+            e.Property(x => x.ClientKey).HasMaxLength(40);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.PassNo).IsUnique();
+            e.HasIndex(x => x.ClientKey).IsUnique();   // empty ones don't count
+            e.HasIndex(x => x.Date);
+            e.HasIndex(x => new { x.Phone, x.Date });
+            // The names stay when the staff member or child is removed
+            e.HasOne(x => x.Host).WithMany().HasForeignKey(x => x.HostEmployeeId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<GatePass>(e =>
+        {
+            e.ToTable("GatePasses");
+            e.Property(x => x.PassNo).IsRequired().HasMaxLength(40);
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10).IsConcurrencyToken();
+            e.Property(x => x.PersonName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.ClassName).HasMaxLength(100);
+            e.Property(x => x.Reason).IsRequired().HasMaxLength(300);
+            e.Property(x => x.CollectorName).HasMaxLength(150);
+            e.Property(x => x.CollectorPhone).HasMaxLength(20);
+            e.Property(x => x.CollectorAs).HasMaxLength(60);
+            e.Property(x => x.AllowedByName).HasMaxLength(150);
+            e.Property(x => x.DecisionNote).HasMaxLength(200);
+            e.Property(x => x.ReturnBy).HasMaxLength(5);
+            e.Property(x => x.OutByName).HasMaxLength(150);
+            e.Property(x => x.BackByName).HasMaxLength(150);
+            e.Property(x => x.ClientKey).HasMaxLength(40);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.PassNo).IsUnique();
+            e.HasIndex(x => x.ClientKey).IsUnique();
+            e.HasIndex(x => x.Date);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<GateBlock>(e =>
+        {
+            e.ToTable("GateBlocks");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Reason).IsRequired().HasMaxLength(300);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.LiftedByName).HasMaxLength(150);
+            e.HasIndex(x => x.Phone);
+        });
+        modelBuilder.Entity<GateStaff>(e =>
+        {
+            e.ToTable("GateStaff");
             e.HasKey(x => x.UserId);
             e.Property(x => x.UserId).ValueGeneratedNever();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -1909,6 +1993,9 @@ public class HrmsDbContext : DbContext
         b.Entity<StorePayment>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<StorePurchase>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<StoreMove>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<GateVisit>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<GatePass>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<GateBlock>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
 
         // ── What a branch-limited request sees ──
         // Classes and children of the branch
@@ -1979,6 +2066,10 @@ public class HrmsDbContext : DbContext
         b.Entity<StorePurchase>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<StorePurchaseLine>().HasQueryFilter(x => BranchFilter == null || x.Purchase.BranchId == BranchFilter);
         b.Entity<StoreMove>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Visitors & Gate: every branch has its own gate; a block without a branch counts everywhere
+        b.Entity<GateVisit>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<GatePass>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<GateBlock>().HasQueryFilter(x => BranchFilter == null || x.BranchId == null || x.BranchId == BranchFilter);
         // Everything kept per class
         b.Entity<ExamPublication>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);

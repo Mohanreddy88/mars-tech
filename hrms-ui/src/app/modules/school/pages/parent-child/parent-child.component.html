@@ -103,6 +103,12 @@
     @else { <app-child-store [sales]="store" /> }
   }
 
+  @if (view === 'gate') {
+    @if (gateError) { <div class="alert alert-danger py-2">{{ gateError }}</div> }
+    @else if (!gate) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+    @else { <app-child-gate [rows]="gate" /> }
+  }
+
   @if (view === 'library') {
     @if (libraryError) { <div class="alert alert-danger py-2">{{ libraryError }}</div> }
     @else if (!library) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }

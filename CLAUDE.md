@@ -101,6 +101,12 @@ Admins everything, branch admins their own branch, store staff chosen in its Set
 `StoreSaleLine` + `StorePayment`. Pay now = store receipt + day book (`DayBookLine.Store`); "Add to fees" (children only) = ordinary `FeeInvoice`, category `Store`, so it counts as unpaid fees. Stock in (`StorePurchase`) can also make the
 `MoneyEntry` expense. Conflicts: the whole work is redone (`RetryAsync`). App: sell, hand over, see stock, parents' purchases; returns, discounts, two-way payment, items, sets, import, count, reports web only.
 Excel import dialog shared by library and store: `school/components/sheet-import.component.ts`, `Services/ImportTable.cs`.
+Visitors & Gate (India; School → Visitors & Gate; `GateController` + `.Passes` / `.Office`, `api/school/gate`, `Services/Gate.cs`, `GatePdf.cs`): OFF until `CompanySettings.GateEnabled` (Company Settings → School features).
+Admins everything, branch admins their own branch, gate staff chosen in its Settings = `GateStaff` visitors and exits only (`school/me` → `gate`; `gateOn` = switched on: every staff login has My Visitors, class teachers make passes there).
+`GateVisit` (Expected → Waiting / Wait / Approved / Refused / Blocked → Inside → Left; status is a concurrency token, `ClientKey` unique) and `GatePass` (Child / Staff; Pending → Approved → Out → Back). QR `VIS:{id}` / `OUT:{id}`; an ID card
+finds today's pass. `GateApproval` asks the person visited (only when they have a login); the gate may let in without an answer (`NoAnswer`). Blocked = by mobile (`GateBlock`), written down, never let in by gate staff. A child goes only with a parent,
+an approved pick-up person or the person on today's note (`Gate.CollectorsAsync`); anyone else needs an admin. Leaving checks the child out and tells the parents. Staff passes never touch attendance or salary. Never ask for or store Aadhaar here.
+Photos go after 90 days (the register stays); `GateNotices` = one notice at `GateCloseAt` about visitors still inside. Live event `gate`. App: all gate work, approvals, passes, parents' "Left early"; blocked people, reports, settings, printing web only.
 School groups / branches (one web address, `Models/Branch.cs`, Master → Branches): `BranchId` on classes, children,
 parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddleware` sets `HrmsDbContext.BranchFilter`
 (branch admin = Admin login with `User.BranchId`, else header `X-Branch-Id` from the head office's selector); EF query

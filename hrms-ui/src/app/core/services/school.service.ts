@@ -40,6 +40,10 @@ export interface SchoolMe {
   store?: boolean;
   /** India: the school store is switched on; parents see what was bought for their child. */
   storeBought?: boolean;
+  /** India: this login works at the gate (admins, and staff the school chose). */
+  gate?: boolean;
+  /** India: Visitors & Gate is switched on; staff answer for their own visitors. */
+  gateOn?: boolean;
   /** India: this login is a driver or attendant who marks bus trips (in the phone app). */
   busTrips?: boolean;
   /** India: the parent's children who take the school bus. */
@@ -393,6 +397,8 @@ export class SchoolService {
   /** A child's day changed: check-in / check-out, daily report published (parents). */
   readonly liveDay$ = new Subject<{ studentId: number; date: string }>();
   /** A parent's absence / pickup note was sent or seen. */
+  /** Something changed at the gate: a visitor came, was answered or left, or a gate pass. */
+  readonly liveGate$ = new Subject<void>();
   readonly liveNote$ = new Subject<{ id: number; studentId: number }>();
   /** An invoice was sent, paid or a reminder came (parents). */
   readonly liveFees$ = new Subject<{ studentId: number }>();
@@ -478,6 +484,7 @@ export class SchoolService {
     });
     this.hub.on('day', (e: { studentId: number; date: string }) => this.liveDay$.next(e));
     this.hub.on('note', (e: { id: number; studentId: number }) => this.liveNote$.next(e));
+    this.hub.on('gate', () => this.liveGate$.next());
     this.hub.on('fees', (e: { studentId: number }) => this.liveFees$.next(e));
     // After a dropped connection, catch up on anything missed
     this.hub.onreconnected(() => this.refreshUnread());

@@ -67,6 +67,12 @@
         <div class="qa"><a class="q" style="--q: #0284c7" routerLink="/school/library"><i class="bi bi-upc-scan"></i><span>Give and take back</span></a></div>
       </section>
     }
+    @if (gate) {
+      <section class="ed-card">
+        <h2><i class="bi bi-person-badge"></i> Visitors &amp; Gate</h2>
+        <div class="qa"><a class="q" style="--q: #4d7c0f" routerLink="/school/gate"><i class="bi bi-person-badge"></i><span>At the gate</span></a></div>
+      </section>
+    }
     @if (store) {
       <section class="ed-card">
         <h2><i class="bi bi-bag"></i> School store</h2>

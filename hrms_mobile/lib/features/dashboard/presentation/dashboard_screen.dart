@@ -114,6 +114,10 @@ class _DashboardBody extends ConsumerWidget {
             HomeTile('Enquiries', Icons.phone_callback_outlined, TileColors.messages, () => open(Routes.schoolEnquiries)),
           if (me?.expenses == true)
             HomeTile('Expenses', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolExpenses)),
+          if (me?.gate == true)
+            HomeTile('Visitors & Gate', Icons.badge_outlined, TileColors.people, () => open(Routes.schoolGate)),
+          if (me?.gateOn == true)
+            HomeTile('My visitors', Icons.waving_hand_outlined, TileColors.today, () => open(Routes.schoolMyVisitors)),
           if (me?.store == true)
             HomeTile('School store', Icons.shopping_bag_outlined, TileColors.report, () => open(Routes.schoolStore)),
           if (me?.library == true)

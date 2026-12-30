@@ -389,6 +389,20 @@
         </li>
       }
 
+      <!-- Visitors & Gate: the gate staff the school chose; every other staff member answers for their own visitors -->
+      @if (school?.gate && !school?.isAdmin) {
+        <li routerLink="/school/gate" routerLinkActive="active-menu">
+          <i class="bi bi-person-badge"></i>
+          <span>Visitors &amp; Gate</span>
+        </li>
+      }
+      @if (school?.gateOn && !school?.isAdmin) {
+        <li routerLink="/school/my-visitors" routerLinkActive="active-menu">
+          <i class="bi bi-person-raised-hand"></i>
+          <span>My Visitors</span>
+        </li>
+      }
+
       <!-- School store: the staff the school chose -->
       @if (school?.store && !school?.isAdmin) {
         <li routerLink="/school/store" routerLinkActive="active-menu">
