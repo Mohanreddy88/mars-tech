@@ -100,6 +100,7 @@
                 @if (s.medicalNotes) {
                   <span class="medical-note" [title]="s.medicalNotes"><i class="bi bi-heart-pulse-fill"></i> {{ s.medicalNotes }}</span>
                 }
+                @if (buses.get(s.id); as b) { <div class="cell-sub"><i class="bi bi-bus-front"></i> {{ b }}</div> }
                 @if (!isIndia && (s.emergencyContactName || s.emergencyContactPhone)) {
                   <div class="cell-sub">Emergency: {{ s.emergencyContactName }} {{ phone(s.emergencyContactPhone) }}</div>
                 }

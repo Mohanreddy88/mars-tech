@@ -9,7 +9,7 @@ public sealed record SchoolMenuItem(string Key, string Label);
 /// give them its own name ("Registrations" in Malaysia, "Admission" in India) and has pages of its
 /// own. Malaysia's lists are exactly the menu as it was before countries existed.
 /// Page keys: classes, timetable, registrations, pickup-people, attendance, announcements,
-/// stories, messages, fees, my-class, fees-master, fee-collection, academic-year, exams and marks (India).
+/// stories, messages, fees, my-class, fees-master, fee-collection, academic-year, exams, marks, enquiries, transport and expenses (India), homework (schools that switched it on).
 /// Banners are set-up data, so the clients show them under Master (school companies only), not here.
 /// </summary>
 public static class SchoolMenu
@@ -38,11 +38,12 @@ public static class SchoolMenu
     };
 
     // India: the shared pages under Indian school names. India-only pages (Fees Master,
-    // Fee Collection, Family Group, Transport, ID Cards) are added here as they are built.
+    // Fee Collection, Family Group, ID Cards) are added here as they are built.
     // "Fees" is one page with tabs: Fees Master, Fee Collection, Deposits, Invoices, To confirm.
     private static readonly SchoolMenuItem[] IndiaAdmin =
     {
         new("classes",       "Classes"),
+        new("enquiries",     "Enquiries"),
         new("registrations", "Admission"),
         new("academic-year", "Academic Year & Promotion"),
         new("exams",         "Exams & Subjects"),
@@ -53,6 +54,8 @@ public static class SchoolMenu
         new("stories",       "Stories"),
         new("messages",      "Messages"),
         new("fees",          "Fees"),   // one page: Fees Master, Fee Collection, Deposits, Invoices, To confirm
+        new("expenses",      "Expenses & Day Book"),
+        new("transport",     "Transport"),
     };
 
     private static readonly SchoolMenuItem[] IndiaTeacher =
@@ -66,11 +69,21 @@ public static class SchoolMenu
         new("stories",       "Stories"),
     };
 
+    private static readonly SchoolMenuItem HomeworkItem = new("homework", "Homework");
+
     /// <summary>The admin's School menu for a country (unknown country → Malaysia).</summary>
-    public static IReadOnlyList<SchoolMenuItem> ForAdmin(string? country) =>
-        Countries.For(country).Code == Countries.IndiaCode ? IndiaAdmin : MalaysiaAdmin;
+    public static IReadOnlyList<SchoolMenuItem> ForAdmin(string? country, bool homework = false) =>
+        With(Countries.For(country).Code == Countries.IndiaCode ? IndiaAdmin : MalaysiaAdmin, homework);
 
     /// <summary>A class teacher's School menu for a country (unknown country → Malaysia).</summary>
-    public static IReadOnlyList<SchoolMenuItem> ForTeacher(string? country) =>
-        Countries.For(country).Code == Countries.IndiaCode ? IndiaTeacher : MalaysiaTeacher;
+    public static IReadOnlyList<SchoolMenuItem> ForTeacher(string? country, bool homework = false) =>
+        With(Countries.For(country).Code == Countries.IndiaCode ? IndiaTeacher : MalaysiaTeacher, homework);
+
+    /// <summary>A teacher who isn't named on any class but takes subjects in the timetable: homework and marks (India) of those.</summary>
+    public static IReadOnlyList<SchoolMenuItem> ForSubjectTeacher(bool homework, bool marks) =>
+        new[] { homework ? HomeworkItem : null, marks ? new SchoolMenuItem("marks", "Marks") : null }.OfType<SchoolMenuItem>().ToList();
+
+    /// <summary>Homework comes right after Attendance.</summary>
+    private static IReadOnlyList<SchoolMenuItem> With(SchoolMenuItem[] menu, bool homework) =>
+        !homework ? menu : menu.SelectMany(i => i.Key == "attendance" ? new[] { i, HomeworkItem } : new[] { i }).ToList();
 }

@@ -134,6 +134,11 @@ builder.Services.AddRateLimiter(o =>
         ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
             ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromHours(1) }));
+    // A school's enquiry form: more, because parents at the school share its Wi-Fi (and mobile networks share addresses)
+    o.AddPolicy("enquiry-form", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+            ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromHours(1) }));
 });
 
 // ── JWT Authentication ──────────────────────────────────

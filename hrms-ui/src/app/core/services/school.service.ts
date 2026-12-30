@@ -24,6 +24,18 @@ export interface SchoolTimesSetting {
 /** The signed-in user's place in the school features (from GET /school/me). */
 export interface SchoolMe {
   enabled: boolean;
+  /** Homework is switched on, and this login may give it (staff) or see it (parents). */
+  homework?: boolean;
+  /** India: this login may enter exam marks (office, class teachers, subject teachers for their own subjects). */
+  marks?: boolean;
+  /** India: this login may use admission enquiries (admins, and staff the school chose). */
+  enquiries?: boolean;
+  /** India: this login may add expenses (admins, and staff the school chose). */
+  expenses?: boolean;
+  /** India: this login is a driver or attendant who marks bus trips (in the phone app). */
+  busTrips?: boolean;
+  /** India: the parent's children who take the school bus. */
+  busChildIds?: number[];
   userId: number;
   name: string;
   isAdmin: boolean;
@@ -171,6 +183,8 @@ export type StudentSave = Omit<Student, 'id' | 'className' | 'classTeacherName' 
   admission?: AdmissionDetails | null;
   /** New child (India): send "admission confirmed" on WhatsApp to the parents (omitted = yes). */
   notifyParents?: boolean;
+  /** New child (India): the enquiry it comes from, which becomes Admitted. */
+  enquiryId?: number | null;
 };
 
 export interface ParentRecord {

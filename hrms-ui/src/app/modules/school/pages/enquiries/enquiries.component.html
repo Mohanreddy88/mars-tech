@@ -1,0 +1,78 @@
+<div class="school-page">
+  <div class="page-header">
+    <div>
+      <h3>Enquiries</h3>
+      <p>Parents who asked about admission, and who to call today.</p>
+    </div>
+    <div class="header-actions">
+      @if (options?.isAdmin && !branch()?.isBranchAdmin) { <button class="btn btn-outline-secondary" (click)="settings = true"><i class="bi bi-gear"></i> Settings</button> }
+      @if (options) { <button class="btn btn-primary" (click)="form = { enquiry: null }"><i class="bi bi-plus-lg"></i> New enquiry</button> }
+    </div>
+  </div>
+
+  @if (options) {
+    <div class="reg-tabs" role="tablist">
+      @for (t of tabs; track t.key) {
+        <button type="button" role="tab" [attr.aria-selected]="tab === t.key" [class.active]="tab === t.key && !q.trim()" (click)="go(t.key)">
+          {{ t.label }} @if (t.count) { <span class="enq-count" [class.late]="t.late">{{ t.count }}</span> }</button>
+      }
+    </div>
+    <div class="filters-row">
+      @if (tab !== 'report' || q.trim()) {
+        <div class="list-search"><i class="bi bi-search"></i><input type="search" [(ngModel)]="q" (ngModelChange)="search()" placeholder="Parent, child or mobile (all enquiries)" aria-label="Search all enquiries" /></div>
+        <select [(ngModel)]="handler" (ngModelChange)="load()" aria-label="Handled by">
+          <option value="">Handled by anyone</option>
+          <option value="me">Handled by me</option>
+          <option value="none">Nobody yet</option>
+          @for (p of options.people; track p.userId) { @if (p.userId !== options.me) { <option [value]="p.userId">{{ p.name }}</option> } }
+        </select>
+      }
+      @if (usesYear) {
+        <select [(ngModel)]="year" (ngModelChange)="load()" aria-label="Admission for the year">@for (y of options.allYears; track y) { <option [value]="y">Admission for {{ y }}</option> }</select>
+      }
+    </div>
+  }
+
+  @if (error) { <div class="alert alert-danger">{{ error }}</div> }
+  @else if (tab === 'report' && !q.trim()) { <app-enquiry-report [year]="year" /> }
+  @else if (loading && !data) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+  @else if (data) {
+    @if (data.rows.length) {
+      <div class="table-card" [class.enq-busy]="loading">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>Parent</th><th>Child</th><th>Class</th><th>Last note</th><th>Status</th><th>Next call</th><th>Handled by</th><th></th></tr></thead>
+          <tbody>
+            @for (e of data.rows; track e.id) {
+              <tr class="enq-row" (click)="detailId = e.id">
+                <td><button type="button" class="enq-name" (click)="detailId = e.id; $event.stopPropagation()">{{ e.parentName }}</button><div class="cell-sub text-nowrap">{{ phone(e.mobile) }}</div></td>
+                <td>{{ e.childName ?? '—' }}</td>
+                <td>{{ e.classWanted }}<div class="cell-sub text-nowrap">{{ e.branchName ?? e.forYear }}</div></td>
+                <td class="enq-note">{{ e.lastNote ?? e.notes ?? '' }}<div class="cell-sub">{{ e.online ? 'Online form, ' : '' }}asked {{ dayLabel(e.enquiredOn) }}</div></td>
+                <td><span class="tag text-nowrap {{ status[e.status].tag }}">{{ status[e.status].label }}</span></td>
+                <td class="text-nowrap">@if (e.nextDate) { <span [class.enq-late]="e.late">{{ e.nextDate === data.today ? 'Today' : dayLabel(e.nextDate) }}@if (e.late) { <div class="cell-sub">Late</div> }</span> } @else { — }</td>
+                <td>{{ e.handledByName ?? 'Nobody yet' }}</td>
+                <td class="actions-cell" (click)="$event.stopPropagation()">
+                  <a class="btn btn-sm btn-outline-primary" [href]="'tel:' + e.mobile" title="Call" [attr.aria-label]="'Call ' + e.parentName"><i class="bi bi-telephone"></i></a>
+                  <a class="btn btn-sm btn-outline-success" [href]="chat(e)" target="hrms-whatsapp" title="WhatsApp" [attr.aria-label]="'WhatsApp ' + e.parentName"><i class="bi bi-whatsapp"></i></a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (data.more) { <p class="cell-sub mt-2">Only the first {{ data.rows.length }} are shown. Search for the others.</p> }
+    } @else {
+      <div class="table-card empty-state">
+        <i class="bi" [class.bi-telephone]="tab !== 'today'" [class.bi-check2-circle]="tab === 'today'"></i>
+        <h5>{{ q.trim() ? 'Nobody found' : tab === 'today' ? 'No calls left for today' : 'No enquiries here' }}</h5>
+        @if (tab === 'today' && !q.trim() && data.counts.open) { <p>{{ data.counts.open }} open {{ data.counts.open === 1 ? 'enquiry has' : 'enquiries have' }} a later date.</p> }
+      </div>
+    }
+  }
+</div>
+
+@if (detailId != null && options) {
+  @for (id of [detailId]; track id) { <app-enquiry-detail [id]="id" [options]="options" (closed)="detailClosed($event)" (edit)="edit($event)" /> }
+}
+@if (form && options) { <app-enquiry-form [options]="options" [enquiry]="form.enquiry" (closed)="formClosed($event)" (openOther)="openOther($event)" /> }
+@if (settings) { <app-enquiry-settings (closed)="settingsClosed()" /> }

@@ -251,8 +251,9 @@ export class SchoolFeesService {
   deletePriceList(id: number): Observable<void> { return this.http.delete<void>(`${this.api}/price-lists/${id}`); }
   priceListPdf(id: number): Observable<Blob> { return this.http.get(`${this.api}/price-lists/${id}/pdf`, { responseType: 'blob' }); }
   getDeposits(all = false): Observable<StudentDepositRow[]> { return this.http.get<StudentDepositRow[]>(`${this.api}/deposits`, { params: all ? { status: 'all' } : {} }); }
-  settleDeposit(id: number, how: 'refund' | 'deduct', invoiceId: number | null, note: string | null): Observable<unknown> {
-    return this.http.post(`${this.api}/deposits/${id}/settle`, { how, invoiceId, note });
+  /** `method` and `refundedOn`: how and when a refund was paid (India, for the day book). */
+  settleDeposit(id: number, how: 'refund' | 'deduct', invoiceId: number | null, note: string | null, method: string | null = null, refundedOn: string | null = null): Observable<unknown> {
+    return this.http.post(`${this.api}/deposits/${id}/settle`, { how, invoiceId, note, method, refundedOn });
   }
 
   // Parents

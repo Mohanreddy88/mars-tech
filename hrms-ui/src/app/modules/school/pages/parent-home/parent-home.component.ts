@@ -5,6 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SchoolService, SchoolMe, Announcement, ChildSummary, ageText, utc } from '../../../../core/services/school.service';
 import { CompanySettingsService, CompanyBranding } from '../../../../core/services/company-settings.service';
+import { country } from '../../../../core/country';
 import { ToastService } from '../../../../core/services/toast.service';
 import { BannersService, BannerView } from '../../../../core/services/banners.service';
 import { BannerCarouselComponent } from '../../../../shared/components/banner-carousel/banner-carousel.component';
@@ -25,6 +26,9 @@ export class ParentHomeComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private bannersApi = inject(BannersService);
   private subs = new Subscription();
+
+  /** Exam results exist for Indian schools only. */
+  readonly india = () => country().code === 'IN';
 
   banners: BannerView[] = [];
 

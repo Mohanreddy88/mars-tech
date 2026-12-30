@@ -25,6 +25,8 @@ public class FeeReceipt
     public decimal   AdvanceUsed    { get; set; }
     /// <summary>Money received beyond the months paid, kept as advance credit.</summary>
     public decimal   AdvanceAdded   { get; set; }
+    /// <summary>How that advance was paid, "Cash=500.00;UPI=200.00" (day book); null on older receipts.</summary>
+    public string?   AdvanceMethods { get; set; }
     /// <summary>How it was paid, e.g. "Cash 10,000.00; UPI 5,400.00 (ref 4471)".</summary>
     public string    Methods        { get; set; } = string.Empty;
     public string?   Note           { get; set; }

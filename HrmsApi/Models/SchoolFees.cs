@@ -243,6 +243,9 @@ public class StudentDeposit
     public string    Status           { get; set; } = Held;
     public DateTime  CreatedAt        { get; set; } = DateTime.UtcNow;
     public DateTime? SettledAt        { get; set; }
+    /// <summary>Refunded: how and on which day the money was given back (day book); null = not said.</summary>
+    public string?   RefundMethod     { get; set; }
+    public DateTime? RefundedOn       { get; set; }
     public string?   SettledByName    { get; set; }
     /// <summary>Refunded: "Bank transfer 12 Dec"; deducted: the invoice it was taken off.</summary>
     public string?   Note             { get; set; }

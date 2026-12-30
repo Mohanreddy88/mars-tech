@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/company_country.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/error_view.dart';
+import '../data/expenses.dart' show moneyMethods;
 import '../data/price_lists.dart';
 import '../data/school_admin.dart' show money;
+import '../data/school_models.dart' show schoolToday, ymdToDate;
 import '../data/school_repository.dart';
 import 'school_widgets.dart';
 import 'setup_widgets.dart';
@@ -365,6 +368,11 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
   Future<void> _return(DepositRec d) async {
     var how = 'refund';
     int? invoiceId = d.openInvoices.firstOrNull?.id;
+    // India: the day book needs to know how and when the money went out
+    final india = ref.read(companyCountryProvider).valueOrNull?.isIndia == true;
+    final today = schoolToday();
+    String? method;
+    var on = today;
     final note = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -375,7 +383,7 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               RadioListTile<String>(
                 contentPadding: EdgeInsets.zero, value: 'refund', groupValue: how,
-                title: const Text('Refunded (cash or bank transfer)'), onChanged: (v) => set(() => how = v!),
+                title: Text(india ? 'Money returned' : 'Refunded (cash or bank transfer)'), onChanged: (v) => set(() => how = v!),
               ),
               RadioListTile<String>(
                 contentPadding: EdgeInsets.zero, value: 'deduct', groupValue: how,
@@ -394,20 +402,38 @@ class _DepositsTabState extends ConsumerState<DepositsTab> {
                   ],
                   onChanged: (v) => set(() => invoiceId = v),
                 ),
+              if (india && how == 'refund') ...[
+                formGap,
+                DropdownButtonFormField<String>(
+                  value: method,
+                  isExpanded: true,
+                  decoration: boxDecoration('Returned by'),
+                  items: [for (final m in moneyMethods) DropdownMenuItem(value: m, child: Text(m))],
+                  onChanged: (v) => set(() => method = v),
+                ),
+                formGap,
+                DateField(
+                  label: 'On', value: on, icon: Icons.event_outlined,
+                  firstDate: ymdToDate(today).subtract(const Duration(days: 365)), lastDate: ymdToDate(today),
+                  onChanged: (v) => set(() => on = v ?? today),
+                ),
+              ],
               formGap,
-              TextField(controller: note, decoration: boxDecoration('Note (optional)', hint: 'e.g. Bank transfer 12 Dec')),
+              TextField(controller: note, decoration: boxDecoration('Note (optional)', hint: india ? null : 'e.g. Bank transfer 12 Dec')),
             ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+            FilledButton(onPressed: india && how == 'refund' && method == null ? null : () => Navigator.pop(ctx, true), child: const Text('Save')),
           ],
         ),
       ),
     );
     if (ok != true || !mounted) return;
+    final refund = india && how == 'refund';
     if (await attempt(context,
         () => ref.read(priceListsRepositoryProvider).settle(d.id, how, invoiceId: how == 'deduct' ? invoiceId : null,
+            method: refund ? method : null, refundedOn: refund ? on : null,
             note: note.text.trim().isEmpty ? null : note.text.trim()),
         done: 'Deposit returned')) {
       ref.invalidate(_depositsProvider);

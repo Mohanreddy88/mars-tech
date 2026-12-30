@@ -65,6 +65,11 @@ const examsPage           = () => import('./modules/school/pages/exams/exams.com
 const examMarks           = () => import('./modules/school/pages/exam-marks/exam-marks.component').then(m => m.ExamMarksComponent);
 const schoolTimetable     = () => import('./modules/school/pages/school-timetable/school-timetable.component').then(m => m.SchoolTimetableComponent);
 const myTimetable         = () => import('./modules/school/pages/my-timetable/my-timetable.component').then(m => m.MyTimetableComponent);
+const schoolHomework      = () => import('./modules/school/pages/school-homework/school-homework.component').then(m => m.SchoolHomeworkComponent);
+const enquiriesPage       = () => import('./modules/school/pages/enquiries/enquiries.component').then(m => m.EnquiriesComponent);
+const expensesPage        = () => import('./modules/school/pages/expenses/expenses.component').then(m => m.ExpensesComponent);
+const transportPage       = () => import('./modules/school/pages/transport/transport.component').then(m => m.TransportComponent);
+const enquiryPublic       = () => import('./modules/school/pages/enquiry-public/enquiry-public.component').then(m => m.EnquiryPublicComponent);
 const schoolStories       = () => import('./modules/school/pages/school-stories/school-stories.component').then(m => m.SchoolStoriesComponent);
 const schoolRegistrations = () => import('./modules/school/pages/school-registrations/school-registrations.component').then(m => m.SchoolRegistrationsComponent);
 
@@ -97,6 +102,8 @@ const companyRoutes: Routes = [
     path: 'reset-password',
     component: ResetPasswordComponent
   },
+  // The school's admission enquiry form for parents (link / QR code, no login)
+  { path: 'enquiry', loadComponent: enquiryPublic, title: 'Admission enquiry' },
   // Public legal pages (no login), linked from the footer
   { path: 'privacy', component: PrivacyPolicyComponent, title: 'Privacy Policy · MarsHRMS' },
   { path: 'terms',   component: TermsOfUseComponent,    title: 'Terms of Use · MarsHRMS' },
@@ -190,6 +197,10 @@ const companyRoutes: Routes = [
       { path: 'school/marks',         loadComponent: examMarks,          title: 'Marks & Results' },
       { path: 'school/timetable',     loadComponent: schoolTimetable,     title: 'Timetable' },
       { path: 'school/my-timetable',  loadComponent: myTimetable,         title: 'My Timetable' },
+      { path: 'school/homework',      loadComponent: schoolHomework,      title: 'Homework' },
+      { path: 'school/transport',     loadComponent: transportPage,       canActivate: [adminGuard], title: 'Transport' },
+      { path: 'school/expenses',      loadComponent: expensesPage,        title: 'Expenses & Day Book' },   // admins and chosen staff (the API decides)
+      { path: 'school/enquiries',     loadComponent: enquiriesPage,       title: 'Enquiries' },   // admins and chosen staff (the API decides)
       { path: 'school/stories',       loadComponent: schoolStories,       title: 'Stories' },
 
       // Parent portal (parent logins)

@@ -6,6 +6,9 @@ import { AdmissionService, StudentDocument, saveBlob } from '../../../../core/se
 import { ToastService } from '../../../../core/services/toast.service';
 import { country } from '../../../../core/country';
 import { formatPhone } from '../../../../shared/phone';
+import { BusRoute, ChildBus, TransportService } from '../../../../core/services/transport.service';
+import { BusChildDialogComponent } from '../../components/bus-child/bus-child-dialog.component';
+import { BusWaysComponent } from '../../components/bus-child/bus-ways.component';
 import { SchoolAvatarComponent } from '../../../../shared/components/school-avatar/school-avatar.component';
 
 /** A labelled value on the student's page ("—" when empty). */
@@ -18,7 +21,7 @@ interface Field { label: string; value: string | null | undefined; }
 @Component({
   selector: 'app-student-profile',
   standalone: true,
-  imports: [CommonModule, RouterLink, SchoolAvatarComponent],
+  imports: [CommonModule, RouterLink, SchoolAvatarComponent, BusWaysComponent, BusChildDialogComponent],
   template: `
     <div class="school-page">
       <button type="button" class="btn btn-link back" (click)="back()"><i class="bi bi-arrow-left"></i> All students</button>
@@ -108,6 +111,12 @@ interface Field { label: string; value: string | null | undefined; }
             </section>
 
             <section class="card-box span-2">
+              <h5><i class="bi bi-bus-front"></i> School bus
+                @if (s.isActive && bus) { <button class="btn btn-sm btn-outline-primary ms-auto" (click)="editBus()">{{ bus.morning || bus.evening ? 'Change' : 'Add to bus' }}</button> }</h5>
+              @if (bus) { <app-bus-ways [bus]="bus" /> } @else { <p class="muted mb-0">Loading…</p> }
+            </section>
+
+            <section class="card-box span-2">
               <h5><i class="bi bi-folder2-open"></i> Documents</h5>
               @for (d of documents; track d.id) {
                 <div class="doc">
@@ -123,6 +132,9 @@ interface Field { label: string; value: string | null | undefined; }
         </div>
       }
     </div>
+    @if (busRoutes && s && bus) {
+      <app-bus-child-dialog [children]="[s]" [routes]="busRoutes" [stops]="{ morning: bus.morning?.stopId ?? null, evening: bus.evening?.stopId ?? null }" (closed)="busClosed($event)" />
+    }
   `,
   styleUrls: ['../../school-shared.scss'],
   styles: [`
@@ -159,6 +171,7 @@ interface Field { label: string; value: string | null | undefined; }
 export class StudentProfileComponent implements OnInit {
   private school = inject(SchoolService);
   private admissionApi = inject(AdmissionService);
+  private transport = inject(TransportService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -172,6 +185,9 @@ export class StudentProfileComponent implements OnInit {
   s: Student | null = null;
   admission: AdmissionDetails | null = null;
   documents: StudentDocument[] = [];
+  bus: ChildBus | null = null;
+  /** The bus window is open with these routes. */
+  busRoutes: BusRoute[] | null = null;
   loading = true;
   error = '';
   busyDoc: number | null = null;
@@ -189,15 +205,30 @@ export class StudentProfileComponent implements OnInit {
     this.s = null;
     this.admission = null;
     this.documents = [];
+    this.bus = this.busRoutes = null;
     this.school.getStudent(id).subscribe({
       next: s => { this.s = s; this.loading = false; this.cdr.markForCheck(); },
       error: err => { this.loading = false; this.error = err?.error?.message ?? 'Could not load the student.'; this.cdr.markForCheck(); }
     });
     if (this.isIndia) {
       this.admissionApi.details(id).subscribe({ next: a => { this.admission = a; this.cdr.markForCheck(); }, error: () => {} });
+      this.loadBus(id);
       this.admissionApi.documents(id).subscribe({ next: d => { this.documents = d; this.cdr.markForCheck(); }, error: () => {} });
     }
   }
+
+  private loadBus(id: number): void {
+    this.transport.child(id).subscribe({ next: b => { if (id === this.s?.id || !this.s) { this.bus = b; this.cdr.markForCheck(); } }, error: () => {} });
+  }
+
+  editBus(): void {
+    this.transport.get().subscribe({
+      next: d => { this.busRoutes = d.routes; this.cdr.markForCheck(); },
+      error: err => { this.toast.error('School bus', err?.error?.message ?? 'Could not load the bus routes.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  busClosed(saved: boolean): void { this.busRoutes = null; if (saved) this.loadBus(this.s!.id); }
 
   private date(v: string | null | undefined): string | null {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? '');

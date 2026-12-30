@@ -1,0 +1,90 @@
+<div class="modal-overlay">
+  <div class="modal-box wide">
+    <div class="modal-header-row">
+      <h5>{{ enquiry ? 'Edit enquiry' : 'New enquiry' }}</h5>
+      <button class="btn-close-modal" (click)="closed.emit(null)" [disabled]="saving" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <form class="modal-form" id="enq-form" (ngSubmit)="save()">
+      @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="enq-name">Parent's name</label>
+          <input id="enq-name" type="text" name="parent" maxlength="150" [(ngModel)]="f.parentName" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="enq-rel">Relation to the child</label>
+          <select id="enq-rel" name="rel" [(ngModel)]="f.relation">@for (r of options.relations; track r) { <option [value]="r">{{ r }}</option> }</select>
+        </div>
+        <div class="form-group">
+          <label for="enq-mobile">Mobile number</label>
+          <app-phone-input inputId="enq-mobile" name="mobile" [ngModel]="f.mobile" (ngModelChange)="mobileChanged($event)" />
+        </div>
+        @if (branched) {
+          <div class="form-group">
+            <label for="enq-branch">Branch</label>
+            <select id="enq-branch" name="branch" [(ngModel)]="f.branchId" (ngModelChange)="branchChanged()">
+              <option [ngValue]="null" disabled>Choose</option>
+              @for (b of options.branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+            </select>
+          </div>
+        }
+        <div class="form-group">
+          <label for="enq-class">Class wanted</label>
+          <select id="enq-class" name="cls" [(ngModel)]="f.classWanted" [disabled]="branched && !f.branchId">
+            <option value="" disabled>{{ branched && !f.branchId ? 'Choose the branch first' : 'Choose' }}</option>
+            @for (c of classes; track c) { <option [value]="c">{{ c }}</option> }
+          </select>
+        </div>
+        @if (matches; as m) {
+          <div class="form-group span-2">
+            <div class="alert alert-warning py-2 mb-0">
+              <strong>This mobile number is already here.</strong>
+              @for (c of m.children; track c.id) { <div><i class="bi bi-emoji-smile"></i> {{ c.fullName }} studies in {{ c.className ?? 'no class yet' }}.</div> }
+              @for (e of m.enquiries; track e.id) {
+                <div><i class="bi bi-telephone"></i> {{ e.parentName }}{{ e.childName ? ' for ' + e.childName : '' }}, {{ e.classWanted }}, {{ dayLabel(e.enquiredOn) }} ({{ status[e.status].label }})
+                  <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="openOther.emit(e.id)">Open</button></div>
+              }
+            </div>
+          </div>
+        }
+        @if (!enquiry) {
+          <div class="form-group">
+            <label for="enq-next">Call on</label>
+            <app-date-input inputId="enq-next" name="next" [(ngModel)]="f.nextDate" [min]="today" />
+          </div>
+        }
+        <div class="form-group">
+          <label for="enq-by">Handled by</label>
+          <select id="enq-by" name="by" [(ngModel)]="f.handledByUserId">
+            <option [ngValue]="null">Nobody yet</option>
+            @if (formerPerson) { <option [ngValue]="f.handledByUserId">{{ formerPerson }}</option> }
+            @for (p of people; track p.userId) { <option [ngValue]="p.userId">{{ p.name }}{{ p.userId === options.me ? ' (me)' : '' }}</option> }
+          </select>
+        </div>
+      </div>
+
+      @if (!more) {
+        <button type="button" class="btn btn-link btn-sm px-0" (click)="more = true"><i class="bi bi-plus"></i> Child's name and other details (optional)</button>
+      } @else {
+        <div class="form-grid">
+          <div class="form-group"><label for="enq-child">Child's name</label><input id="enq-child" type="text" name="child" maxlength="150" [(ngModel)]="f.childName" autocomplete="off" /></div>
+          <div class="form-group"><label for="enq-dob">Date of birth</label><app-date-input inputId="enq-dob" name="dob" [(ngModel)]="f.dateOfBirth" [max]="today" /></div>
+          <div class="form-group"><label for="enq-school">Present school</label><input id="enq-school" type="text" name="school" maxlength="200" [(ngModel)]="f.presentSchool" /></div>
+          <div class="form-group">
+            <label for="enq-source">How they heard about the school</label>
+            <select id="enq-source" name="source" [(ngModel)]="f.source"><option [ngValue]="null">Not asked</option>@for (s of options.sources; track s) { <option [ngValue]="s">{{ s }}</option> }</select>
+          </div>
+          <div class="form-group">
+            <label for="enq-year">Admission for</label>
+            <select id="enq-year" name="year" [(ngModel)]="f.forYear">@for (y of years; track y) { <option [value]="y">{{ y }}</option> }</select>
+          </div>
+          <div class="form-group span-2"><label for="enq-notes">Notes</label><textarea id="enq-notes" name="notes" rows="2" maxlength="1000" [(ngModel)]="f.notes"></textarea></div>
+        </div>
+      }
+    </form>
+    <div class="modal-footer-row">
+      <button type="button" class="btn btn-secondary" (click)="closed.emit(null)" [disabled]="saving">Cancel</button>
+      <button type="submit" form="enq-form" class="btn btn-primary" [disabled]="saving">@if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save</button>
+    </div>
+  </div>
+</div>

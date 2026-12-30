@@ -2,6 +2,9 @@ import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SchoolFeesService, StudentDepositRow, rm } from '../../../../core/services/school-fees.service';
+import { country } from '../../../../core/country';
+import { schoolToday } from '../../../../core/services/school-day.service';
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { ToastService } from '../../../../core/services/toast.service';
 
 /**
@@ -12,7 +15,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 @Component({
   selector: 'app-deposits',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DateInputComponent],
   templateUrl: './deposits.component.html',
   styleUrls: ['../../school-shared.scss']
 })
@@ -22,6 +25,12 @@ export class DepositsComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   readonly rm = rm;
+  /** India: the refund goes into the day book, so it says how and when it was paid. */
+  readonly isIndia = country().code === 'IN';
+  readonly methods = ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Card'];
+  readonly today = schoolToday();
+  method: string | null = null;
+  refundedOn = this.today;
 
   all = false;
   rows: StudentDepositRow[] = [];
@@ -52,14 +61,19 @@ export class DepositsComponent implements OnInit {
     this.how = 'refund';
     this.invoiceId = r.openInvoices[0]?.id ?? null;
     this.note = '';
+    this.method = null;
+    this.refundedOn = this.today;
   }
 
   confirm(): void {
     const r = this.settling;
     if (!r) return;
     if (this.how === 'deduct' && !this.invoiceId) { this.toast.error('Deposit', 'Choose the invoice.'); return; }
+    if (this.how === 'refund' && this.isIndia && (!this.method || !this.refundedOn)) { this.toast.error('Deposit', 'Choose how and when the money was returned.'); return; }
+    const refund = this.how === 'refund' && this.isIndia;
     this.busy = true;
-    this.fees.settleDeposit(r.id, this.how, this.how === 'deduct' ? this.invoiceId : null, this.note.trim() || null).subscribe({
+    this.fees.settleDeposit(r.id, this.how, this.how === 'deduct' ? this.invoiceId : null, this.note.trim() || null,
+      refund ? this.method : null, refund ? this.refundedOn : null).subscribe({
       next: () => {
         this.busy = false;
         this.settling = null;

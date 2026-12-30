@@ -20,10 +20,15 @@ public sealed record SubjectResult(int SubjectId, string Subject, decimal MaxMar
 /// </summary>
 public sealed record StudentResult(int StudentId, string FullName, string? AdmissionNo, int? RollNo, string? Gender,
     List<SubjectResult> Subjects, decimal Total, decimal MaxTotal, decimal? Percent, string? Grade, decimal? Gpa,
-    bool Complete, int? Rank, string? Remark, bool? Passed = null)
+    bool Complete, int? Rank, string? Remark, bool? Passed = null,
+    // Co-curricular grades (Art, Sports, Behaviour …), in the school's order; not part of the figures above
+    List<AreaGrade>? Areas = null)
 {
     public int? Rank { get; set; } = Rank;
 }
+
+/// <summary>A child's letter grade in one co-curricular area.</summary>
+public sealed record AreaGrade(int AreaId, string Area, string Grade);
 
 /// <summary>Days the school was open and days the child was present, for the progress card.</summary>
 public sealed record AttendanceSummary(int WorkingDays, int PresentDays)
@@ -53,6 +58,42 @@ public static class ExamResults
         ("FA-1", Exam.Formative, 50), ("FA-2", Exam.Formative, 50), ("SA-1", Exam.Summative, 100),
         ("FA-3", Exam.Formative, 50), ("FA-4", Exam.Formative, 50), ("SA-2", Exam.Summative, 100)
     };
+
+    /// <summary>Co-curricular areas offered to a new school.</summary>
+    public static readonly string[] StandardAreas = { "Art", "Music", "Sports", "Work education", "Behaviour", "Cleanliness" };
+
+    public const string DefaultAreaScale = "A+,A,B,C,D";
+
+    /// <summary>The letters for co-curricular grades, best first.</summary>
+    public static List<string> AreaScale(CompanySettings s) =>
+        (string.IsNullOrWhiteSpace(s.ExamAreaScale) ? DefaultAreaScale : s.ExamAreaScale)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>
+    /// The children's co-curricular grades in the exams (active areas, in the school's order). Several exams = the
+    /// latest exam that has a grade for the area.
+    /// </summary>
+    public static async Task<Dictionary<int, List<AreaGrade>>> AreaGradesAsync(HrmsDbContext db, IReadOnlyCollection<int> studentIds, IReadOnlyList<Exam> exams)
+    {
+        var order = exams.Select((e, i) => (e.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var examIds = order.Keys.ToList();
+        var rows = await db.ExamAreaGrades.AsNoTracking()
+            .Where(g => examIds.Contains(g.ExamId) && studentIds.Contains(g.StudentId) && g.Area.IsActive)
+            .Select(g => new { g.ExamId, g.StudentId, g.AreaId, g.Grade, g.Area.Name, g.Area.SortOrder }).ToListAsync();
+        return rows.GroupBy(g => g.StudentId).ToDictionary(g => g.Key, g => g.GroupBy(x => x.AreaId)
+            .Select(a => a.MaxBy(x => order[x.ExamId])!).OrderBy(x => x.SortOrder).ThenBy(x => x.AreaId)
+            .Select(x => new AreaGrade(x.AreaId, x.Name, x.Grade)).ToList());
+    }
+
+    /// <summary>
+    /// Each exam's share (%) of the yearly result of a class sitting <paramref name="exams"/>, adding up to 100: a class
+    /// that doesn't sit every exam has the others' weights shared out in proportion. Null = no weights (marks are added up).
+    /// </summary>
+    public static Dictionary<int, decimal>? YearlyShares(IReadOnlyList<Exam> exams)
+    {
+        var all = exams.Sum(e => e.WeightPercent ?? 0);
+        return exams.Count < 2 || all <= 0 ? null : exams.ToDictionary(e => e.Id, e => (e.WeightPercent ?? 0) * 100 / all);
+    }
 
     /// <summary>The school's grade scale, highest first; the Telangana scale is saved the first time.</summary>
     public static async Task<List<GradeBand>> ScaleAsync(HrmsDbContext db)
@@ -107,7 +148,8 @@ public static class ExamResults
     /// <summary>
     /// Results of a class's children: each subject's marks across <paramref name="exams"/> added up
     /// (one exam = that exam's result), grades from the scale, and the rank (1, 2, 2, 4 …) among the
-    /// children whose results are complete.
+    /// children whose results are complete. Several exams with weights (<see cref="YearlyShares"/>): each subject is
+    /// out of 100 (a half paper out of 50), made of each exam's percentage × its share; exams without a share don't count.
     /// </summary>
     public static List<StudentResult> Calculate(IReadOnlyList<(int id, string name, string? admissionNo, int? roll, string? gender)> students,
         IReadOnlyList<Subject> subjects, IReadOnlyList<Exam> exams, IReadOnlyList<ExamMark> marks,
@@ -115,6 +157,8 @@ public static class ExamResults
     {
         // One exam with internal assessment: each subject's internal and written parts are shown too
         var split = exams.Count == 1 && exams[0].InternalPercent > 0 ? exams[0] : null;
+        var shares = YearlyShares(exams);
+        if (shares != null) exams = exams.Where(e => shares[e.Id] > 0).ToList();
         var results = new List<StudentResult>();
         foreach (var s in students)
         {
@@ -125,12 +169,15 @@ public static class ExamResults
                 var entered = 0; var absent = 0;
                 foreach (var e in exams)
                 {
-                    max += sub.MaxIn(e);
+                    // With weights: this exam's marks brought to its share of the subject's 100
+                    var scaleTo = shares == null || sub.MaxIn(e) <= 0 ? 1 : shares[e.Id] * sub.MaxPercent / 100m / sub.MaxIn(e);
+                    max += sub.MaxIn(e) * scaleTo;
                     var m = marks.FirstOrDefault(x => x.ExamId == e.Id && x.StudentId == s.id && x.SubjectId == sub.Id);
                     if (m == null) continue;
                     if (m.IsAbsent) { absent++; entered++; }
-                    else if (m.Marks != null) { got += m.Marks.Value; entered++; }
+                    else if (m.Marks != null) { got += m.Marks.Value * scaleTo; entered++; }
                 }
+                if (shares != null) { max = Math.Round(max, 2); got = Math.Round(got, 2); }
                 var complete = entered == exams.Count;
                 var allAbsent = absent == exams.Count && exams.Count > 0;
                 decimal? pct = complete && max > 0 ? Math.Round(got * 100 / max, 2) : null;

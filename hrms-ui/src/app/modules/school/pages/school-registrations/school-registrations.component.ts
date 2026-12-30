@@ -42,6 +42,8 @@ export class SchoolRegistrationsComponent implements OnInit {
 
   tab: RegistrationTab = 'children';
   wizard = false;
+  /** India: the enquiry being admitted (Enquiries → Admit). */
+  enquiryId: number | null = null;
   /** Bumped after a registration so the open tab reloads its list. */
   version = 0;
 
@@ -53,6 +55,7 @@ export class SchoolRegistrationsComponent implements OnInit {
     });
     // Dashboard "New admission": open the form at once, then drop ?new= so a refresh doesn't reopen it
     if (this.route.snapshot.queryParamMap.get('new') === '1') {
+      this.enquiryId = Number(this.route.snapshot.queryParamMap.get('enquiry')) || null;
       this.wizard = true;
       // Address bar only: a router navigation would rebuild the page and close the form
       this.location.replaceState(this.router.url.split('?')[0]);
@@ -65,6 +68,7 @@ export class SchoolRegistrationsComponent implements OnInit {
 
   wizardClosed(saved: boolean): void {
     this.wizard = false;
+    this.enquiryId = null;
     if (saved) this.version++;
   }
 

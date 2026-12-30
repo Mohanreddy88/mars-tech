@@ -51,6 +51,10 @@ public class HrmsDbContext : DbContext
     public DbSet<ExamMark>              ExamMarks             => Set<ExamMark>();
     public DbSet<ExamRemark>            ExamRemarks           => Set<ExamRemark>();
     public DbSet<ExamAttendance>        ExamAttendances       => Set<ExamAttendance>();
+    public DbSet<ExamPublication>       ExamPublications      => Set<ExamPublication>();
+    public DbSet<ExamFeeWaiver>         ExamFeeWaivers        => Set<ExamFeeWaiver>();
+    public DbSet<ExamArea>              ExamAreas             => Set<ExamArea>();
+    public DbSet<ExamAreaGrade>         ExamAreaGrades        => Set<ExamAreaGrade>();
     public DbSet<GradeBand>             GradeBands            => Set<GradeBand>();
     public DbSet<ExamSchedule>          ExamSchedules         => Set<ExamSchedule>();
     public DbSet<HallTicketIssue>       HallTicketIssues      => Set<HallTicketIssue>();
@@ -94,6 +98,25 @@ public class HrmsDbContext : DbContext
     public DbSet<ProfilePhoto>          ProfilePhotos         => Set<ProfilePhoto>();
     public DbSet<Story>                 Stories               => Set<Story>();
     public DbSet<StoryMedia>            StoryMedia            => Set<StoryMedia>();
+    public DbSet<Homework>              Homework              => Set<Homework>();
+    public DbSet<HomeworkFile>          HomeworkFiles         => Set<HomeworkFile>();
+    public DbSet<HomeworkDone>          HomeworkDone          => Set<HomeworkDone>();
+    public DbSet<Enquiry>               Enquiries             => Set<Enquiry>();
+    public DbSet<EnquiryFollowUp>       EnquiryFollowUps      => Set<EnquiryFollowUp>();
+    public DbSet<EnquiryStaff>          EnquiryStaff          => Set<EnquiryStaff>();
+    public DbSet<TransportBus>          TransportBuses        => Set<TransportBus>();
+    public DbSet<TransportPerson>       TransportPeople       => Set<TransportPerson>();
+    public DbSet<TransportRoute>        TransportRoutes       => Set<TransportRoute>();
+    public DbSet<TransportStop>         TransportStops        => Set<TransportStop>();
+    public DbSet<StudentTransport>      StudentTransports     => Set<StudentTransport>();
+    public DbSet<TransportTrip>         TransportTrips        => Set<TransportTrip>();
+    public DbSet<TransportTripChild>    TransportTripChildren => Set<TransportTripChild>();
+    public DbSet<MoneyType>             MoneyTypes            => Set<MoneyType>();
+    public DbSet<MoneyEntry>            MoneyEntries          => Set<MoneyEntry>();
+    public DbSet<ExpenseStaff>          ExpenseStaff          => Set<ExpenseStaff>();
+    public DbSet<DayBookStart>          DayBookStarts         => Set<DayBookStart>();
+    public DbSet<DayBookLine>           DayBookLines          => Set<DayBookLine>();
+    public DbSet<DayBookClose>          DayBookCloses         => Set<DayBookClose>();
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
@@ -753,6 +776,235 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
             e.HasOne(x => x.Story).WithMany(s => s.Media).HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<Homework>(e =>
+        {
+            e.ToTable("Homework");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.DueDate).HasColumnType("date");
+            e.Property(x => x.Subject).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Text).IsRequired().HasMaxLength(2000);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.ClassId, x.Date });
+            e.HasIndex(x => x.Date);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HomeworkFile>(e =>
+        {
+            e.ToTable("HomeworkFiles");
+            e.Property(x => x.FileName).IsRequired().HasMaxLength(255);
+            e.Property(x => x.ContentType).IsRequired().HasMaxLength(100);
+            e.Property(x => x.StoragePath).IsRequired().HasMaxLength(400);
+            e.HasOne(x => x.Homework).WithMany(h => h.Files).HasForeignKey(x => x.HomeworkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HomeworkDone>(e =>
+        {
+            e.ToTable("HomeworkDone");
+            e.HasKey(x => new { x.HomeworkId, x.StudentId });
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Homework).WithMany(h => h.Done).HasForeignKey(x => x.HomeworkId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Enquiry>(e =>
+        {
+            e.ToTable("Enquiries");
+            e.Property(x => x.ParentName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Relation).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Mobile).IsRequired().HasMaxLength(20);
+            e.Property(x => x.ClassWanted).IsRequired().HasMaxLength(50);
+            e.Property(x => x.ForYear).IsRequired().HasMaxLength(10);
+            e.Property(x => x.ChildName).HasMaxLength(150);
+            e.Property(x => x.DateOfBirth).HasColumnType("date");
+            e.Property(x => x.PresentSchool).HasMaxLength(200);
+            e.Property(x => x.Source).HasMaxLength(40);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(40);
+            e.Property(x => x.NextDate).HasColumnType("date");
+            e.Property(x => x.EnquiredOn).HasColumnType("date");
+            e.Property(x => x.HandledByName).HasMaxLength(150);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.Ignore(x => x.IsOpen);
+            e.HasIndex(x => new { x.Status, x.NextDate });
+            e.HasIndex(x => x.ForYear);
+            e.HasIndex(x => x.Mobile);
+            // The history stays when a login or the child's record is deleted
+            e.HasOne(x => x.HandledBy).WithMany().HasForeignKey(x => x.HandledByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<EnquiryFollowUp>(e =>
+        {
+            e.ToTable("EnquiryFollowUps");
+            e.Property(x => x.Note).IsRequired().HasMaxLength(600);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.NextDate).HasColumnType("date");
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Enquiry).WithMany(q => q.FollowUps).HasForeignKey(x => x.EnquiryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EnquiryStaff>(e =>
+        {
+            e.ToTable("EnquiryStaff");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        ConfigureTransport(modelBuilder);
+        ConfigureDayBook(modelBuilder);
+    }
+
+    private static void ConfigureTransport(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TransportBus>(e =>
+        {
+            e.ToTable("TransportBuses");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Number).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.Property(x => x.InsuranceUntil).HasColumnType("date");
+            e.Property(x => x.FitnessUntil).HasColumnType("date");
+            e.Property(x => x.PermitUntil).HasColumnType("date");
+            e.Property(x => x.PollutionUntil).HasColumnType("date");
+        });
+        modelBuilder.Entity<TransportPerson>(e =>
+        {
+            e.ToTable("TransportPeople");
+            e.Property(x => x.Role).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Mobile).IsRequired().HasMaxLength(20);
+            e.Property(x => x.LicenceNo).HasMaxLength(30);
+            e.Property(x => x.LicenceUntil).HasColumnType("date");
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<TransportRoute>(e =>
+        {
+            e.ToTable("TransportRoutes");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            // The office gives the route another bus / person first (Restrict)
+            e.HasOne(x => x.Bus).WithMany().HasForeignKey(x => x.BusId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Attendant).WithMany().HasForeignKey(x => x.AttendantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<TransportStop>(e =>
+        {
+            e.ToTable("TransportStops");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.PickupTime).HasMaxLength(5);
+            e.Property(x => x.DropTime).HasMaxLength(5);
+            e.Property(x => x.SlabName).HasMaxLength(100);
+            e.HasOne(x => x.Route).WithMany(r => r.Stops).HasForeignKey(x => x.RouteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StudentTransport>(e =>
+        {
+            e.ToTable("StudentTransports");
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.Property(x => x.UpdatedByName).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Student).WithOne().HasForeignKey<StudentTransport>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.MorningStop).WithMany().HasForeignKey(x => x.MorningStopId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.EveningStop).WithMany().HasForeignKey(x => x.EveningStopId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<TransportTrip>(e =>
+        {
+            e.ToTable("TransportTrips");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Direction).IsRequired().HasMaxLength(10);
+            e.Property(x => x.EndedByName).HasMaxLength(150);
+            e.HasIndex(x => new { x.RouteId, x.Date, x.Direction }).IsUnique();   // two phones starting the same trip make one
+            e.HasIndex(x => x.Date);
+            e.HasOne(x => x.Route).WithMany().HasForeignKey(x => x.RouteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TransportTripChild>(e =>
+        {
+            e.ToTable("TransportTripChildren");
+            e.Property(x => x.OnByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.OffByName).HasMaxLength(150);
+            e.HasIndex(x => new { x.TripId, x.StudentId }).IsUnique();
+            e.HasOne(x => x.Trip).WithMany(t => t.Children).HasForeignKey(x => x.TripId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureDayBook(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<MoneyType>(e =>
+        {
+            e.ToTable("MoneyTypes");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.HasIndex(x => new { x.Kind, x.Name }).IsUnique();
+        });
+        modelBuilder.Entity<MoneyEntry>(e =>
+        {
+            e.ToTable("MoneyEntries");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(10);
+            e.Property(x => x.VoucherNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Party).HasMaxLength(150);
+            e.Property(x => x.Method).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.FileType).HasMaxLength(50);
+            e.Property(x => x.StoragePath).HasMaxLength(400);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.CancelledByName).HasMaxLength(150);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.VoucherNo).IsUnique();
+            e.HasIndex(x => x.Date);
+            // Used types and buses can only be switched off
+            e.HasOne(x => x.Type).WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Bus).WithMany().HasForeignKey(x => x.BusId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ExpenseStaff>(e =>
+        {
+            e.ToTable("ExpenseStaff");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<DayBookStart>(e =>
+        {
+            e.ToTable("DayBookStarts");
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.OpeningCash).HasPrecision(12, 2);
+            e.Property(x => x.SetByName).IsRequired().HasMaxLength(150);
+        });
+        modelBuilder.Entity<DayBookLine>(e =>
+        {
+            e.ToTable("DayBookLines");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.ForDate).HasColumnType("date");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(10);
+            e.Property(x => x.SourceKey).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Method).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Title).IsRequired().HasMaxLength(200);
+            e.Property(x => x.RefNo).HasMaxLength(40);
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.SourceKey, x.Seq }).IsUnique();   // two servers writing at once make one line
+            e.HasIndex(x => x.Date);
+        });
+        modelBuilder.Entity<DayBookClose>(e =>
+        {
+            e.ToTable("DayBookCloses");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.ExpectedCash).HasPrecision(12, 2);
+            e.Property(x => x.CountedCash).HasPrecision(12, 2);
+            e.Property(x => x.Difference).HasPrecision(12, 2);
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ClosedByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.ReopenedByName).HasMaxLength(150);
+            e.Property(x => x.ReopenReason).HasMaxLength(300);
+            e.HasIndex(x => x.Date);
+        });
     }
 
     private static void ConfigureExams(ModelBuilder modelBuilder)
@@ -779,6 +1031,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Name).IsRequired().HasMaxLength(40);
             e.Property(x => x.Kind).IsRequired().HasMaxLength(20);
             e.Property(x => x.MaxMarks).HasPrecision(6, 2);
+            e.Property(x => x.WeightPercent).HasPrecision(5, 2);
             e.Property(x => x.StartDate).HasColumnType("date");
             e.Property(x => x.EndDate).HasColumnType("date");
             e.Property(x => x.Centre).HasMaxLength(120);
@@ -826,6 +1079,42 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamPublication>(e =>
+        {
+            e.ToTable("ExamPublications");
+            e.HasKey(x => new { x.ExamId, x.ClassId });
+            e.Property(x => x.PublishedByName).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamFeeWaiver>(e =>
+        {
+            e.ToTable("ExamFeeWaivers");
+            e.HasKey(x => new { x.ExamId, x.StudentId });
+            e.Property(x => x.AllowedByName).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExamArea>(e =>
+        {
+            e.ToTable("ExamAreas");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+        });
+
+        modelBuilder.Entity<ExamAreaGrade>(e =>
+        {
+            e.ToTable("ExamAreaGrades");
+            e.HasKey(x => new { x.ExamId, x.StudentId, x.AreaId });
+            e.Property(x => x.Grade).IsRequired().HasMaxLength(5);
+            e.Property(x => x.EnteredBy).IsRequired().HasMaxLength(150);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            // An area with grades can only be switched off (ExamsController.Structure)
+            e.HasOne(x => x.Area).WithMany().HasForeignKey(x => x.AreaId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<GradeBand>(e =>
@@ -957,6 +1246,7 @@ public class HrmsDbContext : DbContext
     {
         modelBuilder.Entity<CompanySettings>().Property(x => x.SiblingDiscountPercent).HasPrecision(5, 2);
         modelBuilder.Entity<CompanySettings>().Property(x => x.OnlinePaymentMinAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<CompanySettings>().Property(x => x.ExpenseNotifyFrom).HasPrecision(12, 2);
         modelBuilder.Entity<CompanySettings>().Property(x => x.WhatsAppLanguage).HasDefaultValue("en");
         modelBuilder.Entity<CompanySettings>().Property(x => x.ExamPassPercent).HasPrecision(5, 2);
 
@@ -997,6 +1287,8 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.Status).IsRequired().HasMaxLength(20);
             e.Property(x => x.Amount).HasPrecision(12, 2);
             e.Property(x => x.SettledByName).HasMaxLength(150);
+            e.Property(x => x.RefundMethod).HasMaxLength(20);
+            e.Property(x => x.RefundedOn).HasColumnType("date");
             e.Property(x => x.Note).HasMaxLength(300);
             e.HasIndex(x => new { x.StudentId, x.Status });
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
@@ -1013,6 +1305,7 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.AmountReceived).HasPrecision(12, 2);
             e.Property(x => x.AdvanceUsed).HasPrecision(12, 2);
             e.Property(x => x.AdvanceAdded).HasPrecision(12, 2);
+            e.Property(x => x.AdvanceMethods).HasMaxLength(200);
             e.Property(x => x.Methods).IsRequired().HasMaxLength(300);
             e.Property(x => x.Note).HasMaxLength(300);
             e.Property(x => x.Status).IsRequired().HasMaxLength(20);
@@ -1346,6 +1639,14 @@ public class HrmsDbContext : DbContext
         b.Entity<SchoolBanner>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Story>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Parent>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Enquiry>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<TransportBus>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<TransportPerson>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<TransportRoute>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MoneyEntry>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<DayBookStart>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<DayBookLine>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<DayBookClose>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
 
         // ── What a branch-limited request sees ──
         // Classes and children of the branch
@@ -1379,8 +1680,28 @@ public class HrmsDbContext : DbContext
         b.Entity<HallTicketIssue>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamAttendance>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamAreaGrade>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<ExamFeeWaiver>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        // Admission enquiries (no child yet: the branch the parent asked about)
+        b.Entity<Enquiry>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<EnquiryFollowUp>().HasQueryFilter(x => BranchFilter == null || x.Enquiry.BranchId == BranchFilter);
+        // School transport: every branch has its own buses and routes
+        b.Entity<TransportBus>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<TransportPerson>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<TransportRoute>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<TransportStop>().HasQueryFilter(x => BranchFilter == null || x.Route.BranchId == BranchFilter);
+        b.Entity<TransportTrip>().HasQueryFilter(x => BranchFilter == null || x.Route.BranchId == BranchFilter);
+        b.Entity<StudentTransport>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<TransportTripChild>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        // Expenses and day book: every branch has its own cash box
+        b.Entity<MoneyEntry>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<DayBookStart>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<DayBookLine>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<DayBookClose>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         // Everything kept per class
+        b.Entity<ExamPublication>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
+        b.Entity<Homework>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<TimetableSlot>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<ClassSubject>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<ExamClass>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
@@ -1411,6 +1732,8 @@ public class HrmsDbContext : DbContext
         b.Entity<ChatAttachment>().HasQueryFilter(x => BranchFilter == null || x.Message.Conversation.Student.BranchId == BranchFilter);
         b.Entity<DailyReportPhoto>().HasQueryFilter(x => BranchFilter == null || x.Report.Student.BranchId == BranchFilter);
         b.Entity<StoryMedia>().HasQueryFilter(x => BranchFilter == null || x.Story.BranchId == BranchFilter);
+        b.Entity<HomeworkFile>().HasQueryFilter(x => BranchFilter == null || x.Homework.Class.BranchId == BranchFilter);
+        b.Entity<HomeworkDone>().HasQueryFilter(x => BranchFilter == null || x.Homework.Class.BranchId == BranchFilter);
         b.Entity<TimetableLog>().HasQueryFilter(x => BranchFilter == null || x.Slot.Class.BranchId == BranchFilter);
     }
 

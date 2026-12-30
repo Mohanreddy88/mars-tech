@@ -50,7 +50,7 @@
   }
 </div>
 
-@if (wizard) { <app-registration-wizard (closed)="wizardClosed($event)" /> }
+@if (wizard) { <app-registration-wizard [enquiryId]="enquiryId" (closed)="wizardClosed($event)" /> }
 
 @if (importing) { <app-admission-import (closed)="importClosed($event)" /> }
 

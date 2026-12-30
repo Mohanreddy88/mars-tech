@@ -210,6 +210,25 @@
               @if (savingTimes) { <span class="spinner-border spinner-border-sm me-1"></span> } Save timings
             </button>
           }
+
+          @if (schoolEnabled && homework) {
+            <h5 class="mt-4 mb-2">Homework</h5>
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="homework.enabled" name="hwOn" [disabled]="savingHomework" />
+              <span class="toggle-track" [class.on]="homework.enabled"></span>
+              <span class="toggle-text">{{ homework.enabled ? 'On' : 'Off' }}</span>
+            </label>
+            <small class="d-block mt-2">Teachers give homework for their classes; parents see it on their child's page.</small>
+            @if (homework.enabled) {
+              <div class="times-grid mt-3">
+                <label>Tell parents at <app-time-input [(ngModel)]="homework.noticeAt" name="hwAt" /></label>
+              </div>
+              <small class="d-block mt-1">One notice per class with the day's homework.</small>
+            }
+            <button type="button" class="btn btn-primary btn-sm mt-3" (click)="saveHomework()" [disabled]="savingHomework">
+              @if (savingHomework) { <span class="spinner-border spinner-border-sm me-1"></span> } Save homework
+            </button>
+          }
         </section>
 
         <section class="card-section">

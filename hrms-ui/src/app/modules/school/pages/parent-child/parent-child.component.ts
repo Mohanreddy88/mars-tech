@@ -7,14 +7,23 @@ import { SchoolService, ChildSummary, utc } from '../../../../core/services/scho
 import {
   SchoolDayService, ChildDay, ParentNoteInfo, NoteSave, moodIcon, schoolToday, addDays, dayLabel
 } from '../../../../core/services/school-day.service';
+import { ChildBus, TransportService } from '../../../../core/services/transport.service';
+import { BusWaysComponent } from '../../components/bus-child/bus-ways.component';
 import { ToastService } from '../../../../core/services/toast.service';
 import { SchoolExtrasService, TimetableWeek } from '../../../../core/services/school-extras.service';
 import { TimetableViewComponent } from '../../components/timetable-view/timetable-view.component';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
 import { formatPhone } from '../../../../shared/phone';
 
+import { ChildExamResult, ChildResults, ExamsService } from '../../../../core/services/exams.service';
+import { ChildHomework, ChildHomeworkList, HomeworkFile, HomeworkService } from '../../../../core/services/homework.service';
+import { saveBlob } from '../../../../core/file-preview';
+import { country } from '../../../../core/country';
+import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
+type ChildView = 'today' | 'report' | 'attendance' | 'notes' | 'timetable' | 'homework' | 'bus' | 'results';
+
 /**
  * Parent portal → one child's day: arrival and home time (who picked up), the teacher's daily
  * report with photos, and the parent's absence / pickup notes.
@@ -22,7 +31,7 @@ import { TimeInputComponent } from '../../../../shared/components/time-input/tim
 @Component({
   selector: 'app-parent-child',
   standalone: true,
-  imports: [TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent],
+  imports: [BusWaysComponent, TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent, MoneyPipe],
   templateUrl: './parent-child.component.html',
   styleUrls: ['../../school-shared.scss', './parent-child.component.scss']
 })
@@ -59,20 +68,109 @@ export class ParentChildComponent implements OnInit, OnDestroy {
   noteError = '';
 
   /** Which part of the child's day is shown (same four as the app's home tiles). */
-  view: 'today' | 'report' | 'attendance' | 'notes' | 'timetable' = 'today';
-  readonly views: { key: 'today' | 'report' | 'attendance' | 'notes' | 'timetable'; label: string; icon: string }[] = [
+  view: ChildView = 'today';
+  private readonly allViews: { key: ChildView; label: string; icon: string }[] = [
     { key: 'today', label: 'Today', icon: 'bi-sun' },
-    { key: 'report', label: 'Daily report', icon: 'bi-journal-heart' },
+    { key: 'report', label: 'Daily report', icon: 'bi-journal-richtext' },
     { key: 'attendance', label: 'Attendance', icon: 'bi-calendar-check' },
     { key: 'notes', label: 'Absence / pickup', icon: 'bi-pencil-square' },
-    { key: 'timetable', label: 'Timetable', icon: 'bi-clock-history' }
+    { key: 'timetable', label: 'Timetable', icon: 'bi-clock-history' },
+    { key: 'homework', label: 'Homework', icon: 'bi-journal-text' },
+    { key: 'bus', label: 'School bus', icon: 'bi-bus-front' },
+    { key: 'results', label: 'Results', icon: 'bi-award' }
   ];
+  /** Homework only when the school uses it; exam results exist for Indian schools only. */
+  get views(): { key: ChildView; label: string; icon: string }[] {
+    return this.allViews.filter(v => v.key === 'homework' ? this.homeworkOn : v.key === 'bus' ? this.busChildIds.includes(this.childId)
+      : v.key !== 'results' || country().code === 'IN');
+  }
 
-  setView(v: 'today' | 'report' | 'attendance' | 'notes' | 'timetable'): void {
+  // ── Homework: due soon first, then earlier; the parent ticks what is done ──
+  private homeworkApi = inject(HomeworkService);
+  homeworkOn = false;
+  homework: ChildHomeworkList | null = null;
+  homeworkError = '';
+
+  loadHomework(): void {
+    const id = this.childId;
+    if (!id) return;
+    this.homework = null; this.homeworkError = '';
+    this.homeworkApi.child(id).subscribe({
+      next: r => { if (id === this.childId) { this.homework = r; this.cdr.markForCheck(); } },
+      error: err => { if (id === this.childId) { this.homeworkError = err?.error?.message ?? 'Could not load the homework.'; this.cdr.markForCheck(); } }
+    });
+  }
+
+  dueText(h: ChildHomework): string {
+    const today = this.homework!.today;
+    return h.dueDate === today ? 'Due today' : h.dueDate === addDays(today, 1) ? 'Due tomorrow' : `Due ${dayLabel(h.dueDate)}`;
+  }
+
+  tickHomework(h: ChildHomework, done: boolean): void {
+    h.done = done;
+    this.homeworkApi.setDone(h.id, this.childId, done).subscribe({
+      error: err => { h.done = !done; this.toast.error('Homework', err?.error?.message ?? 'Could not save.'); this.cdr.markForCheck(); }
+    });
+  }
+
+  openHomeworkFile(f: HomeworkFile): void { this.homeworkApi.openFile(f, () => this.toast.error('Homework', 'Could not open the file.')); }
+
+  // ── School bus: stop, times and who to call (children who take the bus) ──
+  private transportApi = inject(TransportService);
+  busChildIds: number[] = [];
+  bus: ChildBus | null = null;
+  busError = '';
+
+  loadBus(): void {
+    const id = this.childId;
+    if (!id) return;
+    this.bus = null; this.busError = '';
+    this.transportApi.child(id).subscribe({
+      next: r => { if (id === this.childId) { this.bus = r; this.cdr.markForCheck(); } },
+      error: err => { if (id === this.childId) { this.busError = err?.error?.message ?? 'Could not load the school bus.'; this.cdr.markForCheck(); } }
+    });
+  }
+
+  // ── Exam results the school has published ──
+  private examsApi = inject(ExamsService);
+  results: ChildResults | null = null;
+  resultsError = '';
+  cardBusy: number | null = null;
+
+  loadResults(): void {
+    const id = this.childId;
+    if (!id) return;
+    this.results = null; this.resultsError = '';
+    this.examsApi.myResults(id).subscribe({
+      next: r => { if (id === this.childId) { this.results = r; this.cdr.markForCheck(); } },
+      error: err => { if (id === this.childId) { this.resultsError = err?.error?.message ?? 'Could not load the results.'; this.cdr.markForCheck(); } }
+    });
+  }
+
+  gradeClass(g: string | null): string { return 'grade-chip g-' + (g ?? '').replace(/[^A-Za-z0-9]/g, ''); }
+
+  openCard(e: ChildExamResult): void {
+    this.cardBusy = e.id;
+    this.examsApi.myCard(e.id, this.childId).subscribe({
+      next: b => { this.cardBusy = null; saveBlob(b, `Progress-${e.name}-${this.child?.fullName ?? 'card'}.pdf`); this.cdr.markForCheck(); },
+      error: async err => {
+        this.cardBusy = null;
+        let msg = 'Could not open the progress card.';
+        try { msg = JSON.parse(await (err?.error as Blob).text())?.message ?? msg; } catch { /* keep the default */ }
+        this.toast.error('Progress card', msg);
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  setView(v: ChildView): void {
     this.view = v;
     this.location.replaceState(`/parent/child/${this.childId}`, `date=${this.date}&view=${v}`);
     if (v === 'attendance') this.loadMonth();
     if (v === 'timetable') this.loadTimetable();
+    if (v === 'results') this.loadResults();
+    if (v === 'homework') this.loadHomework();
+    if (v === 'bus') this.loadBus();
   }
 
   // ── Timetable (the child's class week, with today's "what we covered" notes) ──
@@ -154,18 +252,25 @@ export class ParentChildComponent implements OnInit, OnDestroy {
     const d = this.route.snapshot.queryParamMap.get('date');
     if (d) this.date = d.substring(0, 10);
     const v = this.route.snapshot.queryParamMap.get('view');
-    if (v === 'report' || v === 'attendance' || v === 'notes' || v === 'timetable') this.view = v;
+    if (v === 'report' || v === 'attendance' || v === 'notes' || v === 'timetable' || v === 'homework' || v === 'bus' || v === 'results') this.view = v;
 
     this.subs.add(this.school.liveDay$.subscribe(e => { if (e.studentId === this.childId) { this.load(true); this.loadRecent(); } }));
     this.subs.add(this.school.liveNote$.subscribe(e => { if (e.studentId === this.childId) this.loadNotes(); }));
     this.school.loadMe().subscribe(me => {
       this.children = me?.children ?? [];
+      this.homeworkOn = !!me?.homework;
+      this.busChildIds = me?.busChildIds ?? [];
+      if (this.view === 'homework' && !this.homeworkOn) this.view = 'today';
       if (!this.childId && this.children.length) this.childId = this.children[0].id;
+      if (this.view === 'bus' && !this.busChildIds.includes(this.childId)) this.view = 'today';
       this.load();
       this.loadRecent();
       this.loadNotes();
       if (this.view === 'attendance') this.loadMonth();
       if (this.view === 'timetable') this.loadTimetable();
+      if (this.view === 'results') this.loadResults();
+      if (this.view === 'homework') this.loadHomework();
+      if (this.view === 'bus') this.loadBus();
     });
   }
 
@@ -207,9 +312,13 @@ export class ParentChildComponent implements OnInit, OnDestroy {
 
   switchChild(id: number): void {
     this.childId = id;
+    if (this.view === 'bus' && !this.busChildIds.includes(id)) this.view = 'today';   // this child doesn't take the bus
     this.location.replaceState(`/parent/child/${id}`, `date=${this.date}&view=${this.view}`);
     if (this.view === 'attendance') this.loadMonth();
     if (this.view === 'timetable') this.loadTimetable();
+    if (this.view === 'results') this.loadResults();
+    if (this.view === 'homework') this.loadHomework();
+    if (this.view === 'bus') this.loadBus();
     this.load();
     this.loadRecent();
     this.loadNotes();

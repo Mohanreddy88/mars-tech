@@ -85,6 +85,14 @@ public class BranchesController : ControllerBase
             foreach (var s in await _db.Students.IgnoreQueryFilters().Where(s => s.BranchId == null).ToListAsync()) s.BranchId = b.Id;
             foreach (var p in await _db.Parents.IgnoreQueryFilters().Where(p => p.BranchId == null).ToListAsync()) p.BranchId = b.Id;
             foreach (var e in await _db.Employees.Where(e => e.BranchId == null).ToListAsync()) e.BranchId = b.Id;
+            foreach (var q in await _db.Enquiries.IgnoreQueryFilters().Where(q => q.BranchId == null).ToListAsync()) q.BranchId = b.Id;
+            foreach (var x in await _db.TransportBuses.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.TransportPeople.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.TransportRoutes.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.MoneyEntries.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.DayBookStarts.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.DayBookLines.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.DayBookCloses.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             await _db.SaveChangesAsync();
         }
         await Audit("Created", b.Id, $"Added branch {b.Name}{(first ? " (existing classes, children and staff moved into it)" : "")}");
@@ -113,6 +121,9 @@ public class BranchesController : ControllerBase
                     || await _db.Students.IgnoreQueryFilters().AnyAsync(s => s.BranchId == id)
                     || await _db.Employees.AnyAsync(e => e.BranchId == id)
                     || await _db.Users.AnyAsync(u => u.BranchId == id);
+        // Its cash box is a record of its own and can't be mixed with another one
+        if (!inUse && (await _db.MoneyEntries.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id) || await _db.DayBookLines.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id)))
+            return BadRequest(new { message = $"{b.Name} has expenses or a day book, which must be kept. Mark the branch inactive instead." });
         if (inUse)
             return BadRequest(new { message = $"{b.Name} still has classes, children, staff or branch admins. Move them first, or mark the branch inactive." });
 
@@ -122,6 +133,12 @@ public class BranchesController : ControllerBase
         foreach (var x in await _db.Stories.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
         foreach (var x in await _db.Parents.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
         foreach (var x in await _db.FeeHeads.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
+        foreach (var x in await _db.Enquiries.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
+        foreach (var x in await _db.TransportBuses.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
+        foreach (var x in await _db.TransportPeople.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
+        foreach (var x in await _db.TransportRoutes.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync()) x.BranchId = null;
+        _db.DayBookStarts.RemoveRange(await _db.DayBookStarts.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
+        _db.DayBookCloses.RemoveRange(await _db.DayBookCloses.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.Branches.Remove(b);
         await _db.SaveChangesAsync();
         await Audit("Deleted", id, $"Deleted branch {b.Name}");

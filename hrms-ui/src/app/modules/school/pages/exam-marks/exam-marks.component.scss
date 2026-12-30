@@ -70,3 +70,28 @@
 
 /* Child's picture beside the name (photo, else the boy / girl picture) */
 .who { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Results → published to parents? */
+.publish-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px;
+  background: #fff; border: 1px solid #e5e7eb; border-left: 4px solid #94a3b8; border-radius: 10px;
+  > i { font-size: 20px; color: #64748b; }
+  &.on { border-left-color: #16a34a; > i { color: #16a34a; } }
+  .publish-text { flex: 1; min-width: 220px; display: flex; flex-direction: column; }
+}
+.publish-form {
+  > label { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; font-size: 14px; cursor: pointer; }
+  > label input { margin-top: 4px; }
+  small { display: block; color: #64748b; }
+}
+
+/* Results: fees due under the child's name (the school's fees rule) */
+.fee-hold { display: block; .btn-link { padding: 0 0 0 4px; font-size: 12px; vertical-align: baseline; } }
+
+.modal-wide { max-width: 900px; width: 96vw; }
+
+/* Co-curricular: a letter per child and area */
+.area-sheet {
+  td.pick { text-align: center; padding: 3px 8px; select { width: 72px; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 6px; background: #fff; font-weight: 600; } }
+  .fill { width: auto; font-size: 11px; font-weight: 500; color: #64748b; border: none; background: transparent; padding: 0; }
+}

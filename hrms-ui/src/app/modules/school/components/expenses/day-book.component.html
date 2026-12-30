@@ -1,0 +1,110 @@
+@if (error) { <div class="alert alert-danger">{{ error }}</div> }
+@else if (!d) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+@else if (!d.started) {
+  <div class="table-card empty-state"><i class="bi bi-journal-bookmark"></i><h5>Start the day book{{ d.branches.length ? ' of ' + branchName(d.branches, d.branchId) : '' }}</h5>
+    <p>Choose the first day and enter the cash in the box that morning. From then on, fees and expenses are added to each day by themselves.</p>
+    <button class="btn btn-primary" (click)="openStart()">Start</button></div>
+} @else {
+  <div class="filters-row">
+    <div class="day-nav">
+      <button class="btn btn-sm btn-outline-secondary" (click)="move(-1)" [disabled]="loading || d.date <= d.startDate" aria-label="Day before"><i class="bi bi-chevron-left"></i></button>
+      <app-date-input ariaLabel="Day" [(ngModel)]="date" (ngModelChange)="date && load()" [min]="d.startDate" [max]="d.latest" />
+      <button class="btn btn-sm btn-outline-secondary" (click)="move(1)" [disabled]="loading || d.date >= d.latest" aria-label="Next day"><i class="bi bi-chevron-right"></i></button>
+    </div>
+    <strong class="weekday">{{ d.date | date: 'EEEE' }}{{ d.date === d.today ? ', today' : '' }}</strong>
+    @if (d.closing) { <span class="tag ok"><i class="bi bi-lock-fill"></i> Closed</span> }
+    @else if (d.closedUntil && d.date <= d.closedUntil) { <span class="tag muted"><i class="bi bi-lock-fill"></i> Locked: a later day is closed</span> }
+    <span class="right">
+      <button class="btn btn-sm btn-outline-primary" (click)="download('pdf')" [disabled]="busy"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+      <button class="btn btn-sm btn-outline-primary" (click)="download('xlsx')" [disabled]="busy"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+    </span>
+  </div>
+
+  @if (d.refundsWithoutMethod) { <div class="alert alert-warning py-2">{{ d.refundsWithoutMethod }} deposit {{ d.refundsWithoutMethod === 1 ? 'refund does' : 'refunds do' }} not say how the money was returned, so {{ d.refundsWithoutMethod === 1 ? 'it is' : 'they are' }} not in the day book. If it was paid from this cash, add it as an expense.</div> }
+  @if (d.withoutBranch) { <div class="alert alert-warning py-2">{{ d.withoutBranch }} fee {{ d.withoutBranch === 1 ? 'payment is' : 'payments are' }} from children without a branch and {{ d.withoutBranch === 1 ? 'is' : 'are' }} in no cash box. Put those children in a class.</div> }
+
+  <div class="stat-tiles">
+    <div class="stat-tile tone-blue"><i class="bi bi-sunrise"></i><div><div class="label">Opening cash</div><div class="value">{{ d.opening | money }}</div>
+      @if (d.date === d.startDate && d.canChangeStart) { <button class="link" (click)="openStart()">Change</button> }</div></div>
+    <div class="stat-tile tone-green"><i class="bi bi-box-arrow-in-down"></i><div><div class="label">Cash in</div><div class="value">{{ d.cashIn | money }}</div></div></div>
+    <div class="stat-tile tone-orange"><i class="bi bi-box-arrow-up"></i><div><div class="label">Cash out</div><div class="value">{{ d.cashOut | money }}</div></div></div>
+    <div class="stat-tile" [class.tone-red]="d.cash < 0" [class.tone-purple]="d.cash >= 0"><i class="bi bi-cash-stack"></i><div><div class="label">{{ d.closing ? 'Cash by the app' : 'Cash in the box' }}</div><div class="value">{{ d.cash | money }}</div></div></div>
+  </div>
+  @if (d.cash < 0 && !d.closing) { <div class="alert alert-danger py-2">More cash went out than was in the box. An amount or the way of paying is probably wrong.</div> }
+
+  @if (d.closing; as c) {
+    <div class="closing" [class.off]="c.difference !== 0">
+      <div><strong>Counted {{ c.counted | money }}</strong> by {{ c.byName }}
+        @if (c.difference) { <div>{{ c.difference < 0 ? 'Short by ' : 'Extra ' }}{{ (c.difference < 0 ? -c.difference : c.difference) | money }}: {{ c.reason }}</div> } @else { <div>The cash matched.</div> }</div>
+      @if (c.isLast && !branch()?.isBranchAdmin) { <button class="btn btn-sm btn-outline-secondary" (click)="reopening = true" [disabled]="busy">Open this day again</button> }
+    </div>
+  } @else if ((!d.closedUntil || d.date > d.closedUntil) && d.date <= d.today) {
+    <div class="closing plain"><div><strong>Close the day</strong><div class="cell-sub">Count the cash in the box. After closing, this day and all days before it can't change.</div></div>
+      <button class="btn btn-primary" (click)="openClose()" [disabled]="busy || loading"><i class="bi bi-lock"></i> Close the day</button></div>
+  }
+
+  <ng-template #lines let-list let-empty="empty">
+    @if (list.length) {
+      <ul class="lines">
+        @for (l of list; track l.id) {
+          <li><div class="what"><span class="t">{{ l.title }}</span><span class="cell-sub">{{ kindText(l) }}{{ l.refNo ? ' · ' + l.refNo : '' }}{{ l.byName ? ' · ' + l.byName : '' }}</span>
+              @if (l.forDate) { <span class="tag warn">For {{ l.forDate | date: 'dd-MM-yyyy' }}, after that day was closed</span> }</div>
+            <span class="how">{{ l.method }}</span><strong>{{ l.amount | money }}</strong></li>
+        }
+      </ul>
+    } @else { <p class="none">{{ empty }}</p> }
+  </ng-template>
+
+  <div class="two">
+    <section class="card-box"><header><h5>Money in</h5><strong class="in">{{ d.moneyIn | money }}</strong></header>
+      <ng-container *ngTemplateOutlet="lines; context: { $implicit: d.linesIn, empty: 'No money came in.' }" /></section>
+    <section class="card-box"><header><h5>Money out</h5><strong class="out">{{ d.moneyOut | money }}</strong></header>
+      <ng-container *ngTemplateOutlet="lines; context: { $implicit: d.linesOut, empty: 'No money went out.' }" /></section>
+  </div>
+
+  <div class="two">
+    <section class="card-box"><header><h5>By way of paying</h5></header>
+      @if (d.methods.length) {
+        <table class="table mb-0 ways"><thead><tr><th></th><th>In</th><th>Out</th></tr></thead><tbody>
+          @for (m of d.methods; track m.method) { <tr><td>{{ m.method }}</td><td>{{ m.moneyIn | money }}</td><td>{{ m.moneyOut | money }}</td></tr> }</tbody></table>
+      } @else { <p class="none">Nothing yet.</p> }
+      @if (d.chequesWaiting.count) { <p class="cell-sub mt-2 mb-0">{{ d.chequesWaiting.count }} {{ d.chequesWaiting.count === 1 ? 'cheque' : 'cheques' }} ({{ d.chequesWaiting.total | money }}) waiting for the bank now. They are counted when they clear.</p> }
+    </section>
+    @if (d.moves.length) {
+      <section class="card-box"><header><h5>Cash and bank</h5></header>
+        <ul class="lines">@for (l of d.moves; track l.id) { <li><div class="what"><span class="t">{{ l.title }}</span><span class="cell-sub">{{ l.refNo }} · {{ l.byName }}</span></div><span class="how">{{ l.method }}</span><strong>{{ l.isIn ? '+' : '−' }} {{ l.amount | money }}</strong></li> }</ul></section>
+    }
+  </div>
+}
+
+@if (startForm; as f) {
+  <div class="modal-overlay"><div class="modal-box" role="dialog" aria-label="Start the day book">
+    <div class="modal-header-row"><h5>Start the day book</h5><button class="btn-close-modal" (click)="startForm = null" [disabled]="busy" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+    <div class="modal-form">
+      @if (formError) { <div class="alert alert-danger py-2">{{ formError }}</div> }
+      <div class="form-group"><label for="d-start">First day</label><app-date-input inputId="d-start" [(ngModel)]="f.date" [max]="d!.today" /><div class="hint">Fees and expenses from this day on are included. Earlier days are not.</div></div>
+      <div class="form-group"><label for="d-cash">Cash in the box that morning (₹)</label><input id="d-cash" type="number" min="0" step="0.01" [(ngModel)]="f.cash" /></div>
+    </div>
+    <div class="modal-footer-row"><button class="btn btn-secondary" (click)="startForm = null" [disabled]="busy">Cancel</button><button class="btn btn-primary" (click)="saveStart()" [disabled]="busy">Save</button></div>
+  </div></div>
+}
+@if (closeForm; as f) {
+  <div class="modal-overlay"><div class="modal-box" role="dialog" aria-label="Close the day">
+    <div class="modal-header-row"><h5>Close {{ d!.date | date: 'd MMMM yyyy' }}</h5><button class="btn-close-modal" (click)="closeForm = null" [disabled]="busy" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+    <div class="modal-form">
+      @if (formError) { <div class="alert alert-danger py-2">{{ formError }}</div> }
+      <div class="sum"><span>Cash by the app</span><strong>{{ d!.cash | money }}</strong></div>
+      <div class="form-group"><label for="d-count">Cash you counted (₹)</label><input id="d-count" type="number" min="0" step="0.01" [(ngModel)]="f.counted" /></div>
+      @if (f.counted != null) {
+        @if (difference === 0) { <div class="alert alert-success py-2">The cash matches.</div> }
+        @else {
+          <div class="alert alert-warning py-2">{{ difference < 0 ? 'Short by ' : 'Extra ' }}{{ (difference < 0 ? -difference : difference) | money }}</div>
+          <div class="form-group"><label for="d-why">Reason</label><input id="d-why" type="text" maxlength="300" [(ngModel)]="f.reason" autocomplete="off" /></div>
+        }
+      }
+      <div class="hint">{{ d!.date === d!.today ? 'Money that comes in later today will be on tomorrow\'s page. ' : '' }}The next day opens with the cash you counted.</div>
+    </div>
+    <div class="modal-footer-row"><button class="btn btn-secondary" (click)="closeForm = null" [disabled]="busy">Cancel</button><button class="btn btn-primary" (click)="saveClose()" [disabled]="busy">Close the day</button></div>
+  </div></div>
+}
+<app-input-modal [show]="reopening" title="Open this day again" message="Why is the day opened again? The reason is recorded." placeholder="Reason" [required]="true" confirmText="Open" (confirmed)="reopen($event)" (cancelled)="reopening = false" />

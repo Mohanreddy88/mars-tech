@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/company_country.dart';
+import '../data/bus.dart';
 import '../../../core/widgets/error_view.dart';
 import '../data/school_models.dart';
 import '../data/school_repository.dart';
@@ -663,6 +665,8 @@ class MyClassScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(_myClassProvider);
+    final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
+    final buses = india ? ref.watch(classBusesProvider).valueOrNull ?? const <int, String>{} : const <int, String>{};
     final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('My Class')),
@@ -688,6 +692,8 @@ class MyClassScreen extends ConsumerWidget {
                         children: [
                           if (k.medicalNotes != null)
                             Text('⚕ ${k.medicalNotes}', style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
+                          if (buses[k.id] != null)
+                            ListTile(contentPadding: EdgeInsets.zero, dense: true, leading: const Icon(Icons.directions_bus_outlined), title: Text(buses[k.id]!)),
                           for (final p in k.parents)
                             ListTile(
                               contentPadding: EdgeInsets.zero,

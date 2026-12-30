@@ -3,7 +3,8 @@
   <div class="page-header">
     <div>
       <h3>Marks &amp; Results</h3>
-      <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards and the date sheet. Empty marks lists for teachers are in their own tab.</p>
+      @if (mine && !anyFull) { <p>Enter the marks of the subjects you teach.</p> }
+      @else { <p>Enter the whole class's marks on one sheet, then see the class results and print progress cards and the date sheet. Empty marks lists for teachers are in their own tab.</p> }
     </div>
   </div>
   }
@@ -20,14 +21,19 @@
           <a class="btn btn-primary" routerLink="/school/exams" [queryParams]="{ tab: 'setup' }">Exams &amp; Subjects</a>
         } @else {
           <p>The office hasn't set up exams for your classes yet.</p>
+          @if (mine.unmatched.length) { <p class="cell-sub">Your timetable subjects {{ mine.unmatched.join(', ') }} don't match any exam subject. Ask the office to use the same name in both places.</p> }
         }
       </div>
     } @else {
       <div class="view-tabs" role="tablist">
-        <button role="tab" [class.active]="tab === 'enter'" [attr.aria-selected]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button>
-        <button role="tab" [class.active]="tab === 'results'" [attr.aria-selected]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button>
-        <button role="tab" [class.active]="tab === 'blank'" [attr.aria-selected]="tab === 'blank'" (click)="setTab('blank')"><i class="bi bi-file-earmark-ruled"></i> Empty marks list</button>
+        @if (hasSubjects) { <button role="tab" [class.active]="tab === 'enter'" [attr.aria-selected]="tab === 'enter'" (click)="setTab('enter')"><i class="bi bi-pencil-square"></i> Enter marks</button> }
+        @if (cls?.areas) { <button role="tab" [class.active]="tab === 'areas'" [attr.aria-selected]="tab === 'areas'" (click)="setTab('areas')"><i class="bi bi-palette"></i> Co-curricular</button> }
+        @if (full) { <button role="tab" [class.active]="tab === 'results'" [attr.aria-selected]="tab === 'results'" (click)="setTab('results')"><i class="bi bi-bar-chart"></i> Results</button> }
+        @if (hasSubjects) { <button role="tab" [class.active]="tab === 'blank'" [attr.aria-selected]="tab === 'blank'" (click)="setTab('blank')"><i class="bi bi-file-earmark-ruled"></i> Empty marks list</button> }
       </div>
+      @if (mine.unmatched.length) {
+        <div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> {{ mine.unmatched.join(', ') }}: no exam subject has this name, so it isn't shown here. Ask the office to use the same name in the timetable and the exam subjects.</div>
+      }
       <div class="filters-row">
         <select [(ngModel)]="classId" (ngModelChange)="onClassChange()" aria-label="Class">
           @for (c of mine.classes; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
@@ -52,7 +58,7 @@
             <div class="blank-form">
               <label for="bl-subject">Subject</label>
               <select id="bl-subject" class="form-select" [(ngModel)]="blankSubject" aria-label="Subject">
-                <option [ngValue]="null">All subjects on one sheet</option>
+                <option [ngValue]="null">{{ full ? 'All subjects' : 'My subjects' }} on one sheet</option>
                 @for (s of blank.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
               </select>
               <div class="d-flex gap-2 flex-wrap">
@@ -70,6 +76,62 @@
         }
       }
 
+      @if (tab === 'areas') {
+        @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
+        @if (areaSheet; as s) {
+          @if (!s.areas.length) {
+            <div class="alert alert-info">No co-curricular areas yet.</div>
+          } @else {
+            <div class="table-card">
+              <div class="sheet-bar">
+                <div><strong>{{ s.exam.name }}</strong><span class="cell-sub"> · grades {{ s.scale.join(', ') }} · printed on the progress card</span></div>
+                @if (s.exam.isPublished) { <span class="tag ok"><i class="bi bi-eye"></i> Published to parents — unpublish to change grades</span> }
+                @else if (s.exam.isLocked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
+                <button class="btn btn-primary btn-sm" (click)="saveAreas()" [disabled]="saving || areasLocked || !areasDirty">
+                  @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Save grades
+                </button>
+              </div>
+              <div class="sheet-wrap">
+                <table class="marks-sheet area-sheet">
+                  <thead>
+                    <tr>
+                      <th class="stick s1">Roll</th><th class="stick s2">Child</th>
+                      @for (a of s.areas; track a.id) {
+                        <th class="subj">{{ a.name }}
+                          @if (!areasLocked && s.students.length) {
+                            <div><select #fill class="fill" (change)="fillArea(a.id, fill.value); fill.value = ''" [attr.aria-label]="'Fill the empty ' + a.name + ' grades'">
+                              <option value="">Fill empty…</option>
+                              @for (g of s.scale; track g) { <option [value]="g">{{ g }}</option> }
+                            </select></div>
+                          }
+                        </th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.students; track r.id) {
+                      <tr>
+                        <td class="stick s1 text-muted">{{ r.roll ?? '—' }}</td>
+                        <td class="stick s2"><span class="who"><app-school-avatar kind="students" [id]="r.id" [version]="r.photoUpdatedAt" [name]="r.name" [gender]="r.gender" [size]="26" /><span><span class="name">{{ r.name }}</span>@if (r.admissionNo) { <span class="cell-sub"> #{{ r.admissionNo }}</span> }</span></span></td>
+                        @for (a of s.areas; track a.id) {
+                          @let k = areaKey(r.id, a.id);
+                          <td class="pick"><select [(ngModel)]="areaGrade[k]" (ngModelChange)="areasDirty = true" [disabled]="areasLocked" [attr.aria-label]="a.name + ' grade of ' + r.name">
+                            <option value="">—</option>
+                            @for (g of areaOptions(k); track g) { <option [value]="g">{{ g }}</option> }
+                          </select></td>
+                        }
+                      </tr>
+                    } @empty { <tr><td [attr.colspan]="2 + s.areas.length" class="text-muted p-3">No children in this class.</td></tr> }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        } @else if (!sheetError && examId) {
+          <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+        }
+      }
+
       @if (tab === 'enter') {
         @if (sheetError) { <div class="alert alert-danger py-2">{{ sheetError }}</div> }
         @if (grid; as g) {
@@ -83,15 +145,16 @@
                   <span class="cell-sub">
                     · out of {{ g.exam.maxMarks }}
                     @if (split) { · internal {{ g.exam.internalPercent }}% + written {{ 100 - g.exam.internalPercent }}% }
-                    · pass {{ g.passPercent }}% · {{ completeRows }} of {{ rows.length }} complete
+                    · pass {{ g.passPercent }}% · {{ completeRows }} of {{ rows.length }} complete{{ g.full ? '' : ' · your subjects' }}
                   </span>
                 </div>
-                @if (locked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
-                <select class="form-select form-select-sm only-subject" [(ngModel)]="onlySubject" aria-label="Subjects shown">
+                @if (g.exam.isPublished) { <span class="tag ok"><i class="bi bi-eye"></i> Published to parents — unpublish to change marks</span> }
+                @else if (locked) { <span class="tag warn"><i class="bi bi-lock"></i> Locked — results are final</span> }
+                @if (g.subjects.length > 1) { <select class="form-select form-select-sm only-subject" [(ngModel)]="onlySubject" aria-label="Subjects shown">
                   <option [ngValue]="null">All subjects</option>
                   @for (s of g.subjects; track s.id) { <option [ngValue]="s.id">{{ s.name }} only</option> }
-                </select>
-                @if (!locked && rows.length) {
+                </select> }
+                @if (!locked && rows.length && g.full) {
                   <div class="class-days">
                     <label for="class-days">Working days</label>
                     <input id="class-days" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="classDays" (keydown.enter)="fillWorkingDays()" placeholder="100" />
@@ -117,9 +180,9 @@
                           @if (!split) { <span class="max">/{{ s.maxMarks }}</span> }
                         </th>
                       }
-                      <th class="subj" [attr.rowspan]="split ? 2 : 1" title="For the progress card: days present / working days, from the start of the year up to this exam">Attendance<div class="max">present / working</div></th>
+                      @if (g.full) { <th class="subj" [attr.rowspan]="split ? 2 : 1" title="For the progress card: days present / working days, from the start of the year up to this exam">Attendance<div class="max">present / working</div></th>
                       <th class="sum" [attr.rowspan]="split ? 2 : 1">Total</th>
-                      <th class="sum" [attr.rowspan]="split ? 2 : 1">GPA</th>
+                      <th class="sum" [attr.rowspan]="split ? 2 : 1">GPA</th> }
                     </tr>
                     @if (split) {
                       <tr>
@@ -153,6 +216,7 @@
                                    [attr.aria-label]="s.name + (split ? ' written' : '') + ' marks of ' + r.name" />
                           </td>
                         }
+                        @if (g.full) {
                         <td class="box days">
                           <input [id]="'g-' + i + '-' + dayCol" type="text" inputmode="numeric" maxlength="3" autocomplete="off" [(ngModel)]="r.present" (ngModelChange)="dirty = true"
                                  (keydown)="move($event, i, dayCol)" [disabled]="locked" [class.bad]="badDays(r)" [placeholder]="r.registerWorking && !r.working.trim() ? r.registerPresent : ''"
@@ -166,6 +230,7 @@
                           @if (res.gpa != null) { <strong>{{ res.gpa }}</strong> @if (res.failed.size) { <span class="fail-mark" title="Failed in a subject">*</span> } }
                           @else { <span class="text-muted">—</span> }
                         </td>
+                        }
                       </tr>
                     } @empty {
                       <tr><td [attr.colspan]="5 + shownSubjects.length * (split ? 2 : 1)" class="text-muted p-3">No children in this class.</td></tr>
@@ -177,7 +242,7 @@
                 Type the marks, or <strong>AB</strong> for absent. Enter / ↓ goes to the next child, Tab to the next box.
                 Leave a box empty while the marks aren't known. <span class="fail-mark">Red</span> = below the pass mark;
                 <strong>#</strong> = not added to the total.
-                <strong>Attendance</strong> (e.g. 90 / 100) is printed on the progress card; left empty, the card counts from the daily attendance (shown in grey).
+                @if (g.full) { <strong>Attendance</strong> (e.g. 90 / 100) is printed on the progress card; left empty, the card counts from the daily attendance (shown in grey). }
               </div>
             </div>
           }
@@ -202,10 +267,29 @@
                 <div class="sub">grade {{ sm.lowGrades }}</div></div></div>
             </div>
           }
+          <div class="publish-bar" [class.on]="published">
+            <i class="bi" [class.bi-eye]="published" [class.bi-eye-slash]="!published" aria-hidden="true"></i>
+            <div class="publish-text">
+              @if (published) {
+                <strong>Published to parents</strong>
+                <span class="cell-sub">{{ utc(rs.publishing.publishedAt!) | date: 'd MMM y, h:mm a' }} by {{ rs.publishing.publishedBy }}. Marks and remarks are closed.</span>
+              } @else {
+                <strong>Not published</strong>
+                <span class="cell-sub">Parents can't see these results yet.{{ rs.publishing.canPublish ? '' : ' The office publishes them.' }}</span>
+              }
+              @if (heldCount) { <span class="cell-sub">{{ heldCount }} {{ heldCount === 1 ? 'child is' : 'children are' }} held back for fees.</span> }
+            </div>
+            @if (canSetRules) { <button class="btn btn-sm btn-outline-secondary" (click)="openSettings()"><i class="bi bi-gear"></i> Rules for parents</button> }
+            @if (rs.publishing.canPublish) {
+              @if (published) { <button class="btn btn-sm btn-outline-danger" (click)="confirmUnpublish = true">Unpublish</button> }
+              @else { <button class="btn btn-sm btn-primary" (click)="openPublish()" [disabled]="busy !== '' || complete === 0"><i class="bi bi-send"></i> Publish to parents</button> }
+            }
+          </div>
           <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
             <span class="cell-sub">{{ complete }} of {{ rs.results.length }} results complete</span>
             <div class="header-actions ms-auto">
               <button class="btn btn-sm btn-outline-primary" (click)="cards()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Progress cards</button>
+              <button class="btn btn-sm btn-outline-primary" (click)="openYear()" [disabled]="busy !== ''"><i class="bi bi-trophy"></i> Year's results</button>
               <button class="btn btn-sm btn-outline-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Year's progress cards</button>
               <button class="btn btn-sm btn-outline-primary" (click)="dateSheet()" [disabled]="busy !== ''"><i class="bi bi-calendar3"></i> Date sheet</button>
               <button class="btn btn-sm btn-outline-primary" (click)="excel()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</button>
@@ -225,7 +309,12 @@
                 @for (r of rs.results; track r.studentId) {
                   <tr>
                     <td><strong>{{ r.rank ?? '—' }}</strong></td>
-                    <td class="nowrap"><span class="who"><app-school-avatar kind="students" [id]="r.studentId" [version]="rs.photos?.[r.studentId]" [name]="r.fullName" [gender]="r.gender" [size]="30" /><span>{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }</span></span></td>
+                    <td class="nowrap"><span class="who"><app-school-avatar kind="students" [id]="r.studentId" [version]="rs.photos?.[r.studentId]" [name]="r.fullName" [gender]="r.gender" [size]="30" /><span>{{ r.fullName }} @if (r.rollNo) { <span class="cell-sub">({{ r.rollNo }})</span> }
+                      @if (held(r.studentId); as h) {
+                        <span class="fee-hold cell-sub">{{ h.due | money: 0 }} fees due · {{ h.allowed ? 'allowed' : 'held back' }}
+                          <button type="button" class="btn btn-link btn-sm" (click)="toggleWaiver(r.studentId, !h.allowed)"
+                                  [attr.aria-label]="(h.allowed ? 'Hold back the result of ' : 'Let the parents see the result of ') + r.fullName">{{ h.allowed ? 'Hold back' : 'Allow' }}</button></span>
+                      }</span></span></td>
                     @for (s of r.subjects; track s.subjectId) {
                       <td class="text-center">
                         @if (s.absent) { <span class="tag warn">AB</span> }
@@ -238,7 +327,7 @@
                     <td>@if (r.grade) { <span [class]="gradeClass(r.grade)">{{ r.grade }}</span> } @else { — }</td>
                     <td>{{ r.gpa ?? '—' }}</td>
                     <td><input type="text" class="remark" [(ngModel)]="remarks[r.studentId]" (ngModelChange)="remarksDirty = true" maxlength="300"
-                               placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" /></td>
+                               placeholder="Remark for the card" [attr.aria-label]="'Remark for ' + r.fullName" [disabled]="published" /></td>
                     <td class="nowrap">
                       <button class="btn btn-sm btn-outline-primary" (click)="cards(r.studentId, r.fullName)" title="Progress card" [attr.aria-label]="'Progress card of ' + r.fullName"><i class="bi bi-printer"></i></button>
                     </td>
@@ -249,7 +338,7 @@
           </div>
           <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
             <span class="cell-sub">Grades: @for (g of rs.grades; track g.grade) { {{ g.grade }} {{ g.minPercent }}%+{{ $last ? '' : ' · ' }} }</span>
-            <button class="btn btn-primary btn-sm" (click)="saveRemarks()" [disabled]="saving || !remarksDirty">Save remarks</button>
+            <button class="btn btn-primary btn-sm" (click)="saveRemarks()" [disabled]="saving || !remarksDirty || published">Save remarks</button>
           </div>
         } @else {
           <div class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary"></div></div>
@@ -258,6 +347,109 @@
     }
   }
 </div>
+
+@if (year; as y) {
+  <div class="modal-overlay" (click)="year = null">
+    <div class="modal-box modal-wide" role="dialog" aria-modal="true" aria-labelledby="year-title" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5 id="year-title">{{ cls?.name }} — results of {{ y.year }}</h5>
+        <button class="btn-close-modal" (click)="year = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        <p class="cell-sub">Made of {{ yearHow }}.</p>
+        <div class="results-wrap">
+          <table class="table table-sm align-middle mb-0 results-table">
+            <thead><tr><th>Rank</th><th>Child</th>
+              @for (s of y.subjects; track s.id) { <th class="text-center" [title]="s.name">{{ s.code || s.name }}</th> }
+              <th class="text-end">Total</th><th class="text-end">%</th><th>Grade</th></tr></thead>
+            <tbody>
+              @for (r of yearRows; track r.studentId) {
+                <tr>
+                  <td><strong>{{ r.rank ?? '—' }}</strong></td><td class="nowrap">{{ r.fullName }}</td>
+                  @for (s of r.subjects; track s.subjectId) { <td class="text-center">{{ s.percent == null ? '—' : s.marks }}</td> }
+                  <td class="text-end">{{ r.complete ? r.total + '/' + r.maxTotal : '—' }}</td><td class="text-end">{{ r.percent ?? '—' }}</td>
+                  <td>@if (r.grade) { <span [class]="gradeClass(r.grade)">{{ r.grade }}</span> } @else { — }</td>
+                </tr>
+              } @empty { <tr><td [attr.colspan]="5 + y.subjects.length" class="text-muted">No children in this class.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <p class="cell-sub mt-2 mb-0">— = marks of an exam are still missing.</p>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="year = null">Close</button>
+        <button class="btn btn-primary" (click)="annual()" [disabled]="busy !== ''"><i class="bi bi-file-earmark-person"></i> Year's progress cards</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (publishDlg; as d) {
+  <div class="modal-overlay">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pub-title">
+      <div class="modal-header-row">
+        <h5 id="pub-title">Publish {{ exam?.name }} results?</h5>
+        <button class="btn-close-modal" (click)="publishDlg = null" [disabled]="saving" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form publish-form">
+        @if (thisClass; as c) {
+          <label><input type="radio" name="pub-which" [value]="false" [(ngModel)]="d.all" [disabled]="saving" />
+            <span><strong>{{ c.name }}</strong><small>{{ c.children }} children · {{ c.complete }} complete{{ c.complete < c.children ? ' · ' + (c.children - c.complete) + ' with missing marks (shown as “not ready”)' : '' }}</small></span></label>
+        }
+        <label><input type="radio" name="pub-which" [value]="true" [(ngModel)]="d.all" [disabled]="saving || !readyClasses.length" />
+          <span><strong>All classes that are ready ({{ readyClasses.length }})</strong><small>{{ readyClasses.length ? classNames(readyClasses) : 'No class has every child complete yet' }}</small></span></label>
+        <hr />
+        <label><input type="checkbox" [(ngModel)]="d.notify" [disabled]="saving" /> <span>Tell parents in the app</span></label>
+        <p class="cell-sub mb-0">Marks, attendance and remarks are closed while the results are published.</p>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="publishDlg = null" [disabled]="saving">Cancel</button>
+        <button class="btn btn-primary" (click)="publish()" [disabled]="saving">
+          @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> {{ d.done }} of {{ d.total }} } @else { Publish }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (settingsDlg; as s) {
+  <div class="modal-overlay" (click)="settingsDlg = null">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5 id="rules-title">Results: rules for parents</h5>
+        <button class="btn-close-modal" (click)="settingsDlg = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form publish-form">
+        <div class="form-group">
+          <label for="fee-rule">Show results only when fees are paid</label>
+          <select id="fee-rule" [(ngModel)]="s.feeRule">
+            <option [ngValue]="null">Off — every parent sees published results</option>
+            <option [ngValue]="'DueNow'">Fees due up to today must be paid</option>
+            <option [ngValue]="'Year'">The whole year's fees must be paid</option>
+          </select>
+          <div class="hint">You can still allow one child from the results list.</div>
+        </div>
+        <label><input type="checkbox" [(ngModel)]="s.showRank" /> <span>Show the child's rank in the class to parents</span></label>
+        <p class="cell-sub mb-0">These rules apply to all classes and exams.</p>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="settingsDlg = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveSettings()" [disabled]="saving">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-modal
+  [show]="confirmUnpublish"
+  title="Unpublish results"
+  message="Parents will no longer see these results and progress cards. Marks can be changed again, and you can publish them again later."
+  confirmText="Yes, unpublish"
+  cancelText="Cancel"
+  variant="warning"
+  (confirmed)="unpublish()"
+  (cancelled)="confirmUnpublish = false">
+</app-confirm-modal>
 
 <app-confirm-modal
   [show]="confirmSave"

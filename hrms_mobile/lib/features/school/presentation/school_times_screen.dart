@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../data/homework.dart';
 import '../data/school_repository.dart';
+import 'homework_widgets.dart';
 import 'school_widgets.dart';
 
 /// Admin: the school day's timings — start, late after, absent if not in by, each session's end,
@@ -27,6 +29,7 @@ class _SchoolTimesScreenState extends ConsumerState<SchoolTimesScreen> {
 
   Map<String, dynamic>? _t;
   bool _saving = false;
+  ({bool enabled, String noticeAt})? _homework;
   String? _error;
 
   @override
@@ -37,6 +40,18 @@ class _SchoolTimesScreenState extends ConsumerState<SchoolTimesScreen> {
     }).catchError((Object e) {
       if (mounted) setState(() => _error = ApiException.from(e).message);
     });
+    ref.read(homeworkRepositoryProvider).settings().then((h) {
+      if (mounted) setState(() => _homework = h);
+    }).catchError((Object _) {});   // the timings still work without it
+  }
+
+  /// Homework is saved straight away (its own setting, not part of the timings).
+  Future<void> _saveHomework(bool enabled, String noticeAt) async {
+    final ok = await attempt(context, () async {
+      final h = await ref.read(homeworkRepositoryProvider).saveSettings(enabled, noticeAt);
+      if (mounted) setState(() => _homework = h);
+    }, done: enabled ? 'Homework is on. Parents are told at ${clock12(noticeAt)}' : 'Homework is off');
+    if (ok) ref.invalidate(schoolMeProvider);   // the Homework tiles
   }
 
   TimeOfDay _parse(String? v) => v == null || v.length < 5
@@ -112,6 +127,29 @@ class _SchoolTimesScreenState extends ConsumerState<SchoolTimesScreen> {
               ),
               const SizedBox(height: 8),
               FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save timings')),
+              if (_homework case final h?) ...[
+                const SizedBox(height: 16),
+                Card(
+                  child: Column(children: [
+                    SwitchListTile(
+                      title: const Text('Homework'),
+                      subtitle: const Text("Teachers give homework for their classes; parents see it on their child's page. Saved straight away."),
+                      value: h.enabled,
+                      onChanged: (v) => _saveHomework(v, h.noticeAt),
+                    ),
+                    if (h.enabled)
+                      ListTile(
+                        leading: const Icon(Icons.notifications_outlined),
+                        title: const Text('Tell parents at'),
+                        trailing: Text(h.noticeAt, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () async {
+                          final picked = await showTimePicker(context: context, helpText: 'Tell parents at', initialTime: _parse(h.noticeAt));
+                          if (picked != null) await _saveHomework(true, _fmt(picked));
+                        },
+                      ),
+                  ]),
+                ),
+              ],
             ]),
     );
   }

@@ -20,11 +20,35 @@ class SchoolMe {
     required this.isParent,
     required this.classes,
     required this.children,
+    this.homework = false,
+    this.marks = false,
+    this.enquiries = false,
+    this.busTrips = false,
+    this.expenses = false,
+    this.busChildIds = const [],
     this.school = SchoolInfo.empty,
   });
 
   final SchoolInfo school;
   final bool enabled;
+
+  /// Homework is switched on, and this login may give it (staff) or see it (parents).
+  final bool homework;
+
+  /// India: may enter exam marks (office, class teachers, subject teachers for their own subjects).
+  final bool marks;
+
+  /// India: may use admission enquiries (admins, and staff the school chose).
+  final bool enquiries;
+
+  /// India: a driver or attendant with bus trips to mark.
+  final bool busTrips;
+
+  /// India: may add expenses (admins, and staff the school chose).
+  final bool expenses;
+
+  /// India: the parent's children who take the school bus.
+  final List<int> busChildIds;
   final int userId;
   final String name;
   final bool isAdmin;
@@ -37,6 +61,12 @@ class SchoolMe {
 
   factory SchoolMe.fromJson(Map<String, dynamic> j) => SchoolMe(
         enabled: j['enabled'] as bool? ?? false,
+        homework: j['homework'] as bool? ?? false,
+        marks: j['marks'] as bool? ?? false,
+        enquiries: j['enquiries'] as bool? ?? false,
+        busTrips: j['busTrips'] as bool? ?? false,
+        expenses: j['expenses'] as bool? ?? false,
+        busChildIds: [for (final x in j['busChildIds'] as List<dynamic>? ?? const []) _i(x)],
         userId: _i(j['userId']),
         name: j['name'] as String? ?? '',
         isAdmin: j['isAdmin'] as bool? ?? false,

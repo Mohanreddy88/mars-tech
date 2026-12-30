@@ -2,7 +2,7 @@ import { Component, Input, OnInit, OnDestroy, ChangeDetectorRef, inject } from '
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ExamItem, ExamKind, ExamSchedule, ExamSave, ExamSetup, ExamsService, GradeRow, ScheduleRow, SignatureKind, SubjectItem } from '../../../../core/services/exams.service';
+import { ExamAreaItem, ExamItem, ExamKind, ExamSchedule, ExamSave, ExamSetup, ExamsService, GradeRow, ScheduleRow, SignatureKind, SubjectItem } from '../../../../core/services/exams.service';
 import { saveBlob } from '../../../../core/services/admission.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { ConfirmModalComponent } from '../../../../shared/components/confirm-modal/confirm-modal.component';
@@ -10,7 +10,7 @@ import { ConfirmModalComponent } from '../../../../shared/components/confirm-mod
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 import { HallTicketsComponent } from '../../components/hall-tickets/hall-tickets.component';
-type Tab = 'subjects' | 'exams' | 'grades' | 'signatures' | 'halls';
+type Tab = 'subjects' | 'exams' | 'grades' | 'areas' | 'signatures' | 'halls';
 
 /** The Telangana grade scale (CCE), offered as "Reset to the Telangana scale". */
 const TELANGANA: GradeRow[] = [
@@ -36,7 +36,8 @@ interface PaperInput { subjectId: number; name: string; date: string; startTime:
  * School → Exams & Subjects (India, admin): the subjects and which classes take them, the exams of
  * the current academic year (FA-1 … SA-2, maximum marks, classes, lock, centre, reporting time, rules),
  * each exam's date sheet (per class, copied to other classes in one go), the grade scale and the
- * principal's signature / school seal printed on hall tickets, date sheets and progress cards.
+ * principal's signature / school seal printed on hall tickets, date sheets and progress cards; the co-curricular
+ * areas graded with letters; each exam's share of the yearly result; copying last year's exams.
  * Marks are entered under School → Marks & Results.
  */
 @Component({
@@ -81,6 +82,14 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
   grades: GradeRow[] = [];
   passPercent = 35;
 
+  // Co-curricular areas (Art, Sports, Behaviour …) and their letters
+  areas: ExamAreaItem[] = [];
+  areaScale = '';
+
+  /** Yearly result window: each exam's % as typed. */
+  weights: { exam: ExamItem; percent: string }[] | null = null;
+  confirmCopy = false;
+
   error = '';
   saving = false;
 
@@ -90,6 +99,7 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
 
   setTab(t: Tab): void {
     this.tab = t;
+    this.error = '';
     if (t === 'signatures' && !this.sig) this.loadSignatures();
   }
 
@@ -99,6 +109,8 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
         this.data = d;
         this.grades = d.grades.map(g => ({ ...g }));
         this.passPercent = d.passPercent;
+        this.areas = d.areas.map(a => ({ ...a }));
+        this.areaScale = d.areaScale.join(', ');
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -228,6 +240,86 @@ export class ExamsSetupComponent implements OnInit, OnDestroy {
 
   useUsualRules(): void {
     if (this.examForm) this.examForm.instructions = this.examForm.instructions.trim() ? `${this.examForm.instructions.trim()}\n${USUAL_RULES}` : USUAL_RULES;
+  }
+
+  copyExams(): void {
+    this.confirmCopy = false;
+    this.api.copyPreviousExams().subscribe({
+      next: r => { this.toast.success('Exams', `${r.added} exam(s) copied from ${r.year}. Set this year's days next.`); this.load(); },
+      error: err => this.toast.error('Exams', err?.error?.message ?? 'Could not copy the exams.')
+    });
+  }
+
+  // ── Yearly result (weights) ──
+
+  /** The exams' weights together; null = none set. */
+  get weightTotal(): number | null {
+    const set = (this.data?.exams ?? []).filter(e => e.weightPercent != null);
+    return set.length ? this.round(set.reduce((t, e) => t + e.weightPercent!, 0)) : null;
+  }
+  /** An exam was added or deleted after the weights were set. */
+  get weightsIncomplete(): boolean { return this.weightTotal != null && (Math.abs(this.weightTotal - 100) > 0.1 || !!this.data?.exams.some(e => e.weightPercent == null)); }
+  private round(n: number): number { return Math.round(n * 100) / 100; }
+
+  openWeights(): void {
+    this.error = '';
+    this.weights = (this.data?.exams ?? []).map(exam => ({ exam, percent: exam.weightPercent == null ? '' : String(exam.weightPercent) }));
+  }
+  get typedTotal(): number { return this.round((this.weights ?? []).reduce((t, w) => t + (Number(w.percent) || 0), 0)); }
+  get noneTyped(): boolean { return !(this.weights ?? []).some(w => Number(w.percent) > 0); }
+  get weightsOk(): boolean {
+    return (this.weights ?? []).every(w => !w.percent.trim() || (Number(w.percent) >= 0 && Number(w.percent) <= 100)) && (this.noneTyped || Math.abs(this.typedTotal - 100) <= 0.1);
+  }
+  /** Summatives that already contain marks from the FA exams: FA would count twice. */
+  get fedByFa(): string {
+    const list = this.weights ?? [];
+    if (!list.some(w => w.exam.kind === 'Formative' && Number(w.percent) > 0)) return '';
+    return list.filter(w => w.exam.internalPercent > 0 && Number(w.percent) > 0).map(w => w.exam.name).join(', ');
+  }
+  get hasBothKinds(): boolean { return !!this.weights?.some(w => w.exam.kind === 'Formative') && !!this.weights?.some(w => w.exam.kind === 'Summative'); }
+
+  /** e.g. 20 / 80: shared equally between the FA exams and between the SA exams; the last one takes the rounding. */
+  splitWeights(fa: number, sa: number): void {
+    for (const w of this.weights!) w.percent = '';
+    for (const [kind, share] of [['Formative', fa], ['Summative', sa]] as const) {
+      const list = this.weights!.filter(w => w.exam.kind === kind);
+      const each = this.round(share / list.length);
+      list.forEach((w, i) => w.percent = String(i < list.length - 1 ? each : this.round(share - each * (list.length - 1))));
+    }
+  }
+  clearWeights(): void { this.weights!.forEach(w => w.percent = ''); }
+
+  saveWeights(): void {
+    if (!this.weights || !this.weightsOk) return;
+    this.saving = true;
+    const none = this.noneTyped;
+    this.api.saveWeights(this.weights.map(w => ({ examId: w.exam.id, percent: none ? null : Number(w.percent) || 0 }))).subscribe({
+      next: () => { this.saving = false; this.weights = null; this.toast.success('Yearly result', none ? 'Marks of all exams are added up.' : 'Saved.'); this.load(); },
+      error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
+    });
+  }
+
+  // ── Co-curricular areas ──
+
+  get missingAreas(): string[] {
+    const have = new Set(this.areas.map(a => a.name.trim().toLowerCase()));
+    return (this.data?.standardAreas ?? []).filter(n => !have.has(n.toLowerCase()));
+  }
+  addArea(name = ''): void { this.areas.push({ id: 0, name, isActive: true }); }
+  addStandardAreas(): void { this.missingAreas.forEach(n => this.addArea(n)); }
+  removeArea(i: number): void { this.areas.splice(i, 1); }
+  moveArea(i: number, by: number): void {
+    const to = i + by;
+    if (to < 0 || to >= this.areas.length) return;
+    [this.areas[i], this.areas[to]] = [this.areas[to], this.areas[i]];
+  }
+  saveAreas(): void {
+    this.saving = true;
+    this.error = '';
+    this.api.saveAreas(this.areas.map(a => ({ ...a, name: a.name.trim() })), this.areaScale.split(',').map(g => g.trim()).filter(g => g)).subscribe({
+      next: () => { this.saving = false; this.toast.success('Co-curricular', 'Saved.'); this.load(); },
+      error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not save.'; this.cdr.markForCheck(); }
+    });
   }
 
   // ── Date sheet ──

@@ -13,6 +13,7 @@
     <button role="tab" [class.active]="tab === 'subjects'" (click)="setTab('subjects')"><i class="bi bi-book"></i> Subjects</button>
     <button role="tab" [class.active]="tab === 'exams'" (click)="setTab('exams')"><i class="bi bi-journal-check"></i> Exams &amp; date sheets</button>
     <button role="tab" [class.active]="tab === 'grades'" (click)="setTab('grades')"><i class="bi bi-award"></i> Grade scale</button>
+    <button role="tab" [class.active]="tab === 'areas'" (click)="setTab('areas')"><i class="bi bi-palette"></i> Co-curricular</button>
     <button role="tab" [class.active]="tab === 'signatures'" (click)="setTab('signatures')"><i class="bi bi-pen"></i> Signature &amp; seal</button>
     <button role="tab" [class.active]="tab === 'halls'" (click)="setTab('halls')"><i class="bi bi-ticket-perforated"></i> Hall tickets</button>
   </div>
@@ -67,10 +68,20 @@
           <div class="d-flex align-items-center my-3 flex-wrap gap-2">
             <span class="text-muted">Exams of <strong>{{ data.currentYear.name }}</strong></span>
             <div class="header-actions ms-auto">
+              @if (data.exams.length) {
+                <button class="btn btn-outline-primary" (click)="openWeights()" title="How much each exam counts in the final yearly result"><i class="bi bi-pie-chart"></i> Yearly result</button>
+              }
+              @if (data.copyFrom) {
+                <button class="btn btn-outline-primary" (click)="confirmCopy = true"><i class="bi bi-copy"></i> Copy {{ data.copyFrom.year }} exams</button>
+              }
               <button class="btn btn-outline-primary" (click)="addStandardExams()"><i class="bi bi-magic"></i> Add FA-1 … SA-2</button>
               <button class="btn btn-primary" (click)="openExam()"><i class="bi bi-plus-lg"></i> Add exam</button>
             </div>
           </div>
+          @if (weightsIncomplete) {
+            <div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> The exams changed after the yearly result was set (now {{ weightTotal }}% together).
+              <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="openWeights()">Check the yearly result</button></div>
+          }
           @if (data.exams.length === 0) {
             <div class="table-card empty-state">
               <i class="bi bi-journal-check"></i>
@@ -86,7 +97,8 @@
                     <tr>
                       <td><strong>{{ e.name }}</strong> @if (e.isLocked) { <span class="tag warn ms-1"><i class="bi bi-lock"></i> Locked</span> }</td>
                       <td>{{ e.kind }}</td>
-                      <td>{{ e.maxMarks }}@if (e.internalPercent > 0) { <span class="cell-sub d-block">{{ e.internalPercent }}% internal</span> }</td>
+                      <td>{{ e.maxMarks }}@if (e.internalPercent > 0) { <span class="cell-sub d-block">{{ e.internalPercent }}% internal</span> }
+                        @if (e.weightPercent != null) { <span class="cell-sub d-block">{{ e.weightPercent }}% of the year</span> }</td>
                       <td class="cell-sub">@if (e.startDate) { {{ e.startDate | date:'d MMM' }}@if (e.endDate && e.endDate !== e.startDate) { – {{ e.endDate | date:'d MMM' }} } } @else { — }</td>
                       <td class="cell-sub">{{ classesText(e.classIds) }}</td>
                       <td class="nowrap">
@@ -145,6 +157,45 @@
             <button class="btn btn-sm btn-outline-secondary" (click)="addGrade()"><i class="bi bi-plus"></i> Add grade</button>
             <button class="btn btn-sm btn-outline-secondary" (click)="resetGrades()">Reset to the Telangana scale</button>
             <button class="btn btn-primary btn-sm ms-auto" (click)="saveGrades()" [disabled]="saving">Save grade scale</button>
+          </div>
+        </div>
+      }
+
+      @case ('areas') {
+        <div class="table-card p-3 mt-3 grades-card">
+          <p class="text-muted small mb-3">Graded with a letter in every exam and printed on the progress card. Not added to the total, GPA or rank.
+            Teachers give the grades under Marks &amp; Results → Co-curricular.</p>
+          @if (error) { <div class="alert alert-danger py-2">{{ error }}</div> }
+          <div class="form-group mb-3">
+            <label for="ar-scale">Grades, best first (with commas)</label>
+            <input id="ar-scale" type="text" class="area-scale" [(ngModel)]="areaScale" maxlength="60" placeholder="A+, A, B, C, D" />
+          </div>
+          @if (areas.length) {
+            <table class="table table-sm align-middle mb-2">
+              <thead><tr><th>Area</th><th>Used</th><th></th></tr></thead>
+              <tbody>
+                @for (a of areas; track $index; let i = $index) {
+                  <tr>
+                    <td><input type="text" [(ngModel)]="a.name" maxlength="60" placeholder="e.g. Art" [attr.aria-label]="'Area ' + (i + 1)" /></td>
+                    <td><input type="checkbox" [(ngModel)]="a.isActive" [attr.aria-label]="'Use ' + a.name" /></td>
+                    <td class="nowrap text-end">
+                      <button class="btn btn-sm btn-link" (click)="moveArea(i, -1)" [disabled]="i === 0" aria-label="Move up"><i class="bi bi-arrow-up"></i></button>
+                      <button class="btn btn-sm btn-link" (click)="moveArea(i, 1)" [disabled]="i === areas.length - 1" aria-label="Move down"><i class="bi bi-arrow-down"></i></button>
+                      <button class="btn btn-sm btn-link text-danger" (click)="removeArea(i)" aria-label="Remove"><i class="bi bi-x-lg"></i></button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="mb-2">No areas yet. Add your own, or start with the usual ones.</p>
+          }
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" (click)="addArea()"><i class="bi bi-plus"></i> Add area</button>
+            @if (missingAreas.length) {
+              <button class="btn btn-sm btn-outline-secondary" (click)="addStandardAreas()" [title]="missingAreas.join(', ')"><i class="bi bi-magic"></i> Add the usual areas</button>
+            }
+            <button class="btn btn-primary btn-sm ms-auto" (click)="saveAreas()" [disabled]="saving">Save</button>
           </div>
         </div>
       }
@@ -322,6 +373,50 @@
     </div>
   </div>
 }
+
+@if (weights; as ws) {
+  <div class="modal-overlay" (click)="weights = null">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="wt-title" (click)="$event.stopPropagation()">
+      <div class="modal-header-row">
+        <h5 id="wt-title">Yearly result</h5>
+        <button class="btn-close-modal" (click)="weights = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-form">
+        @if (error) { <div class="alert alert-danger py-2 mb-3">{{ error }}</div> }
+        <p class="text-muted small">How much each exam counts in the final result of the year. Leave all boxes empty to simply add up the marks of every exam.</p>
+        @if (hasBothKinds) {
+          <div class="d-flex gap-2 flex-wrap mb-3">
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="splitWeights(20, 80)">FA 20% + SA 80%</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="splitWeights(0, 100)">SA only</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearWeights()">Clear</button>
+          </div>
+        }
+        <table class="table table-sm align-middle weights-table">
+          <tbody>
+            @for (w of ws; track w.exam.id) {
+              <tr><td><label class="mb-0" [for]="'wt-' + w.exam.id"><strong>{{ w.exam.name }}</strong> <span class="cell-sub ms-2">{{ w.exam.kind }}</span></label></td>
+                <td class="text-end nowrap"><input [id]="'wt-' + w.exam.id" type="text" inputmode="decimal" maxlength="6" class="w-num" [(ngModel)]="w.percent" placeholder="0" /> %</td></tr>
+            }
+          </tbody>
+          <tfoot><tr><td><strong>Together</strong></td><td class="text-end"><strong [class.text-danger]="!weightsOk">{{ typedTotal }}%</strong></td></tr></tfoot>
+        </table>
+        @if (!weightsOk) { <p class="text-danger small mb-2">The exams must be 100% together.</p> }
+        @if (fedByFa) {
+          <div class="alert alert-warning py-2 small mb-2">{{ fedByFa }} already include internal marks from the FA exams, so FA counts twice. Choose “SA only” if you don't want that.</div>
+        }
+        <p class="cell-sub mb-0">A class that doesn't sit every exam has the rest shared out in proportion.</p>
+      </div>
+      <div class="modal-footer-row">
+        <button class="btn btn-secondary" (click)="weights = null">Cancel</button>
+        <button class="btn btn-primary" (click)="saveWeights()" [disabled]="saving || !weightsOk">Save</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-modal [show]="confirmCopy" [title]="'Copy ' + (data?.copyFrom?.year ?? '') + ' exams'" variant="info" confirmText="Copy"
+  [message]="'Add ' + (data?.copyFrom?.names?.join(', ') ?? '') + ' to this year, with the same maximum marks, classes and instructions? Days, date sheets and marks are not copied.'"
+  (confirmed)="copyExams()" (cancelled)="confirmCopy = false"></app-confirm-modal>
 
 @if (ds; as d) {
   <div class="modal-overlay" (click)="closeDateSheet()">

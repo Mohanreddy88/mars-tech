@@ -93,6 +93,26 @@ public class CompanySettings
     public DateTime? SchoolAutoAbsentOn   { get; set; }
     public DateTime? SchoolAutoCheckOutOn { get; set; }
 
+    /// <summary>Homework / diary for this school: off until the office switches it on.</summary>
+    public bool HomeworkEnabled { get; set; }
+    /// <summary>"HH:mm", school time: when the parents of each class are told about the day's homework.</summary>
+    [MaxLength(5)] public string HomeworkNoticeAt { get; set; } = "16:30";
+
+    /// <summary>Admission enquiries (India): the public form (…/enquiry) takes enquiries from parents.</summary>
+    public bool EnquiryFormEnabled { get; set; }
+    /// <summary>School date the morning notice "parents to call today" was last sent.</summary>
+    public DateTime? EnquiryNoticeOn { get; set; }
+
+    /// <summary>School bus (India): drivers and attendants mark who gets on and off in the app, and parents are told. Off until switched on.</summary>
+    public bool BusAttendanceEnabled { get; set; }
+    /// <summary>Parents also see the driver's number (the attendant's is always shown).</summary>
+    public bool BusShowDriverPhone { get; set; }
+    /// <summary>School date the bus papers were last checked for reminders.</summary>
+    public DateTime? TransportNoticeOn { get; set; }
+
+    /// <summary>Expenses (India): admins are told when a staff login adds one of this amount or more; 0 = never.</summary>
+    public decimal ExpenseNotifyFrom { get; set; } = 5000;
+
     /// <summary>
     /// Help chatbot answers with AI (Claude) when the server has an API key: personal questions
     /// ("how much do I owe?") and anything the FAQ list can't answer. Off = FAQ answers only.
@@ -180,6 +200,12 @@ public class CompanySettings
     public int AdmissionNoNext { get; set; } = 1;
     /// <summary>Exams (India): a subject below this percentage is a fail ("*" on the progress card); 35 by default.</summary>
     public decimal ExamPassPercent { get; set; } = 35;
+    /// <summary>Exams (India): parents see published results only when fees are paid — null = no rule, "DueNow" = fees due up to today, "Year" = the whole year's.</summary>
+    [MaxLength(10)] public string? ResultsFeeRule { get; set; }
+    /// <summary>Exams (India): parents also see the child's rank in the class.</summary>
+    public bool ResultsShowRank { get; set; }
+    /// <summary>Exams (India): the letters for co-curricular grades, best first, comma-separated; null = A+,A,B,C,D.</summary>
+    [MaxLength(60)] public string? ExamAreaScale { get; set; }
     /// <summary>The school's 11-digit UDISE+ code, printed on certificates and the UDISE+ export (India).</summary>
     [MaxLength(11)] public string? SchoolUdiseCode { get; set; }
 

@@ -67,6 +67,28 @@ stored as +60… (`PhoneNumbers`). The mobile app has the parent area and staff 
 School → Parents (hidden from Master → Users); class teachers are employees named on a class. Decide access with
 `SchoolViewer` (admin / class teacher / parent) loaded from the database, never from ids the client sends. Live
 updates: SignalR hub `/api/hubs/chat` (groups include the company; nginx `location ^~ /api/hubs/`).
+Homework / diary (`HomeworkController`, `Services/HomeworkService.cs`; every country, OFF until `CompanySettings.HomeworkEnabled`, set in Company Settings → School
+features or the app's School day timings): one `Homework` row per class (several classes at once = several rows, each file copied), subject = plain text. Who gives it =
+`TeachingAccess`: office + all teachers named on the class any subject, timetable-only teachers their own subjects (menu `SubjectTeacher`); author or office edits.
+Parents: child page → Homework / app tile, from its date on, own "Done" tick (staff never see it). `HomeworkNotices` (2-minute school-day run) sends one notice per class
+at `HomeworkNoticeAt` (16:30), later additions on the next run (`NotifiedAt`). `school/me` → `homework` tells the clients. The app attaches photos only (no file picker), the web PDFs too.
+Admission enquiries (India; `EnquiriesController`, `Services/Enquiries.cs`, School → Enquiries, app tile; admins + staff logins chosen in its Settings = `EnquiryStaff`, checked by
+`Enquiries.LoadUserAsync`, `school/me` → `enquiries`): `Enquiry` (parent, mobile, standard wanted, `ForYear`: from November the next year) + `EnquiryFollowUp` lines (never edited); open ones always have
+`NextDate`. Admit opens the New admission form filled (`?new=1&enquiry=id`); `CreateStudent` with `EnquiryId` closes it. `EnquiryNotices` = one notice per person at 9:00 on school days. Public form
+`/enquiry` (`EnquiryFormController`, off until `CompanySettings.EnquiryFormEnabled`; honeypot + limits; its answers must never tell whether a mobile is known). Report, settings, admission: admins, web only.
+School transport (India; School → Transport): set-up `TransportController` (`api/school/transport`, admins, branch admins their own), trips + parents + class teachers `BusController`
+(`api/school/bus`), `Services/Transport.cs`. `TransportBus` / `TransportPerson` (from Staff or typed in) / `TransportRoute` + `TransportStop` (times, fee slab); `StudentTransport` = a
+morning and an evening stop, either may be empty. Too many children for the seats warns but saves. A stop only SUGGESTS a slab: the fee changes when the office confirms (`FeePlans.UpdateAsync`);
+`Transport.Check` lists bus and fee that don't match. Bus attendance (`TransportTrip` + `TransportTripChild`; app: Bus trips) is OFF until `CompanySettings.BusAttendanceEnabled`; a driver / attendant
+login reaches only its own routes (`Transport.RoutesOf`). Parents see the attendant's number, the driver's only with `BusShowDriverPhone`. `TransportNotices`: papers / licences 30, 7, 0 days before, from 9:00.
+No GPS, no SMS / WhatsApp for the bus.
+Expenses & day book (India; own menu item below Fees; `Services/DayBook.cs`, `Models/DayBook.cs`, `Services/MoneyPdf.cs`): `ExpensesController` (`api/school/expenses`; admins, branch admins
+their own, staff logins chosen in its Settings = `ExpenseStaff` add expenses and see only their own, `school/me` → `expenses`) and `DayBookController` (`api/school/day-book`, admins).
+`MoneyEntry` = expense / other money in / cash to or from the bank: never deleted, money, date and method never edited (cancel with a reason, enter again); bus link = cost per bus.
+`DayBookLine` is written only by `DayBook.SyncAsync` (2-minute run + on opening) from receipts, invoice payments, deposit refunds (`RefundMethod`; none = not in the book) and `MoneyEntry`;
+pending cheques and Razorpay test payments stay out. Any new way money comes in or goes out must be added there. A closed day (`DayBookClose`, optional, in order) never changes: later corrections
+become lines on the day they are noticed (`ForDate`); only the head office reopens, with a reason. Cash box per branch, starts with `DayBookStart`. Staff expense from `ExpenseNotifyFrom` (₹5,000) = notice to admins.
+App: add an expense + bill photo, the month's list, today's money; closing, reports, settings, corrections web only. Not an accounting system: no ledgers, GST, Tally, budgets; salaries aren't taken from payroll.
 School groups / branches (one web address, `Models/Branch.cs`, Master → Branches): `BranchId` on classes, children,
 parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddleware` sets `HrmsDbContext.BranchFilter`
 (branch admin = Admin login with `User.BranchId`, else header `X-Branch-Id` from the head office's selector); EF query
@@ -144,6 +166,15 @@ Date sheet: `ExamSchedules` (exam × class × subject → date, optional times; 
 overlaps on a day, inside the exam's days; rows go when a class leaves the exam / stops taking the subject). Exams also
 have centre, reporting time and rules (one per line). Hall tickets (class or one child) and the date-sheet PDF use them;
 principal's signature + school seal (`CompanySettings.PrincipalSignatureData` / `SchoolSealData`) print on both and on progress cards.
+Results for parents (`ExamsController.Publishing.cs`): nothing is visible until the office publishes exam × class (`ExamPublications`; admins only, on Marks & Results →
+Results, web + mobile); while published that class's marks / attendance / remarks are closed (unpublish to correct). Parents: child page → Results / app tile
+(`my-results`, `my-card`; current year, own child only). `CompanySettings.ResultsFeeRule` (null / DueNow / Year, all non-void invoices, next year's never count) holds back marks
+AND the PDF, with `ExamFeeWaivers` per child; `ResultsShowRank` off by default. New ways to change marks must check `IsPublishedAsync`.
+Exam structure (`ExamsController.Structure.cs`): co-curricular areas (`ExamAreas`, letters in `CompanySettings.ExamAreaScale`, a grade per exam × child
+× area in `ExamAreaGrades`, never in totals; closed when locked / published) print on the cards; `Exam.WeightPercent` = share of the yearly result (all exams
+100 together, or all null = marks added up; `ExamResults.YearlyShares` re-shares for a class that doesn't sit every exam); "Copy last year's exams"
+(no days / marks). Subject teachers (timetable only) enter marks of their OWN subjects: marks endpoints use `CheckEntryAsync` + `TeachingAccess.Enters`
+(timetable name = subject name / code, usual short forms in `SubjectNames`), everything else `CheckAccessAsync`; `school/me` → `marks`.
 Hall tickets are issued from Exams & Subjects → Hall tickets (`HallTicketIssues`: one per exam × child with a 6-letter code; issued
 children leave the list, reprints keep the code; filter by whole-year fees = all non-void `FeeInvoice`s). Marks & Results → Empty marks
 list (`blank-marks`, PDF/Excel). Timetable: admins switch By class / By teacher; "Teacher's classes" (`timetable/assign`) adds one

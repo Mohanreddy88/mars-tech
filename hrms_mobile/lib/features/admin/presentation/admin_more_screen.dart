@@ -88,6 +88,12 @@ class AdminMoreScreen extends ConsumerWidget {
               const HomeSectionTitle('School Management'),
               grid([
                 HomeTile('Classes', Icons.class_outlined, TileColors.school, () => open(Routes.schoolClasses)),
+                if (me.busTrips)
+                  HomeTile('School bus', Icons.directions_bus_outlined, TileColors.news, () => open(Routes.schoolBusTrips)),
+                if (me.enquiries)
+                  HomeTile('Enquiries', Icons.phone_callback_outlined, TileColors.messages, () => open(Routes.schoolEnquiries)),
+                if (me.expenses)
+                  HomeTile('Expenses', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolExpenses)),
                 HomeTile('Children', Icons.child_care_outlined, TileColors.today, () => open(Routes.schoolChildren)),
                 HomeTile('Parents', Icons.family_restroom_outlined, TileColors.office, () => open(Routes.schoolParents)),
                 HomeTile('Families', Icons.diversity_3_outlined, TileColors.teacher, () => open(Routes.schoolFamilies)),
@@ -97,6 +103,8 @@ class AdminMoreScreen extends ConsumerWidget {
                     badge: unread),
                 HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
                 HomeTile('Fees', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolFees), badge: claims),
+                if (me.homework)
+                  HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => open(Routes.schoolHomework)),
                 if (india)
                   HomeTile('Marks & results', Icons.grading_outlined, TileColors.report, () => open(Routes.schoolExams)),
                 HomeTile('Stories', Icons.collections_outlined, TileColors.today, () => open(Routes.schoolStories)),

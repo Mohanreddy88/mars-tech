@@ -74,6 +74,104 @@
     }
   }
 
+  @if (view === 'homework') {
+    @if (homeworkError) {
+      <div class="alert alert-danger py-2">{{ homeworkError }}</div>
+    } @else if (!homework) {
+      <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    } @else {
+      @if (homework.dueSoon.length) { <h4 class="section mt-0">Due soon</h4> }
+      @for (h of homework.dueSoon; track h.id) { <ng-container *ngTemplateOutlet="homeworkItem; context: { $implicit: h, soon: true }" /> }
+      @if (homework.earlier.length) { <h4 class="section">Earlier</h4> }
+      @for (h of homework.earlier; track h.id) { <ng-container *ngTemplateOutlet="homeworkItem; context: { $implicit: h, soon: false }" /> }
+      @if (!homework.dueSoon.length && !homework.earlier.length) { <p class="text-muted">No homework yet. You'll see it here when a teacher gives some.</p> }
+    }
+  }
+
+  @if (view === 'bus') {
+    @if (busError) { <div class="alert alert-danger py-2">{{ busError }}</div> }
+    @else if (!bus) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+    @else {
+      <app-bus-ways [bus]="bus" />
+      @if (bus.attendance) { <p class="cell-sub mt-3">You get a notification each time your child gets on or off the bus.</p> }
+    }
+  }
+
+  <ng-template #homeworkItem let-h let-soon="soon">
+    <div class="card-box homework" [class.done]="h.done">
+      <div class="hw-top">
+        <h5>{{ h.subject }}</h5>
+        <span class="tag" [class.warn]="soon && !h.done">{{ dueText(h) }}</span>
+        <label class="hw-done"><input type="checkbox" [ngModel]="h.done" (ngModelChange)="tickHomework(h, $event)" /> Done</label>
+      </div>
+      <p>{{ h.text }}</p>
+      @for (f of h.files; track f.id) {
+        <button type="button" class="btn btn-sm btn-outline-primary hw-open" (click)="openHomeworkFile(f)">
+          <i class="bi" [class.bi-file-earmark-pdf]="f.contentType === 'application/pdf'" [class.bi-image]="f.contentType !== 'application/pdf'"></i> <span>{{ f.fileName }}</span></button>
+      }
+      <div class="cell-sub">{{ dayLabel(h.date) }} · {{ h.teacher }}</div>
+    </div>
+  </ng-template>
+
+  @if (view === 'results') {
+    @if (resultsError) {
+      <div class="alert alert-danger py-2">{{ resultsError }}</div>
+    } @else if (!results) {
+      <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    } @else {
+      @for (e of results.exams; track e.id) {
+        <div class="card-box exam-result">
+          <div class="exam-head">
+            <div>
+              <h5><i class="bi bi-award"></i> {{ e.name }}</h5>
+              <span class="cell-sub">Published {{ utc(e.publishedAt) | date: 'd MMM y' }}</span>
+            </div>
+            @if (e.state === 'Ready') {
+              <button class="btn btn-sm btn-outline-primary" (click)="openCard(e)" [disabled]="cardBusy !== null">
+                @if (cardBusy === e.id) { <span class="spinner-border spinner-border-sm me-1"></span> } @else { <i class="bi bi-file-earmark-person"></i> }
+                Progress card
+              </button>
+            }
+          </div>
+          @if (e.state === 'FeesDue') {
+            <div class="fees-hold">
+              <i class="bi bi-lock"></i>
+              <span>{{ e.name }} results are ready. Please clear <strong>{{ e.feesDue | money }}</strong> of school fees to view them.
+                @if (!e.canPay) { Contact the school office to pay. }</span>
+              @if (e.canPay) { <a class="btn btn-sm btn-primary" routerLink="/parent/fees">Pay fees</a> }
+            </div>
+          } @else if (e.result; as r) {
+            <div class="exam-sum">
+              <div><span>Total</span><strong>{{ r.total }} / {{ r.maxTotal }}</strong></div>
+              <div><span>Percentage</span><strong>{{ r.percent }}%</strong></div>
+              <div><span>Grade</span><strong [class]="gradeClass(r.grade)">{{ r.grade }}</strong></div>
+              <div><span>GPA</span><strong>{{ r.gpa }}</strong></div>
+              @if (r.rank) { <div><span>Rank in class</span><strong>{{ r.rank }}</strong></div> }
+            </div>
+            <div class="exam-subjects">
+              @for (s of r.subjects; track s.subjectId) {
+                <div class="exam-subject">
+                  <span>{{ s.subject }}@if (!s.countsInTotal) { <small> (not in total)</small> }</span>
+                  @if (s.absent) { <span class="tag warn">Absent</span> }
+                  @else if (s.marks == null) { <span class="text-muted">—</span> }
+                  @else { <span class="got" [class.low]="s.failed">{{ s.marks }}/{{ s.maxMarks }}</span> <span [class]="gradeClass(s.grade)">{{ s.grade }}</span> }
+                </div>
+              }
+            </div>
+            @if (r.areas?.length) {
+              <div class="exam-areas">@for (a of r.areas; track a.areaId) { <span>{{ a.area }} <strong>{{ a.grade }}</strong></span> }</div>
+            }
+            @if (r.remark) { <div class="exam-remark"><i class="bi bi-chat-quote"></i> {{ r.remark }} <small>— Class teacher</small></div> }
+          } @else {
+            <div class="status muted"><i class="bi bi-hourglass-split"></i> Result not ready: some marks are still to come. Please ask the class teacher.</div>
+          }
+        </div>
+      } @empty {
+        <p class="text-muted">No results yet. You'll see them here when the school publishes them.</p>
+      }
+    }
+  }
+
   @if (view === 'notes') {
     <div class="d-flex gap-2 mb-3">
       <button class="btn btn-outline-danger" (click)="openNote('Absence')"><i class="bi bi-thermometer-half"></i> Report absence</button>
@@ -128,7 +226,7 @@
 
       <!-- Daily report -->
       <div class="card-box report">
-        <h5><i class="bi bi-journal-heart"></i> Daily report</h5>
+        <h5><i class="bi bi-journal-richtext"></i> Daily report</h5>
         @if (!data.report) {
           <div class="status muted"><i class="bi bi-clock"></i> {{ isToday ? 'The teacher sends it at the end of the day.' : 'No report for this day.' }}</div>
         } @else {

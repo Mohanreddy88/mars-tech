@@ -1,0 +1,26 @@
+.day-nav { display: flex; align-items: center; gap: 6px; app-date-input { width: 160px; } }
+.weekday { font-size: 14px; }
+.right { display: inline-flex; gap: 8px; margin-left: auto; }
+.link { border: 0; background: none; padding: 0; font-size: 12.5px; color: var(--area, #2563eb); text-decoration: underline; }
+.closing {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 18px; border-radius: 14px; margin-bottom: 16px; font-size: 14px; background: #ecfdf3; color: #14532d;
+  &.off { background: #fff7e6; color: #7c2d12; }
+  &.plain { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 2px 8px rgba(15, 23, 42, .04); }
+}
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+@media (max-width: 420px) { .two { grid-template-columns: 1fr; } }
+.card-box {
+  background: #fff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 2px 8px rgba(15, 23, 42, .04); min-width: 0;
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; h5 { margin: 0; font-size: 15.5px; font-weight: 700; } strong { font-size: 16px; } }
+  .in { color: #15803d; } .out { color: #b45309; }
+}
+.none { color: #64748b; font-size: 13.5px; margin: 8px 0 0; }
+.lines {
+  list-style: none; margin: 0; padding: 0;
+  li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #f1f5f9; font-size: 14px; }
+  .what { flex: 1; min-width: 0; .t { display: block; font-weight: 600; overflow-wrap: anywhere; } .cell-sub { display: block; } }
+  .how { font-size: 12.5px; color: #475569; white-space: nowrap; } strong { white-space: nowrap; }
+}
+.ways { font-size: 14px; th, td { padding: 7px 4px; &:not(:first-child) { text-align: right; } } }
+.sum { display: flex; justify-content: space-between; background: #f8fafc; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
+.hint { font-size: 12.5px; color: #64748b; }

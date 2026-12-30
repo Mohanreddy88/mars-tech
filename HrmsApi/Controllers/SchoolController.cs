@@ -60,9 +60,30 @@ public class SchoolController : ControllerBase
                 .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
                 .Select(c => new { c.Id, c.Name }).ToListAsync()).Cast<object>().ToList();
 
+        // Homework is switched on per school; teachers who only take a subject may give it too
+        var teaches = enabled && !me.IsParent && (await TeachingAccess.LoadAsync(_db, me)).Any;
+        var homework = enabled && company.HomeworkEnabled && (me.IsParent || teaches);
+        // Marks entry (India): the office, class teachers, and subject teachers for their own subjects
+        var india = Countries.For(company.Country).Code == Countries.IndiaCode;
+        var marks = teaches && india;
+        // Admission enquiries (India): admins, and staff the school chose (e.g. the receptionist)
+        var enquiries = enabled && india && await Enquiries.MayUseAsync(_db, me);
+        // Expenses (India): admins, and staff the school chose
+        var expenses = enabled && india && await Expenses.MayUseAsync(_db, me);
+        // School bus (India): a driver or attendant with today's trips to mark; a parent's children who take the bus
+        var busTrips = enabled && india && company.BusAttendanceEnabled && me.EmployeeId is { } eid && await Transport.RoutesOf(_db, eid).AnyAsync();
+        var busChildIds = enabled && india && me.IsParent
+            ? await _db.StudentTransports.Where(t => me.ChildIds.Contains(t.StudentId)).Select(t => t.StudentId).ToListAsync() : new List<int>();
+
         return Ok(new
         {
             enabled,
+            homework,
+            marks,
+            enquiries,
+            expenses,
+            busTrips,
+            busChildIds,
             userId    = me.UserId,
             name      = me.Name,
             isAdmin   = me.IsAdmin,
@@ -72,8 +93,9 @@ public class SchoolController : ControllerBase
             children,
             // The School menu for this company's country (empty when it doesn't apply to this login)
             menu = !enabled ? Array.Empty<SchoolMenuItem>()
-                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country)
-                 : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country)
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework)
+                 : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country, homework)
+                 : teaches ? SchoolMenu.ForSubjectTeacher(homework, marks)
                  : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),
             // The school's contact details (Company Settings), for the parent app's "School" page
             school = new
@@ -548,6 +570,10 @@ public class SchoolController : ControllerBase
         var s = new Student();
         ApplyStudent(s, req);
         _db.Students.Add(s);
+        // Admitted from an enquiry (School → Enquiries → Admit): it closes together with the child's record
+        if (india && req.EnquiryId != null
+            && await _db.Enquiries.FirstOrDefaultAsync(e => e.Id == req.EnquiryId && e.Status != Enquiry.Admitted) is { } enquiry)
+            EnquiriesController.Admitted(_db, enquiry, s, (await SchoolViewer.LoadAsync(_db, User))?.Name ?? User.Identity?.Name ?? "Office");
         await _db.SaveChangesAsync();
         if (req.Admission != null)
         {
@@ -892,6 +918,8 @@ public class StudentRequest
     [StringLength(200)] public string? ClassChangeReason { get; set; }
     /// <summary>New child (India): send the "admission confirmed" WhatsApp to the parents. Null = yes (older apps).</summary>
     public bool? NotifyParents { get; set; }
+    /// <summary>New child (India): the enquiry this admission comes from; it becomes Admitted.</summary>
+    public int? EnquiryId { get; set; }
 }
 
 public class StudentDto

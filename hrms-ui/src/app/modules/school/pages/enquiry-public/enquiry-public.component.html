@@ -1,0 +1,54 @@
+@let brand = branding$ | async;
+<div class="page" [style.--brand]="brand?.brandColor || '#1e3a8a'">
+  <header>
+    @if (brand?.logoUrl) { <img [src]="brand!.logoUrl" alt="" /> }
+    <h1>{{ info?.schoolName ?? brand?.displayName }}</h1>
+    <p>Admission enquiry</p>
+  </header>
+  <main>
+    @if (loading) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+    @else if (closed) {
+      <div class="message"><i class="bi bi-info-circle"></i><p>{{ closed }}</p>@if (closedPhone) { <a [href]="'tel:' + closedPhone">{{ phone(closedPhone) }}</a> }</div>
+    } @else if (sent) {
+      <div class="message ok"><i class="bi bi-check-circle"></i><h2>Thank you</h2><p>Your enquiry has reached the school. We will call you soon.</p>
+        @if (info?.phone) { <p>School phone: <a [href]="'tel:' + info!.phone">{{ phone(info!.phone) }}</a></p> }</div>
+    } @else if (info) {
+      <form (ngSubmit)="send()">
+        <label for="p-name">Your name</label>
+        <input id="p-name" name="name" type="text" maxlength="150" autocomplete="name" [(ngModel)]="f.parentName" />
+        <label for="p-rel">You are the child's</label>
+        <select id="p-rel" name="rel" [(ngModel)]="f.relation">@for (r of info.relations; track r) { <option [value]="r">{{ r.toLowerCase() }}</option> }</select>
+        <label for="p-mobile">Mobile number</label>
+        <app-phone-input inputId="p-mobile" name="mobile" [(ngModel)]="f.mobile" />
+        @if (info.branches.length > 1) {
+          <label for="p-branch">Branch</label>
+          <select id="p-branch" name="branch" [(ngModel)]="f.branchId" (ngModelChange)="branchChanged()"><option [ngValue]="null" disabled>Choose</option>@for (b of info.branches; track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }</select>
+        }
+        <div class="two">
+          <div><label for="p-class">Class wanted</label>
+            <select id="p-class" name="cls" [(ngModel)]="f.classWanted" [disabled]="branched && !f.branchId"><option value="" disabled>Choose</option>@for (c of classes; track c) { <option [value]="c">{{ c }}</option> }</select></div>
+          <div><label for="p-year">For the year</label>
+            <select id="p-year" name="year" [(ngModel)]="f.forYear">@for (y of info.years; track y) { <option [value]="y">{{ y }}</option> }</select></div>
+        </div>
+
+        <h2>More details <small>(optional)</small></h2>
+        <label for="p-child">Child's name</label>
+        <input id="p-child" name="child" type="text" maxlength="150" autocomplete="off" [(ngModel)]="f.childName" />
+        <label for="p-dob">Child's date of birth</label>
+        <app-date-input inputId="p-dob" name="dob" [(ngModel)]="f.dateOfBirth" [max]="today" />
+        <label for="p-school">Present school</label>
+        <input id="p-school" name="school" type="text" maxlength="200" autocomplete="off" [(ngModel)]="f.presentSchool" />
+        <label for="p-source">How did you hear about us?</label>
+        <select id="p-source" name="source" [(ngModel)]="f.source"><option [ngValue]="null">Choose</option>@for (s of info.sources; track s) { <option [ngValue]="s">{{ s }}</option> }</select>
+        <label for="p-notes">Your question</label>
+        <textarea id="p-notes" name="notes" rows="3" maxlength="1000" [(ngModel)]="f.notes"></textarea>
+        <!-- Hidden from people; bots fill it in -->
+        <div class="hp" aria-hidden="true"><label for="p-web">Website</label><input id="p-web" name="website" type="text" tabindex="-1" autocomplete="off" [(ngModel)]="f.website" /></div>
+
+        @if (error) { <div class="problem" role="alert">{{ error }}</div> }
+        <button type="submit" class="send" [disabled]="sending">@if (sending) { <span class="spinner-border spinner-border-sm"></span> } Send enquiry</button>
+        <p class="small">The school uses these details only to contact you about admission. <a routerLink="/privacy" target="_blank">Privacy</a></p>
+      </form>
+    }
+  </main>
+</div>
