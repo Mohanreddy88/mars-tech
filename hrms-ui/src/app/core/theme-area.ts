@@ -15,6 +15,8 @@ const AREAS: [prefix: string, area: string][] = [
   ['/school/my-timetable', 'timetable'],
   ['/school/homework', 'timetable'],
   ['/school/transport', 'transport'],
+  ['/school/library', 'library'],
+  ['/school/library-books', 'library'],
   ['/school/messages', 'comms'],
   ['/school/announcements', 'comms'],
   ['/school/stories', 'comms'],

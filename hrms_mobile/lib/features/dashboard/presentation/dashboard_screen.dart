@@ -114,6 +114,10 @@ class _DashboardBody extends ConsumerWidget {
             HomeTile('Enquiries', Icons.phone_callback_outlined, TileColors.messages, () => open(Routes.schoolEnquiries)),
           if (me?.expenses == true)
             HomeTile('Expenses', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolExpenses)),
+          if (me?.library == true)
+            HomeTile('Library', Icons.local_library_outlined, TileColors.help, () => open(Routes.schoolLibrary)),
+          if (me?.libraryBooks == true && me?.isAdmin != true)
+            HomeTile('My library books', Icons.auto_stories_outlined, TileColors.office, () => open(Routes.schoolLibraryBooks)),
           // Takes a subject in the timetable without being named on a class
           if (!teacher && me?.homework == true)
             HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => open(Routes.schoolHomework)),

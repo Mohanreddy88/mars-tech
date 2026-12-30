@@ -89,6 +89,12 @@ their own, staff logins chosen in its Settings = `ExpenseStaff` add expenses and
 pending cheques and Razorpay test payments stay out. Any new way money comes in or goes out must be added there. A closed day (`DayBookClose`, optional, in order) never changes: later corrections
 become lines on the day they are noticed (`ForDate`); only the head office reopens, with a reason. Cash box per branch, starts with `DayBookStart`. Staff expense from `ExpenseNotifyFrom` (₹5,000) = notice to admins.
 App: add an expense + bill photo, the month's list, today's money; closing, reports, settings, corrections web only. Not an accounting system: no ledgers, GST, Tally, budgets; salaries aren't taken from payroll.
+Library (India; School → Library; `LibraryController` + `.Books` / `.Reports`, `api/school/library`, `Services/Library.cs`): OFF until `CompanySettings.LibraryEnabled` (Company Settings → School features).
+Admins, branch admins their own books, librarians chosen in its Settings = `LibraryStaff` (library only, no fees; `school/me` → `library`; `libraryBooks` = switched on). `LibraryBook` (title) → `LibraryCopy` (accession no. unique per
+branch, automatic or the school's own; In / Out / Lost / Damaged / Withdrawn, never deleted) → `LibraryLoan` (one open per copy). Rules in Settings (children 2 books / 7 days, staff 5 / 30, 1 renewal); over the limit or reserved = 400 with
+`confirm: true`, asks first. Label QR = `LIB:{copyId}`; ID cards are read by their "Adm No:" / "Staff No:" line. USB scanners press Enter after each line: `<app-scan-box>` gathers them, never ngModel there. Late = reminder only
+(`LibraryNotices`: day before, then when late), no fine. Lost / damaged with an amount waits for an admin (Lost books to bill) → ordinary `FeeInvoice`, category `Library`. TC screen lists open books; a child / employee with a book can't be deleted.
+Parents: child page → Library; staff + class teachers: `school/library-books`. App: give / take back with the camera (`code_scanner.dart`, `mobile_scanner`), books, own books; adding, import, labels, lost, stock check, reports, settings web only.
 School groups / branches (one web address, `Models/Branch.cs`, Master → Branches): `BranchId` on classes, children,
 parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddleware` sets `HrmsDbContext.BranchFilter`
 (branch admin = Admin login with `User.BranchId`, else header `X-Branch-Id` from the head office's selector); EF query

@@ -172,6 +172,7 @@ export class SidebarComponent implements OnInit {
     'registrations': { route: '/school/registrations', icon: 'bi-person-vcard' },
     'enquiries':     { route: '/school/enquiries',     icon: 'bi-telephone-inbound' },
     'transport':     { route: '/school/transport',     icon: 'bi-bus-front' },
+    'library':       { route: '/school/library',       icon: 'bi-book' },
     'pickup-people': { route: '/school/pickup-people', icon: 'bi-person-check' },
     'attendance':    { route: '/school/attendance',    icon: 'bi-calendar2-check' },
     'homework':      { route: '/school/homework',      icon: 'bi-journal-text' },

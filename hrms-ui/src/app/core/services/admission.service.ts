@@ -105,6 +105,8 @@ export interface TcInfo {
   classAtLeaving: string;
   /** Fees still unpaid on the child's invoices. */
   feesDue: number;
+  /** Library books the child still has. */
+  books?: { title: string; accessionNo: string }[];
   isActive: boolean;
   certificates: { id: number; tcNo: string; issueDate: string; leavingDate: string; reason: string; isCancelled: boolean; cancelReason: string | null }[];
 }

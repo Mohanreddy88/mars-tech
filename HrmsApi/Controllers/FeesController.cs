@@ -275,7 +275,7 @@ public class FeesController : ControllerBase
                 addOnIds = _db.StudentFeeAddOns.Where(a => a.StudentId == s.Id).Select(a => a.FeeItemId).ToList()
             }).ToListAsync();
         var already = await _db.FeeInvoices
-            .Where(i => i.Year == req.Year && i.Month == req.Month && i.Status != FeeInvoice.Void)
+            .Where(i => i.Year == req.Year && i.Month == req.Month && i.Status != FeeInvoice.Void && i.Category != FeeCategory.Library)
             .Select(i => i.StudentId).ToListAsync();
 
         // Families: children who share a parent (also through a brother or sister)

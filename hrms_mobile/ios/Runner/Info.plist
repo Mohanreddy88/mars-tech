@@ -67,7 +67,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Take photos for leave documents, daily reports, messages and payment slips.</string>
+	<string>Take photos for leave documents, daily reports, messages and payment slips, and scan library books and ID cards.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos for leave documents, daily reports, messages and payment slips.</string>
 </dict>

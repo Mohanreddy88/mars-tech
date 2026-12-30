@@ -9,7 +9,7 @@ public sealed record SchoolMenuItem(string Key, string Label);
 /// give them its own name ("Registrations" in Malaysia, "Admission" in India) and has pages of its
 /// own. Malaysia's lists are exactly the menu as it was before countries existed.
 /// Page keys: classes, timetable, registrations, pickup-people, attendance, announcements,
-/// stories, messages, fees, my-class, fees-master, fee-collection, academic-year, exams, marks, enquiries, transport and expenses (India), homework (schools that switched it on).
+/// stories, messages, fees, my-class, fees-master, fee-collection, academic-year, exams, marks, enquiries, transport, expenses and library (India), homework (schools that switched it on).
 /// Banners are set-up data, so the clients show them under Master (school companies only), not here.
 /// </summary>
 public static class SchoolMenu
@@ -72,8 +72,11 @@ public static class SchoolMenu
     private static readonly SchoolMenuItem HomeworkItem = new("homework", "Homework");
 
     /// <summary>The admin's School menu for a country (unknown country → Malaysia).</summary>
-    public static IReadOnlyList<SchoolMenuItem> ForAdmin(string? country, bool homework = false) =>
-        With(Countries.For(country).Code == Countries.IndiaCode ? IndiaAdmin : MalaysiaAdmin, homework);
+    public static IReadOnlyList<SchoolMenuItem> ForAdmin(string? country, bool homework = false, bool library = false)
+    {
+        var menu = With(Countries.For(country).Code == Countries.IndiaCode ? IndiaAdmin : MalaysiaAdmin, homework);
+        return library ? menu.Append(new("library", "Library")).ToList() : menu;
+    }
 
     /// <summary>A class teacher's School menu for a country (unknown country → Malaysia).</summary>
     public static IReadOnlyList<SchoolMenuItem> ForTeacher(string? country, bool homework = false) =>

@@ -117,7 +117,7 @@ export class FeeCollectionComponent implements OnInit, OnDestroy {
 
   /** Tuition and transport are collected by kind; each admission fee (registration, deposit…) on its own. */
   keyOf(m: DueMonth): PayFor {
-    if (m.category === 'Admission' || m.category === 'Deposit') return 'item:' + (m.kind ?? m.label);
+    if (m.category === 'Admission' || m.category === 'Deposit' || m.category === 'Library') return 'item:' + (m.kind ?? m.label);
     return m.category ?? 'Other';
   }
   private inPayFor(m: DueMonth): boolean { return this.payFor === 'All' || this.keyOf(m) === this.payFor; }

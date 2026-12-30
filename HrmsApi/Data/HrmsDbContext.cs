@@ -117,6 +117,14 @@ public class HrmsDbContext : DbContext
     public DbSet<DayBookStart>          DayBookStarts         => Set<DayBookStart>();
     public DbSet<DayBookLine>           DayBookLines          => Set<DayBookLine>();
     public DbSet<DayBookClose>          DayBookCloses         => Set<DayBookClose>();
+    public DbSet<LibraryCategory>       LibraryCategories     => Set<LibraryCategory>();
+    public DbSet<LibraryBook>           LibraryBooks          => Set<LibraryBook>();
+    public DbSet<LibraryCopy>           LibraryCopies         => Set<LibraryCopy>();
+    public DbSet<LibraryLoan>           LibraryLoans          => Set<LibraryLoan>();
+    public DbSet<LibraryReservation>    LibraryReservations   => Set<LibraryReservation>();
+    public DbSet<LibraryStockCheck>     LibraryStockChecks    => Set<LibraryStockCheck>();
+    public DbSet<LibraryStockCopy>      LibraryStockCopies    => Set<LibraryStockCopy>();
+    public DbSet<LibraryStaff>          LibraryStaff          => Set<LibraryStaff>();
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
@@ -855,6 +863,7 @@ public class HrmsDbContext : DbContext
         });
         ConfigureTransport(modelBuilder);
         ConfigureDayBook(modelBuilder);
+        ConfigureLibrary(modelBuilder);
     }
 
     private static void ConfigureTransport(ModelBuilder modelBuilder)
@@ -927,6 +936,98 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => new { x.TripId, x.StudentId }).IsUnique();
             e.HasOne(x => x.Trip).WithMany(t => t.Children).HasForeignKey(x => x.TripId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureLibrary(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LibraryCategory>(e =>
+        {
+            e.ToTable("LibraryCategories");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+        modelBuilder.Entity<LibraryBook>(e =>
+        {
+            e.ToTable("LibraryBooks");
+            e.Property(x => x.Title).IsRequired().HasMaxLength(200);
+            e.Property(x => x.Author).HasMaxLength(150);
+            e.Property(x => x.Publisher).HasMaxLength(150);
+            e.Property(x => x.Subject).HasMaxLength(60);
+            e.Property(x => x.Language).HasMaxLength(30);
+            e.Property(x => x.ClassLevel).HasMaxLength(40);
+            e.Property(x => x.Isbn).HasMaxLength(20);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.Shelf).HasMaxLength(40);
+            e.HasIndex(x => x.Title);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);   // used ones can only be switched off
+        });
+        modelBuilder.Entity<LibraryCopy>(e =>
+        {
+            e.ToTable("LibraryCopies");
+            e.Property(x => x.AccessionNo).IsRequired().HasMaxLength(30);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10).IsConcurrencyToken();
+            e.Property(x => x.AddedOn).HasColumnType("date");
+            e.Property(x => x.Note).HasMaxLength(300);
+            // Also when the school has no branches (BranchId null)
+            e.HasIndex(x => new { x.BranchId, x.AccessionNo }).IsUnique().HasFilter(null).AreNullsDistinct(false);
+            e.HasOne(x => x.Book).WithMany(b => b.Copies).HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<LibraryLoan>(e =>
+        {
+            e.ToTable("LibraryLoans");
+            e.Property(x => x.PersonName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.GivenOn).HasColumnType("date");
+            e.Property(x => x.DueOn).HasColumnType("date");
+            e.Property(x => x.ClosedOn).HasColumnType("date");
+            e.Property(x => x.Outcome).HasMaxLength(10);
+            e.Property(x => x.GivenByName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.ClosedByName).HasMaxLength(150);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Charge).HasPrecision(10, 2);
+            // Two admins billing the same book at once: only the first one makes an invoice
+            e.Property(x => x.ChargeStatus).HasMaxLength(10).IsConcurrencyToken();
+            // A copy is with one person at a time
+            e.HasIndex(x => x.CopyId).IsUnique().HasFilter("\"ClosedOn\" IS NULL");
+            e.HasIndex(x => x.ClosedOn);
+            e.HasIndex(x => x.InvoiceId);   // no FK: invoices have their own life
+            e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.Restrict);
+            // The name stays when the child or staff member is removed (refused while they still have a book)
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<LibraryReservation>(e =>
+        {
+            e.ToTable("LibraryReservations");
+            e.Property(x => x.PersonName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10);
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.BookId, x.Status });
+            e.HasOne(x => x.Book).WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<LibraryStockCheck>(e =>
+        {
+            e.ToTable("LibraryStockChecks");
+            e.Property(x => x.StartedOn).HasColumnType("date");
+            e.Property(x => x.FinishedOn).HasColumnType("date");
+            e.Property(x => x.StartedBy).IsRequired().HasMaxLength(150);
+            e.Property(x => x.FinishedBy).HasMaxLength(150);
+        });
+        modelBuilder.Entity<LibraryStockCopy>(e =>
+        {
+            e.ToTable("LibraryStockCopies");
+            e.HasKey(x => new { x.CheckId, x.CopyId });
+            e.HasOne(x => x.Check).WithMany(c => c.Copies).HasForeignKey(x => x.CheckId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<LibraryStaff>(e =>
+        {
+            e.ToTable("LibraryStaff");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 
@@ -1647,6 +1748,9 @@ public class HrmsDbContext : DbContext
         b.Entity<DayBookStart>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<DayBookLine>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<DayBookClose>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LibraryBook>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LibraryCopy>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LibraryStockCheck>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
 
         // ── What a branch-limited request sees ──
         // Classes and children of the branch
@@ -1698,6 +1802,13 @@ public class HrmsDbContext : DbContext
         b.Entity<DayBookStart>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<DayBookLine>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<DayBookClose>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        // Library: every branch has its own books
+        b.Entity<LibraryBook>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<LibraryCopy>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<LibraryLoan>().HasQueryFilter(x => BranchFilter == null || x.Copy.BranchId == BranchFilter);
+        b.Entity<LibraryReservation>().HasQueryFilter(x => BranchFilter == null || x.Book.BranchId == BranchFilter);
+        b.Entity<LibraryStockCheck>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<LibraryStockCopy>().HasQueryFilter(x => BranchFilter == null || x.Check.BranchId == BranchFilter);
         // Everything kept per class
         b.Entity<ExamPublication>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);

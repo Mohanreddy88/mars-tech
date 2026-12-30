@@ -184,7 +184,7 @@ public class FeeCollectionController : ControllerBase
 
     private static int CategoryOrder(string c) => c switch
     {
-        FeeCategory.Tuition => 0, FeeCategory.Transport => 1, FeeCategory.Admission => 2, FeeCategory.Deposit => 3, _ => 4
+        FeeCategory.Tuition => 0, FeeCategory.Transport => 1, FeeCategory.Admission => 2, FeeCategory.Deposit => 3, FeeCategory.Library => 4, _ => 5
     };
 
     /// <summary>GET /api/school/fee-collection/students/{id} — the student, every month still due (also months ahead already generated), advance, recent receipts.</summary>

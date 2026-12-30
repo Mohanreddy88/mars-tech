@@ -223,6 +223,8 @@ public sealed class SchoolDayService : BackgroundService
         await EnquiryNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
         // School transport (India): bus papers and licences about to end
         await TransportNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
+        // Library (India): books due tomorrow and late ones
+        await LibraryNotices.RunAsync(db, sp.GetRequiredService<IPushService>(), sp.GetRequiredService<IChatNotifier>(), DateTime.UtcNow);
         // Day book (India): receipts cancelled or payments removed since the last look
         await DayBook.SyncAsync(db);
         // Fees Master (India): this month's automatic fees, once a day
