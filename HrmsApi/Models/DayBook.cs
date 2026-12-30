@@ -87,7 +87,7 @@ public class DayBookStart
 /// </summary>
 public class DayBookLine
 {
-    public const string Fees = "Fees", Online = "Online", Income = "Income", Expense = "Expense", Refund = "Refund", Transfer = "Transfer";
+    public const string Fees = "Fees", Online = "Online", Income = "Income", Expense = "Expense", Refund = "Refund", Transfer = "Transfer", Store = "Store";
 
     public int       Id         { get; set; }
     public int?      BranchId   { get; set; }

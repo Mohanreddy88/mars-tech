@@ -68,7 +68,7 @@ export class DayBookComponent implements OnChanges {
     const x = new Date(this.date + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + days);
     this.date = x.toISOString().slice(0, 10); this.load();
   }
-  kindText(l: DayLine): string { return { Fees: 'Fees', Online: 'Online fees', Income: 'Money in', Expense: 'Expense', Refund: 'Deposit', Transfer: 'Bank' }[l.kind]; }
+  kindText(l: DayLine): string { return { Fees: 'Fees', Online: 'Online fees', Income: 'Money in', Expense: 'Expense', Refund: 'Deposit', Transfer: 'Bank', Store: 'School store' }[l.kind]; }
   branchName(list: NamedId[], id: number | null): string { return list.find(b => b.id === id)?.name ?? ''; }
 
   // ── Start ──

@@ -73,6 +73,9 @@ public class SchoolController : ControllerBase
         // Library (India), when switched on: who runs it; everyone else sees their own (children's) books
         var hasLibrary = enabled && india && company.LibraryEnabled;
         var library = hasLibrary && await Library.MayRunAsync(_db, me);
+        // School store (India), when switched on: who runs it; parents see what their child bought
+        var hasStore = enabled && india && company.StoreEnabled;
+        var store = hasStore && await Store.MayRunAsync(_db, me);
         // School bus (India): a driver or attendant with today's trips to mark; a parent's children who take the bus
         var busTrips = enabled && india && company.BusAttendanceEnabled && me.EmployeeId is { } eid && await Transport.RoutesOf(_db, eid).AnyAsync();
         var busChildIds = enabled && india && me.IsParent
@@ -87,6 +90,8 @@ public class SchoolController : ControllerBase
             expenses,
             library,
             libraryBooks = hasLibrary,
+            store,
+            storeBought = hasStore,
             busTrips,
             busChildIds,
             userId    = me.UserId,
@@ -98,7 +103,7 @@ public class SchoolController : ControllerBase
             children,
             // The School menu for this company's country (empty when it doesn't apply to this login)
             menu = !enabled ? Array.Empty<SchoolMenuItem>()
-                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework, library)
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework, library, store)
                  : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country, homework)
                  : teaches ? SchoolMenu.ForSubjectTeacher(homework, marks)
                  : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),
@@ -669,6 +674,8 @@ public class SchoolController : ControllerBase
 
         if (await _db.LibraryLoans.AnyAsync(l => l.StudentId == id && l.ClosedOn == null))
             return BadRequest(new { message = $"{s.FullName} still has a library book. Take it back first." });
+        if (await _db.StoreSaleLines.AnyAsync(l => l.Sale.StudentId == id && l.Waiting > 0 && l.Sale.Status == StoreSale.Active))
+            return BadRequest(new { message = $"{s.FullName} paid for something in the school store that isn't given yet. Give it or take it back first." });
 
         var hasDocuments = await _db.StudentDocuments.AnyAsync(d => d.StudentId == id);
         _db.Students.Remove(s);

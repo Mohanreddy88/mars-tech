@@ -12,8 +12,8 @@ namespace HrmsApi.Models;
 /// <summary>What an invoice is for, so tuition and transport are collected (and receipted) separately.</summary>
 public static class FeeCategory
 {
-    /// <summary>Library: a lost or damaged book. Admission: a one-time fee at admission (registration, prospectus); Deposit: the refundable caution deposit. One invoice each.</summary>
-    public const string Tuition = "Tuition", Transport = "Transport", Admission = "Admission", Deposit = "Deposit", Library = "Library";
+    /// <summary>Library: a lost or damaged book. Store: things bought in the school store. Admission: a one-time fee at admission (registration, prospectus); Deposit: the refundable caution deposit. One invoice each.</summary>
+    public const string Tuition = "Tuition", Transport = "Transport", Admission = "Admission", Deposit = "Deposit", Library = "Library", Store = "Store";
 
     /// <summary>"Tuition fee", "Transport fee", else the invoice's own name ("Registration fee") — what a receipt says was paid for.</summary>
     public static string Label(FeeInvoice i) => i.Category switch
@@ -22,6 +22,7 @@ public static class FeeCategory
         Transport => "Transport fee",
         Admission or Deposit => i.Title is { } t && t.LastIndexOf(" (", StringComparison.Ordinal) is var k and > 0 ? t[..k] : i.Title ?? "Admission fee",
         Library   => "Library book",
+        Store     => "School store",
         _         => "Monthly fees"
     };
     /// <summary>Categories paid in terms (the others are one invoice).</summary>

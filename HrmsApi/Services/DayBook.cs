@@ -50,7 +50,7 @@ public static class Expenses
 }
 
 /// <summary>
-/// The day book (India). Its lines are worked out from fee receipts, online payments, deposit refunds and
+/// The day book (India). Its lines are worked out from fee receipts, online payments, deposit refunds, the school store and
 /// <see cref="MoneyEntry"/>, and compared with what is written already (<see cref="SyncAsync"/>), so cancelling a receipt or
 /// removing a payment anywhere in the app shows here by itself. Days up to the last closed one are never touched: what changed
 /// since is written on the day it is noticed (the 2-minute run).
@@ -225,6 +225,12 @@ public static class DayBook
                      .Select(d => new { d.Id, d.Amount, d.RefundMethod, d.RefundedOn, d.SettledByName, d.Student.BranchId, d.Student.FullName }).ToListAsync())
             list.Add(new($"D{d.Id}|{d.RefundMethod}", d.BranchId, d.RefundedOn!.Value, -d.Amount, d.RefundMethod!, DayBookLine.Refund, $"Deposit returned: {d.FullName}", null, null, d.SettledByName ?? ""));
 
+        // School store: money taken and given back there (what is added to a child's fees comes with the fee receipts)
+        foreach (var p in await db.StorePayments.AsNoTracking().Where(p => p.Status == StoreSale.Active && p.Date >= from)
+                     .Select(p => new { p.Id, p.Amount, p.Method, p.Date, p.ByName, p.BranchId, p.Sale.PersonName, p.Sale.ClassName, p.Sale.SaleNo }).ToListAsync())
+            list.Add(new($"S{p.Id}|{p.Method}", p.BranchId, p.Date, p.Amount, p.Method, DayBookLine.Store,
+                (p.Amount < 0 ? "School store, returned: " : "School store: ") + Child(p.PersonName, p.ClassName), p.SaleNo, null, p.ByName));
+
         foreach (var m in await db.MoneyEntries.AsNoTracking().Include(m => m.Type).Where(m => m.Status == MoneyEntry.Active && m.Date >= from).ToListAsync())
         {
             var title = string.Join(" · ", new[] { m.Type?.Name, m.Party }.Where(v => !string.IsNullOrWhiteSpace(v)));
@@ -285,9 +291,10 @@ public static class DayBook
         var entries = await db.MoneyEntries.GroupBy(r => r.Status).Select(g => new { g.Key, n = g.Count(), max = g.Max(x => x.Id) }).OrderBy(g => g.Key).ToListAsync();
         var online = await db.OnlinePayments.CountAsync(o => o.FeeReceiptId != null);
         var refunds = await db.StudentDeposits.CountAsync(d => d.RefundMethod != null);
+        var store = await db.StorePayments.GroupBy(p => p.Status).Select(g => new { g.Key, n = g.Count(), max = g.Max(x => x.Id) }).OrderBy(g => g.Key).ToListAsync();
         var closes = await db.DayBookCloses.GroupBy(c => c.ReopenedAt == null).Select(g => new { g.Key, n = g.Count() }).OrderBy(g => g.Key).ToListAsync();
         var starts = await db.DayBookStarts.MaxAsync(s => (DateTime?)s.UpdatedAt);
-        return $"{payments}|{string.Join(',', receipts)}|{string.Join(',', entries)}|{online}|{refunds}|{string.Join(',', closes)}|{starts:O}";
+        return $"{payments}|{string.Join(',', receipts)}|{string.Join(',', entries)}|{online}|{refunds}|{string.Join(',', store)}|{string.Join(',', closes)}|{starts:O}";
     }
 
     private static string? DbKey(HrmsDbContext db) => db.Database.IsRelational() ? db.Database.GetConnectionString() : null;

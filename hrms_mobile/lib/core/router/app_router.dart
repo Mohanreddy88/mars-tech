@@ -66,6 +66,7 @@ import '../../features/school/presentation/enquiries_screen.dart';
 import '../../features/school/presentation/expenses_screens.dart';
 import '../../features/school/presentation/homework_screen.dart';
 import '../../features/school/presentation/library_screens.dart';
+import '../../features/school/presentation/store_screens.dart';
 import '../../features/school/presentation/parent_home_screen.dart';
 import '../../features/school/presentation/parent_screens.dart';
 import '../../features/school/presentation/parent_account_screen.dart';
@@ -158,6 +159,9 @@ class Routes {
   static const schoolLibrary = '/school/library';
   static const schoolLibraryBooks = '/school/library-books';
   static const schoolChildLibrary = '/school/child-library';
+  /// School store (India): the store staff's counter, and what was bought for a parent's child.
+  static const schoolStore = '/school/store';
+  static const schoolChildStore = '/school/child-store';
   static const schoolParents = '/school/parents';
   static const schoolFamilies = '/school/families';
   static const schoolPickupPeople = '/school/pickup-people';
@@ -193,7 +197,7 @@ class Routes {
       isTab(location) ? router.go(location) : router.push(location);
 
   /// Pages a parent login may open.
-  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolResults, schoolChildHomework, schoolChildBus, schoolChildLibrary, schoolStories, schoolTimetable, notifications, changePassword, assistant];
+  static const _parentPages = [parentHome, schoolChat, schoolChild, schoolResults, schoolChildHomework, schoolChildBus, schoolChildLibrary, schoolChildStore, schoolStories, schoolTimetable, notifications, changePassword, assistant];
   static const _adminSchool = [schoolFees, schoolInvoice, schoolClasses, schoolChildren, schoolParents, schoolFamilies, schoolPickupPeople, schoolBanners];
 
   /// The app screen for a page link from a notification (web paths, e.g. "/parent/fees",
@@ -207,6 +211,7 @@ class Routes {
       if (uri.queryParameters['view'] == 'results') return s.isParent ? '$schoolResults/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'bus') return s.isParent ? '$schoolChildBus/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'library') return s.isParent ? '$schoolChildLibrary/${p[2]}' : null;
+      if (uri.queryParameters['view'] == 'store') return s.isParent ? '$schoolChildStore/${p[2]}' : null;
       if (uri.queryParameters['view'] == 'homework') return s.isParent ? '$schoolChildHomework/${p[2]}' : null;
       return '$schoolChild/${p[2]}${date != null ? '?date=$date' : ''}';
     }
@@ -227,6 +232,8 @@ class Routes {
     }
     // A staff member added a large expense (admins)
     if (uri.path == '/school/expenses') return s.isAdmin ? '$schoolExpenses?tab=expenses' : null;
+    // Something in the school store is low
+    if (uri.path == '/school/store') return s.isParent ? null : '$schoolStore${uri.queryParameters['show'] == 'low' ? '?low=1' : ''}';
     // A staff member's own library book is due
     if (uri.path == '/school/library-books') return s.isParent ? null : schoolLibraryBooks;
     // "Chatbot AI answers stopped / work again" (admins)
@@ -346,6 +353,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.schoolExpenses,
         builder: (context, state) => ExpensesScreen(showList: state.uri.queryParameters['tab'] == 'expenses'),
+      ),
+      GoRoute(path: Routes.schoolStore, builder: (context, state) {
+        final low = state.uri.queryParameters['low'] == '1';
+        return StoreScreen(tab: low ? 2 : 0, low: low);
+      }),
+      GoRoute(
+        path: '${Routes.schoolChildStore}/:id',
+        builder: (context, state) => ChildStoreScreen(childId: int.parse(state.pathParameters['id']!)),
       ),
       GoRoute(path: Routes.schoolLibrary, builder: (context, state) => const LibraryScreen()),
       GoRoute(path: Routes.schoolLibraryBooks, builder: (context, state) => const MyLibraryScreen()),

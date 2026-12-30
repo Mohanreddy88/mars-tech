@@ -12,6 +12,8 @@ import { BusWaysComponent } from '../../components/bus-child/bus-ways.component'
 import { ToastService } from '../../../../core/services/toast.service';
 import { SchoolExtrasService, TimetableWeek } from '../../../../core/services/school-extras.service';
 import { LibraryService, ReaderBooks } from '../../../../core/services/library.service';
+import { StoreSale, StoreService } from '../../../../core/services/store.service';
+import { ChildStoreComponent } from '../../components/store/child-store.component';
 import { ReaderBooksComponent } from '../../components/library/reader-books.component';
 import { TimetableViewComponent } from '../../components/timetable-view/timetable-view.component';
 import { PhoneInputComponent } from '../../../../shared/components/phone-input/phone-input.component';
@@ -24,7 +26,7 @@ import { country } from '../../../../core/country';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
-type ChildView = 'today' | 'report' | 'attendance' | 'notes' | 'timetable' | 'homework' | 'bus' | 'library' | 'results';
+type ChildView = 'today' | 'report' | 'attendance' | 'notes' | 'timetable' | 'homework' | 'bus' | 'library' | 'store' | 'results';
 
 /**
  * Parent portal → one child's day: arrival and home time (who picked up), the teacher's daily
@@ -33,7 +35,7 @@ type ChildView = 'today' | 'report' | 'attendance' | 'notes' | 'timetable' | 'ho
 @Component({
   selector: 'app-parent-child',
   standalone: true,
-  imports: [BusWaysComponent, TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent, ReaderBooksComponent, MoneyPipe],
+  imports: [BusWaysComponent, TimeInputComponent, DateInputComponent, CommonModule, FormsModule, RouterModule, PhoneInputComponent, TimetableViewComponent, ReaderBooksComponent, ChildStoreComponent, MoneyPipe],
   templateUrl: './parent-child.component.html',
   styleUrls: ['../../school-shared.scss', './parent-child.component.scss']
 })
@@ -80,16 +82,31 @@ export class ParentChildComponent implements OnInit, OnDestroy {
     { key: 'homework', label: 'Homework', icon: 'bi-journal-text' },
     { key: 'bus', label: 'School bus', icon: 'bi-bus-front' },
     { key: 'library', label: 'Library', icon: 'bi-book' },
+    { key: 'store', label: 'School store', icon: 'bi-bag' },
     { key: 'results', label: 'Results', icon: 'bi-award' }
   ];
   /** Homework only when the school uses it; exam results exist for Indian schools only. */
   get views(): { key: ChildView; label: string; icon: string }[] {
-    return this.allViews.filter(v => v.key === 'homework' ? this.homeworkOn : v.key === 'library' ? this.libraryOn : v.key === 'bus' ? this.busChildIds.includes(this.childId)
+    return this.allViews.filter(v => v.key === 'homework' ? this.homeworkOn : v.key === 'library' ? this.libraryOn : v.key === 'store' ? this.storeOn : v.key === 'bus' ? this.busChildIds.includes(this.childId)
       : v.key !== 'results' || country().code === 'IN');
   }
 
   // ── Homework: due soon first, then earlier; the parent ticks what is done ──
   private homeworkApi = inject(HomeworkService);
+
+  // What was bought for the child at the school store
+  private storeApi = inject(StoreService);
+  storeOn = false;
+  store: StoreSale[] | null = null;
+  storeError = '';
+  private loadStore(): void {
+    const id = this.childId;
+    this.store = null; this.storeError = '';
+    this.storeApi.child(id).subscribe({
+      next: r => { if (id === this.childId) { this.store = r; this.cdr.markForCheck(); } },
+      error: err => { if (id === this.childId) { this.storeError = err?.error?.message ?? 'Could not load the school store.'; this.cdr.markForCheck(); } }
+    });
+  }
 
   // The library books the child has now and had before
   private libraryApi = inject(LibraryService);
@@ -190,6 +207,7 @@ export class ParentChildComponent implements OnInit, OnDestroy {
     if (v === 'homework') this.loadHomework();
     if (v === 'bus') this.loadBus();
     if (v === 'library') this.loadLibrary();
+    if (v === 'store') this.loadStore();
   }
 
   // ── Timetable (the child's class week, with today's "what we covered" notes) ──
@@ -271,7 +289,7 @@ export class ParentChildComponent implements OnInit, OnDestroy {
     const d = this.route.snapshot.queryParamMap.get('date');
     if (d) this.date = d.substring(0, 10);
     const v = this.route.snapshot.queryParamMap.get('view');
-    if (v === 'report' || v === 'attendance' || v === 'notes' || v === 'timetable' || v === 'homework' || v === 'bus' || v === 'library' || v === 'results') this.view = v;
+    if (v === 'report' || v === 'attendance' || v === 'notes' || v === 'timetable' || v === 'homework' || v === 'bus' || v === 'library' || v === 'store' || v === 'results') this.view = v;
 
     this.subs.add(this.school.liveDay$.subscribe(e => { if (e.studentId === this.childId) { this.load(true); this.loadRecent(); } }));
     this.subs.add(this.school.liveNote$.subscribe(e => { if (e.studentId === this.childId) this.loadNotes(); }));
@@ -279,9 +297,11 @@ export class ParentChildComponent implements OnInit, OnDestroy {
       this.children = me?.children ?? [];
       this.homeworkOn = !!me?.homework;
       this.libraryOn = !!me?.libraryBooks;
+      this.storeOn = !!me?.storeBought;
       this.busChildIds = me?.busChildIds ?? [];
       if (this.view === 'homework' && !this.homeworkOn) this.view = 'today';
       if (this.view === 'library' && !this.libraryOn) this.view = 'today';
+      if (this.view === 'store' && !this.storeOn) this.view = 'today';
       if (!this.childId && this.children.length) this.childId = this.children[0].id;
       if (this.view === 'bus' && !this.busChildIds.includes(this.childId)) this.view = 'today';
       this.load();
@@ -293,6 +313,7 @@ export class ParentChildComponent implements OnInit, OnDestroy {
       if (this.view === 'homework') this.loadHomework();
       if (this.view === 'bus') this.loadBus();
       if (this.view === 'library') this.loadLibrary();
+      if (this.view === 'store') this.loadStore();
     });
   }
 

@@ -97,6 +97,12 @@
     }
   }
 
+  @if (view === 'store') {
+    @if (storeError) { <div class="alert alert-danger py-2">{{ storeError }}</div> }
+    @else if (!store) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+    @else { <app-child-store [sales]="store" /> }
+  }
+
   @if (view === 'library') {
     @if (libraryError) { <div class="alert alert-danger py-2">{{ libraryError }}</div> }
     @else if (!library) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }

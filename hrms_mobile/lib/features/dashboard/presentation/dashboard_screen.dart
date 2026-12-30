@@ -114,6 +114,8 @@ class _DashboardBody extends ConsumerWidget {
             HomeTile('Enquiries', Icons.phone_callback_outlined, TileColors.messages, () => open(Routes.schoolEnquiries)),
           if (me?.expenses == true)
             HomeTile('Expenses', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolExpenses)),
+          if (me?.store == true)
+            HomeTile('School store', Icons.shopping_bag_outlined, TileColors.report, () => open(Routes.schoolStore)),
           if (me?.library == true)
             HomeTile('Library', Icons.local_library_outlined, TileColors.help, () => open(Routes.schoolLibrary)),
           if (me?.libraryBooks == true && me?.isAdmin != true)

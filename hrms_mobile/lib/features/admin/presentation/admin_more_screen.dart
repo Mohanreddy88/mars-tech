@@ -103,6 +103,8 @@ class AdminMoreScreen extends ConsumerWidget {
                     badge: unread),
                 HomeTile('Announce', Icons.campaign_outlined, TileColors.news, () => open(Routes.schoolAnnouncements)),
                 HomeTile('Fees', Icons.receipt_long_outlined, TileColors.fees, () => open(Routes.schoolFees), badge: claims),
+                if (me.store)
+                  HomeTile('School store', Icons.shopping_bag_outlined, TileColors.report, () => open(Routes.schoolStore)),
                 if (me.library)
                   HomeTile('Library', Icons.local_library_outlined, TileColors.help, () => open(Routes.schoolLibrary)),
                 if (me.homework)

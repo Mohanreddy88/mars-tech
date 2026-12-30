@@ -62,7 +62,10 @@ export interface StockState {
   earlier: { id: number; startedOn: string; finishedOn: string; finishedBy: string | null; seen: number; missing: number }[];
 }
 export interface StockScan { title: string; accessionNo: string; again: boolean; note: string | null; seen: number; missing: number; }
-export interface LibraryTable { heading: string; subtitle: string; columns: string[]; rows: (string | number | null)[][]; empty: string; }
+export interface LibraryTable { heading: string; subtitle: string; columns: string[]; rows: (string | number | null)[][]; empty: string;
+  /** The last row is the total. */
+  total?: boolean;
+}
 export type LibraryReport = 'out' | 'late' | 'register' | 'popular' | 'unread' | 'lost';
 export interface ReportFilter { from: string | null; to: string | null; classId: number | null; }
 export interface LibrarySettings { rules: LibraryRules; staff: { userId: number; name: string; chosen: boolean }[]; categories: LibraryCategory[]; }

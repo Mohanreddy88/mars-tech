@@ -125,6 +125,16 @@ public class HrmsDbContext : DbContext
     public DbSet<LibraryStockCheck>     LibraryStockChecks    => Set<LibraryStockCheck>();
     public DbSet<LibraryStockCopy>      LibraryStockCopies    => Set<LibraryStockCopy>();
     public DbSet<LibraryStaff>          LibraryStaff          => Set<LibraryStaff>();
+    public DbSet<StoreItem>             StoreItems            => Set<StoreItem>();
+    public DbSet<StoreSize>             StoreSizes            => Set<StoreSize>();
+    public DbSet<StoreSet>              StoreSets             => Set<StoreSet>();
+    public DbSet<StoreSale>             StoreSales            => Set<StoreSale>();
+    public DbSet<StoreSaleLine>         StoreSaleLines        => Set<StoreSaleLine>();
+    public DbSet<StorePayment>          StorePayments         => Set<StorePayment>();
+    public DbSet<StorePurchase>         StorePurchases        => Set<StorePurchase>();
+    public DbSet<StorePurchaseLine>     StorePurchaseLines    => Set<StorePurchaseLine>();
+    public DbSet<StoreMove>             StoreMoves            => Set<StoreMove>();
+    public DbSet<StoreStaff>            StoreStaff            => Set<StoreStaff>();
     public DbSet<BotFaq>                BotFaqs               => Set<BotFaq>();
     public DbSet<BotUnanswered>         BotUnansweredQuestions => Set<BotUnanswered>();
     public DbSet<BotAiUsage>            BotAiUsageLog         => Set<BotAiUsage>();
@@ -864,6 +874,7 @@ public class HrmsDbContext : DbContext
         ConfigureTransport(modelBuilder);
         ConfigureDayBook(modelBuilder);
         ConfigureLibrary(modelBuilder);
+        ConfigureStore(modelBuilder);
     }
 
     private static void ConfigureTransport(ModelBuilder modelBuilder)
@@ -1025,6 +1036,146 @@ public class HrmsDbContext : DbContext
         modelBuilder.Entity<LibraryStaff>(e =>
         {
             e.ToTable("LibraryStaff");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureStore(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<StoreItem>(e =>
+        {
+            e.ToTable("StoreItems");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Category).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.HasIndex(x => new { x.BranchId, x.Name });
+        });
+        modelBuilder.Entity<StoreSize>(e =>
+        {
+            e.ToTable("StoreSizes");
+            e.Property(x => x.Size).IsRequired().HasMaxLength(30);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.Cost).HasPrecision(12, 4);
+            // Two sales of the last one: the second is worked out again and finds none left
+            e.Property(x => x.Stock).IsConcurrencyToken();
+            e.HasIndex(x => new { x.ItemId, x.Size }).IsUnique();
+            e.HasOne(x => x.Item).WithMany(i => i.Sizes).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StoreSet>(e =>
+        {
+            e.ToTable("StoreSets");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+        });
+        modelBuilder.Entity<StoreSetLine>(e =>
+        {
+            e.ToTable("StoreSetLines");
+            e.HasOne(x => x.Set).WithMany(s => s.Lines).HasForeignKey(x => x.SetId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Item).WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StoreSetClass>(e =>
+        {
+            e.ToTable("StoreSetClasses");
+            e.HasKey(x => new { x.SetId, x.ClassId });
+            e.HasOne(x => x.Set).WithMany(s => s.Classes).HasForeignKey(x => x.SetId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Class).WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StoreSale>(e =>
+        {
+            e.ToTable("StoreSales");
+            e.Property(x => x.SaleNo).IsRequired().HasMaxLength(40);
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.PersonName).IsRequired().HasMaxLength(150);
+            e.Property(x => x.ClassName).HasMaxLength(100);
+            e.Property(x => x.Total).HasPrecision(12, 2);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10);
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.CancelledByName).HasMaxLength(150);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.ClientKey).HasMaxLength(40);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.SaleNo).IsUnique();
+            e.HasIndex(x => x.ClientKey).IsUnique();   // empty ones don't count
+            e.HasIndex(x => x.Date);
+            // The name stays when the child or staff member is removed
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StoreSaleLine>(e =>
+        {
+            e.ToTable("StoreSaleLines");
+            e.Property(x => x.ItemName).IsRequired().HasMaxLength(140);
+            e.Property(x => x.Price).HasPrecision(10, 2);
+            e.Property(x => x.FullPrice).HasPrecision(10, 2);
+            e.Property(x => x.Cost).HasPrecision(12, 4);
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.Ignore(x => x.Amount);
+            e.HasIndex(x => x.Date);
+            e.HasIndex(x => x.Waiting).HasFilter("\"Waiting\" > 0");
+            e.HasOne(x => x.Sale).WithMany(s => s.Lines).HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ReturnOf).WithMany().HasForeignKey(x => x.ReturnOfId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StorePayment>(e =>
+        {
+            e.ToTable("StorePayments");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Method).IsRequired().HasMaxLength(30);
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10);
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.Date);
+            e.HasOne(x => x.Sale).WithMany(s => s.Payments).HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<StorePurchase>(e =>
+        {
+            e.ToTable("StorePurchases");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Supplier).IsRequired().HasMaxLength(150);
+            e.Property(x => x.BillNo).HasMaxLength(50);
+            e.Property(x => x.Total).HasPrecision(12, 2);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.FileType).HasMaxLength(100);
+            e.Property(x => x.StoragePath).HasMaxLength(300);
+            e.Property(x => x.Status).IsRequired().HasMaxLength(10).IsConcurrencyToken();
+            e.Property(x => x.CancelReason).HasMaxLength(300);
+            e.Property(x => x.CancelledByName).HasMaxLength(150);
+            e.Property(x => x.CreatedByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => x.Date);
+            e.HasOne(x => x.Expense).WithMany().HasForeignKey(x => x.ExpenseId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StorePurchaseLine>(e =>
+        {
+            e.ToTable("StorePurchaseLines");
+            e.Property(x => x.Cost).HasPrecision(10, 2);
+            e.HasOne(x => x.Purchase).WithMany(p => p.Lines).HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StoreMove>(e =>
+        {
+            e.ToTable("StoreMoves");
+            e.Property(x => x.Date).HasColumnType("date");
+            e.Property(x => x.Kind).IsRequired().HasMaxLength(10);
+            e.Property(x => x.Cost).HasPrecision(12, 4);
+            e.Property(x => x.Party).HasMaxLength(150);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.ByName).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.SizeId, x.Id });
+            e.HasIndex(x => new { x.Kind, x.Date });
+            e.HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Purchase).WithMany().HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StoreStaff>(e =>
+        {
+            e.ToTable("StoreStaff");
             e.HasKey(x => x.UserId);
             e.Property(x => x.UserId).ValueGeneratedNever();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -1751,6 +1902,13 @@ public class HrmsDbContext : DbContext
         b.Entity<LibraryBook>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LibraryCopy>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LibraryStockCheck>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StoreItem>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StoreSize>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StoreSet>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StoreSale>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StorePayment>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StorePurchase>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<StoreMove>().HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
 
         // ── What a branch-limited request sees ──
         // Classes and children of the branch
@@ -1809,6 +1967,18 @@ public class HrmsDbContext : DbContext
         b.Entity<LibraryReservation>().HasQueryFilter(x => BranchFilter == null || x.Book.BranchId == BranchFilter);
         b.Entity<LibraryStockCheck>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         b.Entity<LibraryStockCopy>().HasQueryFilter(x => BranchFilter == null || x.Check.BranchId == BranchFilter);
+        // School store: every branch has its own items, stock and sales
+        b.Entity<StoreItem>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StoreSize>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StoreSet>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StoreSetLine>().HasQueryFilter(x => BranchFilter == null || x.Set.BranchId == BranchFilter);
+        b.Entity<StoreSetClass>().HasQueryFilter(x => BranchFilter == null || x.Set.BranchId == BranchFilter);
+        b.Entity<StoreSale>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StoreSaleLine>().HasQueryFilter(x => BranchFilter == null || x.Sale.BranchId == BranchFilter);
+        b.Entity<StorePayment>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StorePurchase>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
+        b.Entity<StorePurchaseLine>().HasQueryFilter(x => BranchFilter == null || x.Purchase.BranchId == BranchFilter);
+        b.Entity<StoreMove>().HasQueryFilter(x => BranchFilter == null || x.BranchId == BranchFilter);
         // Everything kept per class
         b.Entity<ExamPublication>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);
         b.Entity<SchoolClassTeacher>().HasQueryFilter(x => BranchFilter == null || x.Class.BranchId == BranchFilter);

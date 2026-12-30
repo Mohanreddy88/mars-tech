@@ -124,6 +124,9 @@ public class CompanySettings
     /// <summary>School date the library's due and late notices were last sent.</summary>
     public DateTime? LibraryNoticeOn { get; set; }
 
+    /// <summary>School store (India): uniforms, books and stationery. Off until switched on (Company Settings → School features).</summary>
+    public bool StoreEnabled { get; set; }
+
     /// <summary>
     /// Help chatbot answers with AI (Claude) when the server has an API key: personal questions
     /// ("how much do I owe?") and anything the FAQ list can't answer. Off = FAQ answers only.

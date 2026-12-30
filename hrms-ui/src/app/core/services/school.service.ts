@@ -36,6 +36,10 @@ export interface SchoolMe {
   library?: boolean;
   /** India: the library is switched on; everyone sees their own (children's) books. */
   libraryBooks?: boolean;
+  /** India: this login runs the school store (admins, and staff the school chose). */
+  store?: boolean;
+  /** India: the school store is switched on; parents see what was bought for their child. */
+  storeBought?: boolean;
   /** India: this login is a driver or attendant who marks bus trips (in the phone app). */
   busTrips?: boolean;
   /** India: the parent's children who take the school bus. */

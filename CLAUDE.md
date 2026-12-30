@@ -95,6 +95,12 @@ branch, automatic or the school's own; In / Out / Lost / Damaged / Withdrawn, ne
 `confirm: true`, asks first. Label QR = `LIB:{copyId}`; ID cards are read by their "Adm No:" / "Staff No:" line. USB scanners press Enter after each line: `<app-scan-box>` gathers them, never ngModel there. Late = reminder only
 (`LibraryNotices`: day before, then when late), no fine. Lost / damaged with an amount waits for an admin (Lost books to bill) → ordinary `FeeInvoice`, category `Library`. TC screen lists open books; a child / employee with a book can't be deleted.
 Parents: child page → Library; staff + class teachers: `school/library-books`. App: give / take back with the camera (`code_scanner.dart`, `mobile_scanner`), books, own books; adding, import, labels, lost, stock check, reports, settings web only.
+School store (India; School → School Store; `StoreController` + `.Items` / `.Stock` / `.Reports`, `api/school/store`, `Services/Store.cs`): OFF until `CompanySettings.StoreEnabled` (Company Settings → School features).
+Admins everything, branch admins their own branch, store staff chosen in its Settings sell and add stock only (no school fees, prices, discounts or cancelling; `school/me` → `store`; `storeBought` = parents' tile).
+`StoreItem` → `StoreSize` (own stock + price). Every stock change writes a `StoreMove`; stock never goes below zero: what isn't there is sold as "to be given". `StoreSale` (`ClientKey` unique = a double click saves once) →
+`StoreSaleLine` + `StorePayment`. Pay now = store receipt + day book (`DayBookLine.Store`); "Add to fees" (children only) = ordinary `FeeInvoice`, category `Store`, so it counts as unpaid fees. Stock in (`StorePurchase`) can also make the
+`MoneyEntry` expense. Conflicts: the whole work is redone (`RetryAsync`). App: sell, hand over, see stock, parents' purchases; returns, discounts, two-way payment, items, sets, import, count, reports web only.
+Excel import dialog shared by library and store: `school/components/sheet-import.component.ts`, `Services/ImportTable.cs`.
 School groups / branches (one web address, `Models/Branch.cs`, Master → Branches): `BranchId` on classes, children,
 parents, staff, logins, fee heads, notices, banners, stories. `BranchScopeMiddleware` sets `HrmsDbContext.BranchFilter`
 (branch admin = Admin login with `User.BranchId`, else header `X-Branch-Id` from the head office's selector); EF query

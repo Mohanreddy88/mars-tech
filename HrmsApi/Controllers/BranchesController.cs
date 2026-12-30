@@ -96,6 +96,13 @@ public class BranchesController : ControllerBase
             foreach (var x in await _db.LibraryBooks.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             foreach (var x in await _db.LibraryCopies.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             foreach (var x in await _db.LibraryStockChecks.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StoreItems.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StoreSizes.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StoreSets.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StoreSales.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StorePayments.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StorePurchases.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
+            foreach (var x in await _db.StoreMoves.IgnoreQueryFilters().Where(x => x.BranchId == null).ToListAsync()) x.BranchId = b.Id;
             await _db.SaveChangesAsync();
         }
         await Audit("Created", b.Id, $"Added branch {b.Name}{(first ? " (existing classes, children and staff moved into it)" : "")}");
@@ -130,6 +137,8 @@ public class BranchesController : ControllerBase
         // Its books can't go into another branch's register (the same accession numbers may be used there)
         if (!inUse && await _db.LibraryBooks.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id))
             return BadRequest(new { message = $"{b.Name} has library books, which must be kept. Mark the branch inactive instead." });
+        if (!inUse && await _db.StoreItems.IgnoreQueryFilters().AnyAsync(x => x.BranchId == id))
+            return BadRequest(new { message = $"{b.Name} has items in the school store, which must be kept. Mark the branch inactive instead." });
         if (inUse)
             return BadRequest(new { message = $"{b.Name} still has classes, children, staff or branch admins. Move them first, or mark the branch inactive." });
 
@@ -146,6 +155,7 @@ public class BranchesController : ControllerBase
         _db.DayBookStarts.RemoveRange(await _db.DayBookStarts.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.DayBookCloses.RemoveRange(await _db.DayBookCloses.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.LibraryStockChecks.RemoveRange(await _db.LibraryStockChecks.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
+        _db.StoreSets.RemoveRange(await _db.StoreSets.IgnoreQueryFilters().Where(x => x.BranchId == id).ToListAsync());
         _db.Branches.Remove(b);
         await _db.SaveChangesAsync();
         await Audit("Deleted", id, $"Deleted branch {b.Name}");
