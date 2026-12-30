@@ -70,6 +70,9 @@ public class SchoolController : ControllerBase
         var enquiries = enabled && india && await Enquiries.MayUseAsync(_db, me);
         // Expenses (India): admins, and staff the school chose
         var expenses = enabled && india && await Expenses.MayUseAsync(_db, me);
+        // Library (India), when switched on: who runs it; everyone else sees their own (children's) books
+        var hasLibrary = enabled && india && company.LibraryEnabled;
+        var library = hasLibrary && await Library.MayRunAsync(_db, me);
         // School bus (India): a driver or attendant with today's trips to mark; a parent's children who take the bus
         var busTrips = enabled && india && company.BusAttendanceEnabled && me.EmployeeId is { } eid && await Transport.RoutesOf(_db, eid).AnyAsync();
         var busChildIds = enabled && india && me.IsParent
@@ -82,6 +85,8 @@ public class SchoolController : ControllerBase
             marks,
             enquiries,
             expenses,
+            library,
+            libraryBooks = hasLibrary,
             busTrips,
             busChildIds,
             userId    = me.UserId,
@@ -93,7 +98,7 @@ public class SchoolController : ControllerBase
             children,
             // The School menu for this company's country (empty when it doesn't apply to this login)
             menu = !enabled ? Array.Empty<SchoolMenuItem>()
-                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework)
+                 : me.IsAdmin   ? SchoolMenu.ForAdmin(company.Country, homework, library)
                  : me.IsTeacher ? SchoolMenu.ForTeacher(company.Country, homework)
                  : teaches ? SchoolMenu.ForSubjectTeacher(homework, marks)
                  : (IReadOnlyList<SchoolMenuItem>)Array.Empty<SchoolMenuItem>(),
@@ -661,6 +666,9 @@ public class SchoolController : ControllerBase
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
         if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
+
+        if (await _db.LibraryLoans.AnyAsync(l => l.StudentId == id && l.ClosedOn == null))
+            return BadRequest(new { message = $"{s.FullName} still has a library book. Take it back first." });
 
         var hasDocuments = await _db.StudentDocuments.AnyAsync(d => d.StudentId == id);
         _db.Students.Remove(s);

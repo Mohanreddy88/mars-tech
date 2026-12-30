@@ -68,6 +68,8 @@ const myTimetable         = () => import('./modules/school/pages/my-timetable/my
 const schoolHomework      = () => import('./modules/school/pages/school-homework/school-homework.component').then(m => m.SchoolHomeworkComponent);
 const enquiriesPage       = () => import('./modules/school/pages/enquiries/enquiries.component').then(m => m.EnquiriesComponent);
 const expensesPage        = () => import('./modules/school/pages/expenses/expenses.component').then(m => m.ExpensesComponent);
+const libraryPage         = () => import('./modules/school/pages/library/library.component').then(m => m.LibraryComponent);
+const libraryBooksPage    = () => import('./modules/school/pages/library-books/library-books-page.component').then(m => m.LibraryBooksPageComponent);
 const transportPage       = () => import('./modules/school/pages/transport/transport.component').then(m => m.TransportComponent);
 const enquiryPublic       = () => import('./modules/school/pages/enquiry-public/enquiry-public.component').then(m => m.EnquiryPublicComponent);
 const schoolStories       = () => import('./modules/school/pages/school-stories/school-stories.component').then(m => m.SchoolStoriesComponent);
@@ -199,6 +201,8 @@ const companyRoutes: Routes = [
       { path: 'school/my-timetable',  loadComponent: myTimetable,         title: 'My Timetable' },
       { path: 'school/homework',      loadComponent: schoolHomework,      title: 'Homework' },
       { path: 'school/transport',     loadComponent: transportPage,       canActivate: [adminGuard], title: 'Transport' },
+      { path: 'school/library',       loadComponent: libraryPage,         title: 'Library' },   // admins and chosen librarians (the API decides)
+      { path: 'school/library-books', loadComponent: libraryBooksPage,    title: 'Library books' },   // staff: their own and their class's books
       { path: 'school/expenses',      loadComponent: expensesPage,        title: 'Expenses & Day Book' },   // admins and chosen staff (the API decides)
       { path: 'school/enquiries',     loadComponent: enquiriesPage,       title: 'Enquiries' },   // admins and chosen staff (the API decides)
       { path: 'school/stories',       loadComponent: schoolStories,       title: 'Stories' },

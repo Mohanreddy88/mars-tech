@@ -5,9 +5,10 @@ import {
   CompanySettingsService, CompanySettings, CompanySettingsUpdate
 } from '../../../../core/services/company-settings.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { LibraryService } from '../../../../core/services/library.service';
 import { HomeworkService, HomeworkSettings } from '../../../../core/services/homework.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
-import { CompanyType } from '../../../../core/country';
+import { CompanyType, country } from '../../../../core/country';
 
 import { TimeInputComponent } from '../../../../shared/components/time-input/time-input.component';
 /** Company Settings: the employer's name, logo and statutory numbers used on payslips, EA forms and emails. */
@@ -46,7 +47,8 @@ export class CompanySettingsComponent implements OnInit {
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
     private school: SchoolService,
-    private homeworkApi: HomeworkService
+    private homeworkApi: HomeworkService,
+    private libraryApi: LibraryService
   ) {}
 
   ngOnInit(): void {
@@ -102,7 +104,31 @@ export class CompanySettingsComponent implements OnInit {
     });
   }
 
+  /** The library on / off (India only; null = not offered). */
+  library: { enabled: boolean } | null = null;
+  savingLibrary = false;
+
+  saveLibrary(): void {
+    if (!this.library) return;
+    this.savingLibrary = true;
+    this.libraryApi.saveSwitch(this.library.enabled).subscribe({
+      next: l => {
+        this.library = l;
+        this.savingLibrary = false;
+        this.school.loadMe(true).subscribe();   // the menu shows or hides Library
+        this.toast.success('Library', 'Saved.');
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.savingLibrary = false;
+        this.toast.error('Library', err?.error?.message ?? 'Could not save.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   loadTimes(): void {
+    if (country().code === 'IN') this.libraryApi.getSwitch().subscribe({ next: l => { this.library = l; this.cdr.detectChanges(); }, error: () => {} });
     this.homeworkApi.settings().subscribe({ next: h => { this.homework = h; this.cdr.detectChanges(); }, error: () => {} });
     this.school.times().subscribe({ next: t => { this.times = t; this.cdr.detectChanges(); }, error: () => {} });
   }

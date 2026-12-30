@@ -24,6 +24,8 @@ dependencies:
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
   url_launcher: ^6.3.3
+  # Library: scans book labels (QR) and ID cards; works without internet or Google Play Services
+  mobile_scanner: ^7.5.1
 
 dev_dependencies:
   flutter_test:

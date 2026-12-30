@@ -389,6 +389,20 @@
         </li>
       }
 
+      <!-- Library: the librarians the school chose; every other staff member sees the books they have -->
+      @if (school?.library && !school?.isAdmin) {
+        <li routerLink="/school/library" routerLinkActive="active-menu">
+          <i class="bi bi-book"></i>
+          <span>Library</span>
+        </li>
+      }
+      @if (school?.libraryBooks && !school?.isAdmin) {
+        <li routerLink="/school/library-books" routerLinkActive="active-menu">
+          <i class="bi bi-bookmark-check"></i>
+          <span>Library Books</span>
+        </li>
+      }
+
       @if (school) {
         <li routerLink="/school/my-timetable" routerLinkActive="active-menu">
           <i class="bi bi-clock-history"></i>

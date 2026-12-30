@@ -616,6 +616,9 @@ public class AdmissionController : ControllerBase
             suggestedTcNo = await NextTcNoAsync(),
             classAtLeaving = IndiaSchool.StandardOf(s.Class),
             feesDue = await FeesDueAsync(id),
+            // Library books not returned yet: a warning, the TC can still be given
+            books = await _db.LibraryLoans.AsNoTracking().Where(l => l.StudentId == id && l.ClosedOn == null).OrderBy(l => l.DueOn)
+                .Select(l => new { title = l.Copy.Book.Title, accessionNo = l.Copy.AccessionNo }).ToListAsync(),
             s.IsActive,
             certificates = await _db.TransferCertificates.AsNoTracking().Where(t => t.StudentId == id).OrderByDescending(t => t.Id)
                 .Select(t => new { t.Id, t.TcNo, t.IssueDate, t.LeavingDate, t.Reason, t.IsCancelled, t.CancelReason }).ToListAsync()

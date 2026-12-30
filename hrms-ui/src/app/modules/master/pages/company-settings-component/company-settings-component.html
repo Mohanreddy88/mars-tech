@@ -229,6 +229,19 @@
               @if (savingHomework) { <span class="spinner-border spinner-border-sm me-1"></span> } Save homework
             </button>
           }
+
+          @if (schoolEnabled && library) {
+            <h5 class="mt-4 mb-2">Library</h5>
+            <label class="toggle-wrap">
+              <input type="checkbox" [(ngModel)]="library.enabled" name="libOn" [disabled]="savingLibrary" />
+              <span class="toggle-track" [class.on]="library.enabled"></span>
+              <span class="toggle-text">{{ library.enabled ? 'On' : 'Off' }}</span>
+            </label>
+            <small class="d-block mt-2">Books given to children and staff, with a menu of its own. Parents see their child's books and the return dates. Switching it off keeps everything you entered.</small>
+            <button type="button" class="btn btn-primary btn-sm mt-3" (click)="saveLibrary()" [disabled]="savingLibrary">
+              @if (savingLibrary) { <span class="spinner-border spinner-border-sm me-1"></span> } Save library
+            </button>
+          }
         </section>
 
         <section class="card-section">

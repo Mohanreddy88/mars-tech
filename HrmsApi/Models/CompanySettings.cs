@@ -113,6 +113,17 @@ public class CompanySettings
     /// <summary>Expenses (India): admins are told when a staff login adds one of this amount or more; 0 = never.</summary>
     public decimal ExpenseNotifyFrom { get; set; } = 5000;
 
+    /// <summary>School library (India). Off until switched on (Company Settings → School features).</summary>
+    public bool LibraryEnabled { get; set; }
+    /// <summary>Library rules: books at a time and days to keep, for children and staff; how often a loan can be renewed.</summary>
+    public int LibraryStudentBooks { get; set; } = 2;
+    public int LibraryStaffBooks { get; set; } = 5;
+    public int LibraryStudentDays { get; set; } = 7;
+    public int LibraryStaffDays { get; set; } = 30;
+    public int LibraryRenewals { get; set; } = 1;
+    /// <summary>School date the library's due and late notices were last sent.</summary>
+    public DateTime? LibraryNoticeOn { get; set; }
+
     /// <summary>
     /// Help chatbot answers with AI (Claude) when the server has an API key: personal questions
     /// ("how much do I owe?") and anything the FAQ list can't answer. Off = FAQ answers only.

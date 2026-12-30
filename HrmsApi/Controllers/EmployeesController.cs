@@ -556,6 +556,9 @@ public class EmployeesController : ControllerBase
         var emp = await FindInBranchAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
 
+        if (await _db.LibraryLoans.IgnoreQueryFilters().AnyAsync(l => l.EmployeeId == id && l.ClosedOn == null))
+            return BadRequest(new { message = $"{emp.Name} still has a library book. Take it back first." });
+
         var empName = emp.Name;
         var empCode = emp.EmployeeCode;
         var empEmail = emp.Email;

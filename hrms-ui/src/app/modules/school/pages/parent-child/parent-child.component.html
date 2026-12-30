@@ -97,6 +97,12 @@
     }
   }
 
+  @if (view === 'library') {
+    @if (libraryError) { <div class="alert alert-danger py-2">{{ libraryError }}</div> }
+    @else if (!library) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+    @else { <app-reader-books [books]="library" none="Your child has no library books at the moment." /> }
+  }
+
   <ng-template #homeworkItem let-h let-soon="soon">
     <div class="card-box homework" [class.done]="h.done">
       <div class="hw-top">

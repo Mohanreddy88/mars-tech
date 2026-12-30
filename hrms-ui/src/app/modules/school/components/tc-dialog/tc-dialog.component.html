@@ -47,6 +47,10 @@
           <div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ info.feesDue | money }} of fees is still unpaid.
             "Fees paid" is set to No — collect the fees first, or keep No on the TC.</div>
         }
+        @if (info?.books?.length) {
+          <div class="alert alert-warning py-2"><i class="bi bi-book"></i> Library books not returned:
+            @for (b of info!.books!; track $index) { {{ b.title }} (no. {{ b.accessionNo }}){{ $last ? '.' : ', ' }} }</div>
+        }
         <div class="form-grid">
           <div class="form-group">
             <label for="tc-no">TC number</label>

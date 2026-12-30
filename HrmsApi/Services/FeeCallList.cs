@@ -45,7 +45,7 @@ public static class FeeCallList
     public static string KeyOf(string? category, string? title) => category switch
     {
         FeeCategory.Tuition or FeeCategory.Transport => category,
-        FeeCategory.Admission or FeeCategory.Deposit => "item:" + FeeCategory.Label(new FeeInvoice { Category = category, Title = title }),
+        FeeCategory.Admission or FeeCategory.Deposit or FeeCategory.Library => "item:" + FeeCategory.Label(new FeeInvoice { Category = category, Title = title }),
         _ => "Other"
     };
 

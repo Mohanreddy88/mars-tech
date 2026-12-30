@@ -283,6 +283,7 @@ class _Tiles extends ConsumerWidget {
     final india = ref.watch(companyCountryProvider).valueOrNull?.isIndia ?? false;
     final homework = ref.watch(schoolMeProvider).valueOrNull?.homework ?? false;
     final bus = ref.watch(schoolMeProvider).valueOrNull?.busChildIds.contains(child.id) ?? false;
+    final library = ref.watch(schoolMeProvider).valueOrNull?.libraryBooks ?? false;
     final dayRoute = '${Routes.schoolChild}/${child.id}';
 
     return HomeTileGrid(tiles: [
@@ -293,6 +294,8 @@ class _Tiles extends ConsumerWidget {
       HomeTile('Timetable', Icons.schedule_outlined, TileColors.teacher, () => context.push('${Routes.schoolTimetable}?student=${child.id}')),
       if (homework)
         HomeTile('Homework', Icons.menu_book_outlined, TileColors.leave, () => context.push('${Routes.schoolChildHomework}/${child.id}')),
+      if (library)
+        HomeTile('Library books', Icons.auto_stories_outlined, TileColors.office, () => context.push('${Routes.schoolChildLibrary}/${child.id}')),
       if (bus)
         HomeTile('School bus', Icons.directions_bus_outlined, TileColors.news, () => context.push('${Routes.schoolChildBus}/${child.id}')),
       if (india)
