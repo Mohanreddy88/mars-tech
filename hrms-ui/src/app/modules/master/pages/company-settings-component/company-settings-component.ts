@@ -6,6 +6,7 @@ import {
 } from '../../../../core/services/company-settings.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { LibraryService } from '../../../../core/services/library.service';
+import { StoreService } from '../../../../core/services/store.service';
 import { HomeworkService, HomeworkSettings } from '../../../../core/services/homework.service';
 import { SchoolService, SchoolTimesSetting } from '../../../../core/services/school.service';
 import { CompanyType, country } from '../../../../core/country';
@@ -48,7 +49,8 @@ export class CompanySettingsComponent implements OnInit {
     private cdr: ChangeDetectorRef,
     private school: SchoolService,
     private homeworkApi: HomeworkService,
-    private libraryApi: LibraryService
+    private libraryApi: LibraryService,
+    private storeApi: StoreService
   ) {}
 
   ngOnInit(): void {
@@ -127,8 +129,32 @@ export class CompanySettingsComponent implements OnInit {
     });
   }
 
+  /** The school store on / off (India only; null = not offered). */
+  store: { enabled: boolean } | null = null;
+  savingStore = false;
+
+  saveStore(): void {
+    if (!this.store) return;
+    this.savingStore = true;
+    this.storeApi.saveSwitch(this.store.enabled).subscribe({
+      next: l => {
+        this.store = l;
+        this.savingStore = false;
+        this.school.loadMe(true).subscribe();   // the menu shows or hides School Store
+        this.toast.success('School store', 'Saved.');
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.savingStore = false;
+        this.toast.error('School store', err?.error?.message ?? 'Could not save.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   loadTimes(): void {
     if (country().code === 'IN') this.libraryApi.getSwitch().subscribe({ next: l => { this.library = l; this.cdr.detectChanges(); }, error: () => {} });
+    if (country().code === 'IN') this.storeApi.getSwitch().subscribe({ next: l => { this.store = l; this.cdr.detectChanges(); }, error: () => {} });
     this.homeworkApi.settings().subscribe({ next: h => { this.homework = h; this.cdr.detectChanges(); }, error: () => {} });
     this.school.times().subscribe({ next: t => { this.times = t; this.cdr.detectChanges(); }, error: () => {} });
   }

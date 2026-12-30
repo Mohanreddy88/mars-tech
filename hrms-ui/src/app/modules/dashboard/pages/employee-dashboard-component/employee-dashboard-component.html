@@ -67,6 +67,13 @@
         <div class="qa"><a class="q" style="--q: #0284c7" routerLink="/school/library"><i class="bi bi-upc-scan"></i><span>Give and take back</span></a></div>
       </section>
     }
+    @if (store) {
+      <section class="ed-card">
+        <h2><i class="bi bi-bag"></i> School store</h2>
+        <div class="qa"><a class="q" style="--q: #9d174d" routerLink="/school/store"><i class="bi bi-bag-check"></i><span>Sell</span></a>
+          <a class="q" style="--q: #b45309" routerLink="/school/store" [queryParams]="{ tab: 'waiting' }"><i class="bi bi-hourglass-split"></i><span>To be given</span></a></div>
+      </section>
+    }
     @if (enquiries) {
       <section class="ed-card">
         <h2><i class="bi bi-telephone-inbound-fill"></i> Admission</h2>

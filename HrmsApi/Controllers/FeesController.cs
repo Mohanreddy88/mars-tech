@@ -275,7 +275,7 @@ public class FeesController : ControllerBase
                 addOnIds = _db.StudentFeeAddOns.Where(a => a.StudentId == s.Id).Select(a => a.FeeItemId).ToList()
             }).ToListAsync();
         var already = await _db.FeeInvoices
-            .Where(i => i.Year == req.Year && i.Month == req.Month && i.Status != FeeInvoice.Void && i.Category != FeeCategory.Library)
+            .Where(i => i.Year == req.Year && i.Month == req.Month && i.Status != FeeInvoice.Void && i.Category != FeeCategory.Library && i.Category != FeeCategory.Store)
             .Select(i => i.StudentId).ToListAsync();
 
         // Families: children who share a parent (also through a brother or sister)
@@ -375,6 +375,7 @@ public class FeesController : ControllerBase
         var inv = await _db.FeeInvoices.Include(i => i.Lines).Include(i => i.Payments).FirstOrDefaultAsync(i => i.Id == id)
                   ?? throw new KeyNotFoundException("Invoice not found.");
         if (inv.Status == FeeInvoice.Void) return BadRequest(new { message = "This invoice is void." });
+        if (await StoreSaleProblemAsync(inv) is { } sale) return BadRequest(new { message = sale });
         if (await CombinedInvoices.OfAsync(_db, id) != null) return BadRequest(new { message = PaidTogether });
         var lines = (req.Lines ?? new()).Where(l => !string.IsNullOrWhiteSpace(l.Description) || l.Amount != 0).ToList();
         if (lines.Count == 0) return BadRequest(new { message = "An invoice needs at least one line." });
@@ -399,6 +400,12 @@ public class FeesController : ControllerBase
         return Ok(await DetailAsync(id));
     }
 
+    /// <summary>An invoice of the school store changes only with its sale, so the stock stays right (unless the store was switched off since).</summary>
+    private async Task<string?> StoreSaleProblemAsync(FeeInvoice inv) =>
+        inv.Category == FeeCategory.Store && (await _settings.GetAsync()).StoreEnabled
+        && await _db.StoreSales.Where(s => s.InvoiceId == inv.Id && s.Status == StoreSale.Active).Select(s => s.SaleNo).FirstOrDefaultAsync() is { } no
+            ? $"This invoice is for sale {no} of the school store. Take things back or cancel the sale there." : null;
+
     /// <summary>POST /api/school/fees/invoices/{id}/void — cancel an invoice (no payments on it).</summary>
     [HttpPost("invoices/{id:int}/void")]
     [Authorize(Roles = UserAccess.Admin)]
@@ -408,6 +415,7 @@ public class FeesController : ControllerBase
                   ?? throw new KeyNotFoundException("Invoice not found.");
         if (inv.Status == FeeInvoice.Void) return NoContent();
         if (inv.Payments.Count > 0) return BadRequest(new { message = "This invoice has payments. Remove them first, or change the lines instead." });
+        if (await StoreSaleProblemAsync(inv) is { } sale) return BadRequest(new { message = sale });
         if (string.IsNullOrWhiteSpace(req.Reason)) return BadRequest(new { message = "Give a reason, e.g. \"Child left the school\".", field = "reason" });
         inv.Status = FeeInvoice.Void;
         inv.VoidReason = req.Reason.Trim().Length > 300 ? req.Reason.Trim()[..300] : req.Reason.Trim();

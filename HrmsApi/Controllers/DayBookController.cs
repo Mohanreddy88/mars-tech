@@ -256,7 +256,7 @@ public class DayBookController : ControllerBase
         static MoneyRow Row(string name, IEnumerable<(DateTime Month, int? BranchId, string Kind, decimal Sum)> rows)
         {
             var by = rows.GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.Sum(r => r.Sum));
-            return new MoneyRow(name, by.GetValueOrDefault(DayBookLine.Fees) + by.GetValueOrDefault(DayBookLine.Online), by.GetValueOrDefault(DayBookLine.Income),
+            return new MoneyRow(name, by.GetValueOrDefault(DayBookLine.Fees) + by.GetValueOrDefault(DayBookLine.Online), by.GetValueOrDefault(DayBookLine.Income) + by.GetValueOrDefault(DayBookLine.Store),
                 -by.GetValueOrDefault(DayBookLine.Expense), -by.GetValueOrDefault(DayBookLine.Refund));
         }
 
@@ -277,7 +277,8 @@ public class DayBookController : ControllerBase
         var difference = await _db.DayBookCloses.AsNoTracking().Where(c => c.ReopenedAt == null && c.Date >= from && c.Date <= to && (branchId == null || c.BranchId == branchId)).SumAsync(c => (decimal?)c.Difference) ?? 0;
         return (new MoneyReport(months, Row("Total", sums),
             Sum(typed.Where(t => t.Kind == DayBookLine.Expense).Select(t => (types.GetValueOrDefault(t.TypeId ?? 0, "Other"), -t.sum))),
-            Sum(typed.Where(t => t.Kind == DayBookLine.Income).Select(t => (types.GetValueOrDefault(t.TypeId ?? 0, "Other"), t.sum))),
+            Sum(typed.Where(t => t.Kind == DayBookLine.Income).Select(t => (types.GetValueOrDefault(t.TypeId ?? 0, "Other"), t.sum))
+                .Append(("School store", sums.Where(s => s.Kind == DayBookLine.Store).Sum(s => s.Sum)))),
             Sum(typed.Where(t => t.Kind == DayBookLine.Expense && t.BusId != null).Select(t => (buses.GetValueOrDefault(t.BusId!.Value, "Bus"), -t.sum))),
             branches.Select(b => Row(b.Name, sums.Where(s => s.BranchId == b.Id))).ToList(), difference, firstStart == null ? null : Ymd(firstStart.Value)), null);
     }

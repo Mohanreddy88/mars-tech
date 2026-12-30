@@ -71,13 +71,7 @@ public partial class LibraryController : ControllerBase
     {
         var (me, no) = await RunnerAsync();
         if (me == null) return no!;
-        var term = q?.Trim().ToLower() ?? "";
-        if (term.Length < 2) return Ok(Array.Empty<object>());
-        var children = await _db.Students.AsNoTracking().Where(s => s.IsActive && (s.FullName.ToLower().Contains(term) || (s.AdmissionNo != null && s.AdmissionNo.ToLower().Contains(term))))
-            .OrderBy(s => s.FullName).Take(15).Select(s => new { kind = Child, s.Id, name = s.FullName, detail = (s.Class != null ? s.Class.Name : "No class") + (s.AdmissionNo != null ? " · " + s.AdmissionNo : "") }).ToListAsync();
-        var staff = await Library.Staff(_db).AsNoTracking().Where(e => e.Name.ToLower().Contains(term) || e.EmployeeCode.ToLower().Contains(term))
-            .OrderBy(e => e.Name).Take(10).Select(e => new { kind = StaffKind, e.Id, name = e.Name, detail = "Staff · " + e.EmployeeCode }).ToListAsync();
-        return Ok(children.Concat(staff));
+        return Ok(await Library.PeopleAsync(_db, q));
     }
 
     /// <summary>GET person?kind=child|staff&amp;id= — the books they have, and how many more they may take.</summary>

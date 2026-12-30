@@ -54,8 +54,8 @@ public static class FeeHeadGenerator
             var monthStart = new DateTime(year, month, 1);
             var monthName = monthStart.ToString("MMMM yyyy", En);
             var invoices = await db.FeeInvoices.Include(i => i.Lines).Include(i => i.Payments)
-                // The month's fees are never added to the invoice of a lost library book
-                .Where(i => i.Year == year && i.Month == month && i.Status != FeeInvoice.Void && i.Category != FeeCategory.Library)
+                // The month's fees are never added to the invoice of a lost library book or a store sale
+                .Where(i => i.Year == year && i.Month == month && i.Status != FeeInvoice.Void && i.Category != FeeCategory.Library && i.Category != FeeCategory.Store)
                 .ToListAsync();
             var byChild = invoices.GroupBy(i => i.StudentId).ToDictionary(g => g.Key, g => g.OrderBy(i => i.Id).First());
 

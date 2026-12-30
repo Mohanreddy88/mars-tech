@@ -95,6 +95,8 @@ export class EmployeeDashboardComponent implements OnInit {
   expenses = false;
   /** This login runs the school library. */
   library = false;
+  /** This login runs the school store. */
+  store = false;
 
   constructor(
     private http: HttpClient,
@@ -110,6 +112,7 @@ export class EmployeeDashboardComponent implements OnInit {
         this.enquiries = !!me?.enquiries;
         this.expenses = !!me?.expenses;
         this.library = !!me?.library;
+        this.store = !!me?.store;
         if (!me?.enabled || !me.isTeacher) return;
         const keys = new Set((me.menu ?? []).map(m => m.key));
         const all = [

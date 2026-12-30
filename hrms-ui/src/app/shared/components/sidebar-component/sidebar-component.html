@@ -389,6 +389,14 @@
         </li>
       }
 
+      <!-- School store: the staff the school chose -->
+      @if (school?.store && !school?.isAdmin) {
+        <li routerLink="/school/store" routerLinkActive="active-menu">
+          <i class="bi bi-bag"></i>
+          <span>School Store</span>
+        </li>
+      }
+
       <!-- Library: the librarians the school chose; every other staff member sees the books they have -->
       @if (school?.library && !school?.isAdmin) {
         <li routerLink="/school/library" routerLinkActive="active-menu">

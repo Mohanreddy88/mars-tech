@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild, inject } from '@angular/core';
+import { Observable } from 'rxjs';
 import { LibraryService, PersonHit } from '../../../../core/services/library.service';
 
 /**
@@ -26,6 +27,8 @@ export class ScanBoxComponent implements OnDestroy {
   @Input() label = '';
   @Input() placeholder = '';
   @Input() people = false;
+  /** Who looks up the names; the library itself when not given. */
+  @Input() search?: (q: string) => Observable<PersonHit[]>;
   @Output() code = new EventEmitter<string>();
   @Output() picked = new EventEmitter<PersonHit>();
   @ViewChild('box', { static: true }) private box!: ElementRef<HTMLInputElement>;
@@ -62,7 +65,7 @@ export class ScanBoxComponent implements OnDestroy {
   }
   private find(): void {
     const q = this.text.trim();
-    this.api.people(q).subscribe({ next: h => { if (q === this.text.trim()) { this.hits = h; this.cdr.markForCheck(); } }, error: () => {} });
+    (this.search?.(q) ?? this.api.people(q)).subscribe({ next: h => { if (q === this.text.trim()) { this.hits = h; this.cdr.markForCheck(); } }, error: () => {} });
   }
 
   line(e: Event): void {

@@ -86,6 +86,7 @@
                 @if (me?.homework) { <a class="do" style="--c:#0891b2" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'homework' }"><i class="bi bi-journal-text"></i> Homework</a> }
                 @if (me?.busChildIds?.includes(c.id)) { <a class="do" style="--c:#d97706" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'bus' }"><i class="bi bi-bus-front"></i> School bus</a> }
                 @if (me?.libraryBooks) { <a class="do" style="--c:#b45309" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'library' }"><i class="bi bi-book"></i> Library books</a> }
+                @if (me?.storeBought) { <a class="do" style="--c:#9d174d" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'store' }"><i class="bi bi-bag"></i> School store</a> }
                 @if (india()) { <a class="do" style="--c:#7c3aed" [routerLink]="['/parent/child', c.id]" [queryParams]="{ view: 'results' }"><i class="bi bi-award"></i> Results</a> }
               </div>
               <div class="do-message">

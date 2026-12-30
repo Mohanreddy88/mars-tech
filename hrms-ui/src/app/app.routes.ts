@@ -69,6 +69,7 @@ const schoolHomework      = () => import('./modules/school/pages/school-homework
 const enquiriesPage       = () => import('./modules/school/pages/enquiries/enquiries.component').then(m => m.EnquiriesComponent);
 const expensesPage        = () => import('./modules/school/pages/expenses/expenses.component').then(m => m.ExpensesComponent);
 const libraryPage         = () => import('./modules/school/pages/library/library.component').then(m => m.LibraryComponent);
+const storePage           = () => import('./modules/school/pages/store/store.component').then(m => m.StoreComponent);
 const libraryBooksPage    = () => import('./modules/school/pages/library-books/library-books-page.component').then(m => m.LibraryBooksPageComponent);
 const transportPage       = () => import('./modules/school/pages/transport/transport.component').then(m => m.TransportComponent);
 const enquiryPublic       = () => import('./modules/school/pages/enquiry-public/enquiry-public.component').then(m => m.EnquiryPublicComponent);
@@ -202,6 +203,7 @@ const companyRoutes: Routes = [
       { path: 'school/homework',      loadComponent: schoolHomework,      title: 'Homework' },
       { path: 'school/transport',     loadComponent: transportPage,       canActivate: [adminGuard], title: 'Transport' },
       { path: 'school/library',       loadComponent: libraryPage,         title: 'Library' },   // admins and chosen librarians (the API decides)
+      { path: 'school/store',         loadComponent: storePage,           title: 'School store' },   // admins and chosen store staff (the API decides)
       { path: 'school/library-books', loadComponent: libraryBooksPage,    title: 'Library books' },   // staff: their own and their class's books
       { path: 'school/expenses',      loadComponent: expensesPage,        title: 'Expenses & Day Book' },   // admins and chosen staff (the API decides)
       { path: 'school/enquiries',     loadComponent: enquiriesPage,       title: 'Enquiries' },   // admins and chosen staff (the API decides)

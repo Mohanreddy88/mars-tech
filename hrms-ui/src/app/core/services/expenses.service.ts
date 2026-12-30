@@ -27,7 +27,7 @@ export interface RepeatBill { id: number; branchId: number | null; typeId: numbe
 export interface ExpenseSettings { notifyFrom: number; staff: { userId: number; name: string; chosen: boolean }[]; types: MoneyType[]; }
 
 export interface DayLine {
-  id: number; kind: 'Fees' | 'Online' | 'Income' | 'Expense' | 'Refund' | 'Transfer'; title: string; refNo: string | null; method: string; amount: number; isIn: boolean;
+  id: number; kind: 'Fees' | 'Online' | 'Income' | 'Expense' | 'Refund' | 'Transfer' | 'Store'; title: string; refNo: string | null; method: string; amount: number; isIn: boolean;
   entryId: number | null; forDate: string | null; byName: string;
 }
 export interface DayBook {

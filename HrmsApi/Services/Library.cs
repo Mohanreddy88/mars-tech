@@ -101,6 +101,21 @@ public static class Library
         return (null, null);
     }
 
+    /// <summary>Someone found by name or number: "child" or "staff".</summary>
+    public sealed record Person(string Kind, int Id, string Name, string Detail);
+
+    public static async Task<List<Person>> PeopleAsync(HrmsDbContext db, string? q)
+    {
+        var term = q?.Trim().ToLower() ?? "";
+        if (term.Length < 2) return new();
+        var children = await db.Students.AsNoTracking().Where(s => s.IsActive && (s.FullName.ToLower().Contains(term) || (s.AdmissionNo != null && s.AdmissionNo.ToLower().Contains(term))))
+            .OrderBy(s => s.FullName).Take(15).Select(s => new { s.Id, s.FullName, cls = s.Class != null ? s.Class.Name : null, s.AdmissionNo }).ToListAsync();
+        var staff = await Staff(db).AsNoTracking().Where(e => e.Name.ToLower().Contains(term) || e.EmployeeCode.ToLower().Contains(term))
+            .OrderBy(e => e.Name).Take(10).Select(e => new { e.Id, e.Name, e.EmployeeCode }).ToListAsync();
+        return children.Select(s => new Person("child", s.Id, s.FullName, (s.cls ?? "No class") + (s.AdmissionNo != null ? " · " + s.AdmissionNo : "")))
+            .Concat(staff.Select(e => new Person("staff", e.Id, e.Name, "Staff · " + e.EmployeeCode))).ToList();
+    }
+
     /// <summary>Working staff this request may see (employees have no branch filter of their own).</summary>
     public static IQueryable<Employee> Staff(HrmsDbContext db) =>
         db.Employees.Where(e => e.IsActive && (db.BranchFilter == null || e.BranchId == null || e.BranchId == db.BranchFilter));
