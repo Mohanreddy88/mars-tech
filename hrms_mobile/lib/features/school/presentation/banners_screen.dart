@@ -183,7 +183,7 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
     final link = _link;
     return SchoolBanner(
       id: widget.banner?.id ?? 0,
-      title: _title.text.trim().isEmpty && !_hasPicture ? 'Your headline' : _title.text.trim(),
+      title: _title.text.trim(),
       text: _text.text.trim(),
       buttonText: link.isEmpty ? null : (_button.text.trim().isEmpty ? 'Find out more' : _button.text.trim()),
       link: link.isEmpty ? null : link,

@@ -261,7 +261,7 @@ export class FeeStructureComponent implements OnInit {
   doCopy(): void {
     const c = this.copying;
     if (!c) return;
-    if (!c.toYearId) { c.error = 'Choose the year. Add it under School → Academic Year first.'; return; }
+    if (!c.toYearId) { c.error = 'Choose the year. Add it under Academic Year first.'; return; }
     this.busy = true;
     this.api.copy(c.from.id, c.toYearId, Number(c.increase) || 0).subscribe({
       next: s => {

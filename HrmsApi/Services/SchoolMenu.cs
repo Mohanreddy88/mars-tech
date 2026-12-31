@@ -40,12 +40,15 @@ public static class SchoolMenu
     // India: the shared pages under Indian school names. India-only pages (Fees Master,
     // Fee Collection, Family Group, ID Cards) are added here as they are built.
     // "Fees" is one page with tabs: Fees Master, Fee Collection, Deposits, Invoices, To confirm.
+    // The web shows academic-year, transport, certificates, fees and exams as their own menus,
+    // the rest (in this order) under School Management.
     private static readonly SchoolMenuItem[] IndiaAdmin =
     {
-        new("classes",       "Classes"),
+        new("academic-year", "Academic Year & Promotion"),
         new("enquiries",     "Enquiries"),
         new("registrations", "Admission"),
-        new("academic-year", "Academic Year & Promotion"),
+        new("classes",       "Classes"),
+        new("transport",     "Transport"),
         new("certificates",  "Certificates"),
         new("exams",         "Exams & Subjects"),
         new("marks",         "Marks & Results"),
@@ -56,7 +59,6 @@ public static class SchoolMenu
         new("messages",      "Messages"),
         new("fees",          "Fees"),   // one page: Fees Master, Fee Collection, Deposits, Invoices, To confirm
         new("expenses",      "Expenses & Day Book"),
-        new("transport",     "Transport"),
     };
 
     private static readonly SchoolMenuItem[] IndiaTeacher =

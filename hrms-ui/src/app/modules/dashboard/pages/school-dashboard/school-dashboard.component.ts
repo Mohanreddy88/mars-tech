@@ -44,9 +44,12 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
 
   /** Branch admins have no HR pages: their quick actions leave those out. */
   branchAdmin = false;
+  /** Pages in this school's menu (school/me): optional ones (Library, Store, …) are there only when switched on. */
+  private menuKeys = new Set<string>();
 
   ngOnInit(): void {
     this.subs.add(this.branchService.info$.subscribe(i => { this.branchAdmin = !!i?.isBranchAdmin; this.cdr.markForCheck(); }));
+    this.subs.add(this.school.me$.subscribe(me => { this.menuKeys = new Set((me?.menu ?? []).map(m => m.key)); this.cdr.markForCheck(); }));
     this.subs.add(this.school.unreadMessages$.subscribe(n => { this.unreadMessages = n; this.cdr.markForCheck(); }));
     this.school.getDashboard().subscribe({
       next: d => {
@@ -161,14 +164,22 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
   /** Quick actions: the pages used every day. HR ones only for the head office (branch admins have none). */
   get quickActions(): { label: string; icon: string; colour: string; link: string; query?: Record<string, string> }[] {
     const india = this.isIndia;
-    const list: { label: string; icon: string; colour: string; link: string; query?: Record<string, string>; hr?: boolean; india?: boolean }[] = [
+    const list: { label: string; icon: string; colour: string; link: string; query?: Record<string, string>; hr?: boolean; india?: boolean; key?: string }[] = [
+      { label: 'Enquiries', icon: 'bi-telephone-inbound-fill', colour: '#0f766e', link: '/school/enquiries', key: 'enquiries' },
       { label: india ? 'New admission' : 'New registration', icon: 'bi-person-plus-fill', colour: '#2563eb', link: '/school/registrations/children', query: { new: '1' } },
       { label: 'Classes', icon: 'bi-easel2-fill', colour: '#0d9488', link: '/school/classes' },
       { label: 'Attendance', icon: 'bi-calendar2-check-fill', colour: '#16a34a', link: '/school/attendance' },
+      { label: 'Homework', icon: 'bi-journal-text', colour: '#65a30d', link: '/school/homework', key: 'homework' },
+      { label: 'Transport', icon: 'bi-bus-front-fill', colour: '#b45309', link: '/school/transport', key: 'transport' },
+      { label: 'Certificates', icon: 'bi-award-fill', colour: '#9333ea', link: '/school/certificates', key: 'certificates' },
       { label: india ? 'Fee collection' : 'Fees', icon: 'bi-cash-coin', colour: '#ea580c', link: '/school/fees', query: india ? { tab: 'collection' } : undefined },
+      { label: 'Expenses', icon: 'bi-wallet-fill', colour: '#be123c', link: '/school/expenses', key: 'expenses' },
       { label: 'Exams', icon: 'bi-journal-bookmark-fill', colour: '#7c3aed', link: '/school/exams', india: true },
       { label: 'Marks & results', icon: 'bi-clipboard-data-fill', colour: '#4f46e5', link: '/school/exams', query: { tab: 'marks' }, india: true },
       { label: 'Timetable', icon: 'bi-clock-history', colour: '#0284c7', link: '/school/timetable' },
+      { label: 'Library', icon: 'bi-book-fill', colour: '#0e7490', link: '/school/library', key: 'library' },
+      { label: 'School store', icon: 'bi-bag-fill', colour: '#c2410c', link: '/school/store', key: 'store' },
+      { label: 'Visitors & gate', icon: 'bi-person-badge-fill', colour: '#15803d', link: '/school/gate', key: 'gate' },
       { label: 'Messages', icon: 'bi-chat-dots-fill', colour: '#e11d48', link: '/school/messages' },
       { label: 'Announcements', icon: 'bi-megaphone-fill', colour: '#db2777', link: '/school/announcements' },
       { label: 'Stories', icon: 'bi-images', colour: '#c026d3', link: '/school/stories' },
@@ -178,7 +189,7 @@ export class SchoolDashboardComponent implements OnInit, OnDestroy {
       { label: 'Reports', icon: 'bi-bar-chart-fill', colour: '#1d4ed8', link: '/reports', hr: true },
       { label: 'Settings', icon: 'bi-gear-fill', colour: '#475569', link: '/master/company-settings', hr: true },
     ];
-    return list.filter(q => (!q.india || india) && (!q.hr || !this.branchAdmin));
+    return list.filter(q => (!q.india || india) && (!q.key || (india && this.menuKeys.has(q.key))) && (!q.hr || !this.branchAdmin));
   }
 
   /** Bar width for a percentage (0–100). */

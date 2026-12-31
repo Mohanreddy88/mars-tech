@@ -82,7 +82,7 @@ morning and an evening stop, either may be empty. Too many children for the seat
 `Transport.Check` lists bus and fee that don't match. Bus attendance (`TransportTrip` + `TransportTripChild`; app: Bus trips) is OFF until `CompanySettings.BusAttendanceEnabled`; a driver / attendant
 login reaches only its own routes (`Transport.RoutesOf`). Parents see the attendant's number, the driver's only with `BusShowDriverPhone`. `TransportNotices`: papers / licences 30, 7, 0 days before, from 9:00.
 No GPS, no SMS / WhatsApp for the bus.
-Expenses & day book (India; own menu item below Fees; `Services/DayBook.cs`, `Models/DayBook.cs`, `Services/MoneyPdf.cs`): `ExpensesController` (`api/school/expenses`; admins, branch admins
+Expenses & day book (India; under School Management; `Services/DayBook.cs`, `Models/DayBook.cs`, `Services/MoneyPdf.cs`): `ExpensesController` (`api/school/expenses`; admins, branch admins
 their own, staff logins chosen in its Settings = `ExpenseStaff` add expenses and see only their own, `school/me` → `expenses`) and `DayBookController` (`api/school/day-book`, admins).
 `MoneyEntry` = expense / other money in / cash to or from the bank: never deleted, money, date and method never edited (cancel with a reason, enter again); bus link = cost per bus.
 `DayBookLine` is written only by `DayBook.SyncAsync` (2-minute run + on opening) from receipts, invoice payments, deposit refunds (`RefundMethod`; none = not in the book) and `MoneyEntry`;
@@ -136,6 +136,9 @@ preview window (`<app-file-preview>` in the app root: PDF / picture / Excel / CS
 Row actions (`.actions-cell .btn-sm`): icon-only = 30px square, buttons with words grow (theme.scss).
 Dates and times: always `<app-date-input>` / `<app-time-input>` (`shared/components/date-input`, `time-input`; same "yyyy-MM-dd" /
 "HH:mm" values as the native inputs, dd-mm-yyyy typing, Material calendar with month/year drop-downs) — never `type="date"`/`"time"`.
+Admin menu order, India schools: Dashboard, Academic Year, School Management (Enquiries, Admission, Classes, then the rest), Transport, Certificates, Fees,
+Exams, Communication, Students, Staff, then HR / Insights / Master (`SchoolMenu.cs` + sidebar template); Malaysia keeps the old order. A new India page also gets a
+dashboard quick action (`quickActions`, `key` = its menu key, so it shows only when switched on).
 Navy sidebar + top bar (school crest, address, search → `?q=` on the children / staff lists). Signed-out pages use
 `<app-auth-shell>`. Our own design — never copy another product's layout or artwork.
 

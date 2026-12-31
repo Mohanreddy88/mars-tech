@@ -383,7 +383,7 @@ public class AdmissionController : ControllerBase
     {
         var cls = await _db.SchoolClasses.FindAsync(classId) ?? throw new KeyNotFoundException("Class not found.");
         var year = await _db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.IsCurrent);
-        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        if (year == null) return BadRequest(new { message = "Add the academic year first (Academic Year in the menu)." });
 
         var students = await _db.Students.AsNoTracking().Where(s => s.ClassId == classId && s.IsActive)
             .Select(s => new { s.Id, s.FullName, s.AdmissionNo, s.Gender }).ToListAsync();

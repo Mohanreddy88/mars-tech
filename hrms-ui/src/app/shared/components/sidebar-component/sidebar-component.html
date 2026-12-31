@@ -41,20 +41,20 @@
         <span>Dashboard</span>
       </li>
 
-      <!-- 3. Employees (a school calls them Staff) -->
-      <li routerLink="/employees" routerLinkActive="active-menu">
-        <i class="bi bi-people-fill"></i>
-        <span>{{ school ? 'Staff' : 'Employees' }}</span>
-      </li>
+      <!-- India schools: Academic Year, School Management, Transport, Certificates, Fees, Exams, Communication,
+           Students, Staff. Everyone else: Staff, Children, School Management, Communication -->
+      @if (!indiaSchool) { <ng-container [ngTemplateOutlet]="staffItem" /> }
 
       <!-- School (only for companies with school features on) -->
       @if (school) {
-        <!-- Students: every student; click one for their page (details, parents, documents) and Edit -->
-        <li routerLink="/school/student-list" routerLinkActive="active-menu"
-            [class.active-menu]="isOnStudentPage">
-          <i class="bi bi-backpack2-fill"></i>
-          <span>{{ isIndia ? 'Students' : 'Children' }}</span>
-        </li>
+        @if (!isIndia) { <ng-container [ngTemplateOutlet]="studentsItem" /> }
+
+        @if (ownMenu('academic-year'); as y) {
+          <li [routerLink]="y.route" routerLinkActive="active-menu">
+            <i class="bi bi-calendar-range"></i>
+            <span>Academic Year</span>
+          </li>
+        }
 
         <li class="menu-parent" [class.open]="schoolMenuOpen" (click)="toggleSchoolMenu($event)">
           <div class="menu-parent-header">
@@ -83,27 +83,20 @@
           </ul>
         }
 
-        <!-- Communication: messages, announcements and stories in one group -->
-        @if (commsMenu('admin').length) {
-          <li class="menu-parent" [class.open]="commsMenuOpen" (click)="toggleCommsMenu($event)">
-            <div class="menu-parent-header">
-              <i class="bi bi-chat-square-heart"></i>
-              <span>Communication</span>
-              @if (unreadMessages > 0 && !commsMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
-              <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="commsMenuOpen"></i>
-            </div>
+        @if (!isIndia) { <ng-container [ngTemplateOutlet]="commsGroup" /> }
+
+        <!-- India: Transport and Certificates are their own menus -->
+        @if (ownMenu('transport'); as t) {
+          <li [routerLink]="t.route" routerLinkActive="active-menu">
+            <i class="bi bi-bus-front"></i>
+            <span>{{ t.label }}</span>
           </li>
-          @if (commsMenuOpen) {
-            <ul class="submenu">
-              @for (item of commsMenu('admin'); track item.key) {
-                <li [routerLink]="item.route" routerLinkActive="active-submenu">
-                  <i class="bi {{ item.icon }}"></i>
-                  <span>{{ item.label }}</span>
-                  @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
-                </li>
-              }
-            </ul>
-          }
+        }
+        @if (ownMenu('certificates'); as c) {
+          <li [routerLink]="c.route" routerLinkActive="active-menu">
+            <i class="bi bi-award"></i>
+            <span>{{ c.label }}</span>
+          </li>
         }
 
         <!-- India: Fees is its own menu (Fees Master, Fee Collection, Deposits, Invoices, To confirm) -->
@@ -113,12 +106,6 @@
             <span>{{ f.label }}</span>
           </li>
         }
-        @if (expensesMenu; as x) {
-          <li [routerLink]="x.route" routerLinkActive="active-menu">
-            <i class="bi bi-wallet2"></i>
-            <span>{{ x.label }}</span>
-          </li>
-        }
 
         <!-- India: Exams is its own menu (tabs: Exams & Subjects, Marks & Results) -->
         @if (examsMenu) {
@@ -126,6 +113,12 @@
             <i class="bi bi-journal-bookmark"></i>
             <span>Exams</span>
           </li>
+        }
+
+        @if (isIndia) {
+          <ng-container [ngTemplateOutlet]="commsGroup" />
+          <ng-container [ngTemplateOutlet]="studentsItem" />
+          <ng-container [ngTemplateOutlet]="staffItem" />
         }
       }
 
@@ -501,3 +494,46 @@
   </ul>
 
 </div>
+
+<!-- Admin menu parts whose place depends on the country -->
+<ng-template #staffItem>
+      <!-- 3. Employees (a school calls them Staff) -->
+      <li routerLink="/employees" routerLinkActive="active-menu">
+        <i class="bi bi-people-fill"></i>
+        <span>{{ school ? 'Staff' : 'Employees' }}</span>
+      </li>
+</ng-template>
+
+<ng-template #studentsItem>
+        <!-- Students: every student; click one for their page (details, parents, documents) and Edit -->
+        <li routerLink="/school/student-list" routerLinkActive="active-menu"
+            [class.active-menu]="isOnStudentPage">
+          <i class="bi bi-backpack2-fill"></i>
+          <span>{{ isIndia ? 'Students' : 'Children' }}</span>
+        </li>
+</ng-template>
+
+<ng-template #commsGroup>
+        <!-- Communication: messages, announcements and stories in one group -->
+        @if (commsMenu('admin').length) {
+          <li class="menu-parent" [class.open]="commsMenuOpen" (click)="toggleCommsMenu($event)">
+            <div class="menu-parent-header">
+              <i class="bi bi-chat-square-heart"></i>
+              <span>Communication</span>
+              @if (unreadMessages > 0 && !commsMenuOpen) { <span class="pending-badge">{{ unreadMessages }}</span> }
+              <i class="bi bi-chevron-down submenu-arrow" [class.rotate]="commsMenuOpen"></i>
+            </div>
+          </li>
+          @if (commsMenuOpen) {
+            <ul class="submenu">
+              @for (item of commsMenu('admin'); track item.key) {
+                <li [routerLink]="item.route" routerLinkActive="active-submenu">
+                  <i class="bi {{ item.icon }}"></i>
+                  <span>{{ item.label }}</span>
+                  @if (item.key === 'messages' && unreadMessages > 0) { <span class="pending-badge">{{ unreadMessages }}</span> }
+                </li>
+              }
+            </ul>
+          }
+        }
+</ng-template>
