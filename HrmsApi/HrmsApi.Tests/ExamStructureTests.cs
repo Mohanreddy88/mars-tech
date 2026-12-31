@@ -338,6 +338,37 @@ public class ExamStructureTests
         Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Type\s*/Page\b").Count.Should().Be(1);
     }
 
+    /// <summary>The chart: short exam names, a bar with P / F for each finished exam, only a dash for the next one.</summary>
+    [Fact]
+    public void Progress_chart_shows_finished_exams_and_the_next_one()
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        var bars = new[] { new ChartBar("FA-1", 3.0m, false), new ChartBar("FA-2", 7.7m, true), new ChartBar("Summative-1", 5.7m, false), new ChartBar("FA-3", null, null) };
+        var svg = ExamsPdf.ChartSvg(200, 200, bars, 10, 3.5m);
+        svg.Should().NotContain("<text", "text inside the picture disappears on a server without fonts");
+        Regex.Matches(svg, "fill=\"#EA580C\"").Count.Should().Be(2, "two exams with a failed subject");
+        Regex.Matches(svg, "fill=\"#1E3A8A\"").Count.Should().Be(2, "one passed exam: its bar and its chip");
+        bars.Select(b => ExamsPdf.ChartLabel(b.Label)).Should().Equal("F1", "F2", "S1", "F3");
+        ExamsPdf.ChartLabel("Quarterly").Should().Be("Quarterly");
+
+        var dir = Environment.GetEnvironmentVariable("EXAM_CARDS_DIR");
+        if (dir == null) return;
+        SubjectResult Row(int id, string name, decimal max, decimal fa, decimal sa, string grade, decimal gp, bool failed = false) =>
+            new(id, name, max, fa + sa, false, (fa + sa) * 100 / max, grade, gp, failed, true, fa, sa, max * 0.2m, max * 0.8m);
+        var result = new StudentResult(1, "Ananya Reddy", "770", 3, "Girl", new()
+        {
+            Row(1, "Telugu-1st", 100, 9, 47, "C1", 6), Row(2, "Hindi-2nd", 100, 9.5m, 71, "B1", 8), Row(3, "English", 100, 6.5m, 69, "B1", 8),
+            Row(4, "Maths", 100, 3.5m, 26, "D2", 3, true), Row(5, "Phy.Sci", 50, 3, 12, "D2", 3, true), Row(6, "Bio.Sci", 50, 4.3m, 25, "C1", 6),
+            Row(7, "Social", 100, 8.5m, 49, "C1", 6)
+        }, 343.3m, 600, 57.2m, "C1", 5.7m, true, 1, null, false);
+        var scale = ExamResults.TelanganaScale.Select(t => new GradeBand { Grade = t.grade, MinPercent = t.min, GradePoint = t.gp, Remark = t.remark }).ToList();
+        foreach (var (file, chart) in new[] { ("design", bars), ("last-exam", bars[..3]) })
+            File.WriteAllBytes(Path.Combine(dir, $"{file}.pdf"), ExamsPdf.ProgressCards(new CompanySettings { LegalName = "Sri Vidya High School" }, "Summative-1", "2026-27",
+                new[] { new ProgressCard(result, "X-Class", new CardParent("Father", "Suresh Reddy"), new AttendanceSummary(80, 45), null,
+                    new CardChild(new DateTime(2010, 4, 4), "Girl", null), chart) }, scale,
+                new Exam { Name = "SA-1", Kind = Exam.Summative, InternalPercent = 20 }, "A", 35));
+    }
+
     private sealed class NoAudit : IAuditService
     {
         public Task LogAsync(string action, string entityType, string? entityId, string description, string username,
