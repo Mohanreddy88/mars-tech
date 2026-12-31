@@ -62,7 +62,7 @@ School features (per company, `CompanySettings.SchoolFeaturesEnabled`, endpoints
 classes, children, parents, announcements, parent ↔ teacher/office conversations (many per child, each with a subject;
 parents or staff start them, staff close them, a reply reopens), attendance (check-in/out, parents'
 absence/pickup notes), daily reports with photos, monthly fees (invoices, sibling discount, receipts, parents'
-"I've paid" claims confirmed by the office), advert-style banners on the parent home (School → Banners, `BannersController`; button opens a parent page key or an https:// address). School dates use the company's country time (`SchoolClock`, set per request by `SchoolClockMiddleware` and per company in background work; Malaysia UTC+8 by default, India UTC+5:30 with Saturday school days; web `schoolToday()`). Phone numbers are
+"I've paid" claims confirmed by the office), advert-style banners on the parent home (School → Banners, `BannersController`; button opens a parent page key or an https:// address; headline optional with a picture, no headline and text = the whole picture is shown). School dates use the company's country time (`SchoolClock`, set per request by `SchoolClockMiddleware` and per company in background work; Malaysia UTC+8 by default, India UTC+5:30 with Saturday school days; web `schoolToday()`). Phone numbers are
 stored as +60… (`PhoneNumbers`). The mobile app has the parent area and staff school screens. `Parent` logins are managed under
 School → Parents (hidden from Master → Users); class teachers are employees named on a class. Decide access with
 `SchoolViewer` (admin / class teacher / parent) loaded from the database, never from ids the client sends. Live
@@ -178,7 +178,9 @@ Certificates (India; School → Certificates; `CertificatesController` `api/scho
 (TC = by issue date); register PDF / Excel. Fee paid (`Certificates.FeesPaidAsync`): `FY2026` = by day paid (income tax), `AY3` = fees of that academic year; no deposit, library, store, unused advance or
 Razorpay test money; always dated today. Own certificates and number styles
 (Types and numbers, head office only; `CertificateKind`, `Services/CertificateWording.cs`): wording with `[Student]`, `[Class]`… filled in by themselves, any other `[Event]` = a box asked when issuing (at most 5, for all or per student); type `Own1`…; the wording
-and values are kept in `Details.Own`. `NumberPattern` with [YEAR] / [YY] + [NO], unique per kind; `StartNo` = numbers given on paper before; built-in kinds get a row only once changed. Used kinds are switched off, not deleted. Web only.
+and values are kept in `Details.Own`. `NumberPattern` with [YEAR] / [YY] + [NO], unique per kind; `StartNo` = numbers given on paper before; built-in kinds get a row only once changed. Used kinds are switched off, not deleted. Nothing is given without "Check and edit" (`certificate-review.component.ts`, `CertificatesController.Review.cs`):
+the same POSTs with `mode` draft / preview (DRAFT page, no number used), then without mode = final. The final text is kept in `Details.Print` (`CertificateText`, *stars* = bold, `Services/CertificateTexts.cs`), TC lines in `Details.TcLines` (`CertificatesPdf.TcLines`, always one page).
+Fee amounts can only be left out (`Details.RemovedFees`, per term), never typed. Afterwards locked: "Correct" (`correctsId`) gives a new number with the same text and cancels the old one in one save. Web only.
 Same mobile + a different parent name = separate parent without the mobile (kept in the child's notes).
 Section changes (India): several students at once from the Students list (`POST admission/change-section`), only within the same standard and branch;
 the next class comes only with Promotion. `UpdateStudent` refuses another standard unless `ClassChangeReason` is sent ("Correct class" on Edit, logged).

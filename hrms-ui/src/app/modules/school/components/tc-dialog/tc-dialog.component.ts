@@ -2,11 +2,12 @@ import { schoolToday } from '../../../../core/services/school-day.service';
 import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CertificatesService, LEAVING_REASONS, PROMOTION_CHOICES, TcInfo, TcSave } from '../../../../core/services/certificates.service';
+import { CertificatesService, IssuedNumbers, LEAVING_REASONS, PROMOTION_CHOICES, ReviewJob, TcInfo, TcSave } from '../../../../core/services/certificates.service';
 import { saveBlob } from '../../../../core/file-preview';
 import { ToastService } from '../../../../core/services/toast.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
+import { CertificateReviewComponent } from '../certificates/certificate-review.component';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 /**
  * Transfer Certificate of one child (India, Telangana format): the TCs issued before (print,
@@ -16,7 +17,7 @@ import { DateInputComponent } from '../../../../shared/components/date-input/dat
 @Component({
   selector: 'app-tc-dialog',
   standalone: true,
-  imports: [DateInputComponent, CommonModule, FormsModule, DatePipe, MoneyPipe],
+  imports: [CertificateReviewComponent, DateInputComponent, CommonModule, FormsModule, DatePipe, MoneyPipe],
   templateUrl: './tc-dialog.component.html',
   styleUrls: ['../../school-shared.scss']
 })
@@ -32,7 +33,7 @@ export class TcDialogComponent implements OnInit {
   info: TcInfo | null = null;
   form: TcSave | null = null;
   error = '';
-  saving = false;
+  job: ReviewJob | null = null;
   issued = false;
   cancelling: { id: number; tcNo: string; reason: string } | null = null;
 
@@ -58,28 +59,28 @@ export class TcDialogComponent implements OnInit {
     });
   }
 
-  issue(): void {
+  check(): void {
     const f = this.form;
     if (!f) return;
     if (!f.reason.trim()) { this.error = 'Enter the reason for leaving.'; return; }
-    this.saving = true;
     this.error = '';
-    this.api.issueTc(this.studentId, { ...f, reason: f.reason.trim(), concession: f.concession?.trim() || null, remarks: f.remarks?.trim() || null }).subscribe({
-      next: r => {
-        this.saving = false;
-        this.issued = true;
-        this.toast.success('Transfer Certificate', `TC ${r.tcNo} issued.`);
-        this.print(r.id, false);
-        this.load();
-      },
-      error: err => { this.saving = false; this.error = err?.error?.message ?? 'Could not issue the TC.'; this.cdr.markForCheck(); }
-    });
+    this.job = {
+      type: 'TC', label: 'Transfer Certificate', url: `students/${this.studentId}/tc`, note: f.markLeft ? `${this.studentName} is marked as left the school.` : '',
+      body: { ...f, reason: f.reason.trim(), concession: f.concession?.trim() || null, remarks: f.remarks?.trim() || null }
+    };
   }
 
-  print(id: number, duplicate: boolean): void {
-    const c = this.info?.certificates.find(x => x.id === id);
+  given(n: IssuedNumbers): void {
+    this.job = null;
+    this.issued = true;
+    this.toast.success('Transfer Certificate', `TC ${n.first} issued.`);
+    this.print(n.ids[0], false, n.first);
+    this.load();
+  }
+
+  print(id: number, duplicate: boolean, tcNo = this.info?.certificates.find(x => x.id === id)?.tcNo): void {
     this.api.pdf('TC', [id], duplicate).subscribe({
-      next: b => saveBlob(b, `TC-${c?.tcNo ?? id}${duplicate ? '-duplicate' : ''}.pdf`),
+      next: b => saveBlob(b, `TC-${tcNo ?? id}${duplicate ? '-duplicate' : ''}.pdf`),
       error: () => this.toast.error('Transfer Certificate', 'Could not make the PDF.')
     });
   }

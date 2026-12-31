@@ -99,7 +99,7 @@
             <label class="check"><input type="checkbox" [(ngModel)]="f.markLeft" /> Mark {{ studentName }} as left the school (inactive) on the leaving date</label>
           </div>
         </div>
-        <div class="hint">Name, parents, date of birth, category, identification marks and admission details are printed from the child's admission form.</div>
+        <div class="hint">Name, parents, date of birth, category, identification marks and admission details come from the child's admission form. You can change every line in the next step.</div>
       } @else if (info && hasValidTc) {
         <div class="hint">A child has one valid TC. Print a duplicate if it is lost, or cancel it to issue a new one.</div>
       }
@@ -108,10 +108,11 @@
     <div class="modal-footer-row">
       <button class="btn btn-secondary" (click)="close()">Close</button>
       @if (form) {
-        <button class="btn btn-primary" (click)="issue()" [disabled]="saving || !form.tcNo.trim() || !form.reason.trim()">
-          @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> } Issue TC and print
+        <button class="btn btn-primary" (click)="check()" [disabled]="!form.tcNo.trim() || !form.reason.trim()">
+          Check and edit
         </button>
       }
     </div>
   </div>
 </div>
+@if (job) { <app-certificate-review [job]="job" (closed)="job = null" (done)="given($event)" /> }

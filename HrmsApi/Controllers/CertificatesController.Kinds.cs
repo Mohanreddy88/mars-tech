@@ -93,7 +93,7 @@ public partial class CertificatesController
         var values = CertificateWording.KnownValues(sample, year, company.NameForDocuments, SchoolClock.Today);
         foreach (var b in CertificateWording.Blanks(kind.Body)) values[b] = $"({b})";
         var cert = new IssuedCertificate { Type = kind.Type, YearName = year, Number = CertificateWording.Number(kind, year, 1), IssueDate = SchoolClock.Today };
-        return File(CertificatesPdf.Others(company, new[] { (cert, sample with { Own = OwnCertificate.Of(kind, values) }) }, duplicate: false), "application/pdf", "Certificate-preview.pdf");
+        return File(CertificatesPdf.Others(company, new[] { (cert, sample with { Own = OwnCertificate.Of(kind, values) }) }), "application/pdf", "Certificate-preview.pdf");
     }
 
     /// <summary>The wording from the request, checked; null when it is fine.</summary>

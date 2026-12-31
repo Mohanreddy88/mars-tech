@@ -1,13 +1,14 @@
 import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { certificateChoices, CONDUCT_CHOICES, CertificateStudent, CertificateType, CertificatesService, FoundStudent, IssuedNumbers, LEAVING_REASONS, PROMOTION_CHOICES } from '../../../../core/services/certificates.service';
+import { certificateChoices, CONDUCT_CHOICES, CertificateStudent, CertificateType, CertificateSave, CertificatesService, BulkTcSave, FoundStudent, IssuedNumbers, LEAVING_REASONS, PROMOTION_CHOICES, ReviewJob } from '../../../../core/services/certificates.service';
 import { schoolToday } from '../../../../core/services/school-day.service';
 import { SchoolClass, SchoolService } from '../../../../core/services/school.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { saveBlob } from '../../../../core/file-preview';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { CertificateReviewComponent } from './certificate-review.component';
 import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 
 /** A student on the list; the empty boxes take what is entered once for all. */
@@ -24,7 +25,7 @@ interface Row extends CertificateStudent {
 @Component({
   selector: 'app-certificate-issue',
   standalone: true,
-  imports: [DateInputComponent, DatePipe, FormsModule, MoneyPipe, TcDialogComponent],
+  imports: [CertificateReviewComponent, DateInputComponent, DatePipe, FormsModule, MoneyPipe, TcDialogComponent],
   styleUrls: ['../../school-shared.scss'],
   styles: [`
     .panel { background: #fff; border-radius: 16px; padding: 18px 20px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 2px 8px rgba(15, 23, 42, .04); }
@@ -190,30 +191,14 @@ interface Row extends CertificateStudent {
       @if (error) { <div class="alert alert-danger py-2 mt-3 mb-0">{{ error }}</div> }
       <div class="bar">
         @if (from !== 'one') { <span class="cell-sub">{{ picked.length }} of {{ rows.length }} selected</span> }
-        <button type="button" class="btn btn-primary" (click)="type === 'TC' ? askTcs() : issue()" [disabled]="saving || !picked.length">
-          @if (saving) { <span class="spinner-border spinner-border-sm me-1"></span> }
-          {{ from === 'one' ? 'Issue and print' : 'Issue ' + picked.length + (type === 'TC' ? ' TC' : ' certificate') + (picked.length === 1 ? '' : 's') + ' and print' }}
+        <button type="button" class="btn btn-primary" (click)="type === 'TC' ? checkTcs() : check()" [disabled]="!picked.length">
+          {{ from === 'one' ? 'Check and edit' : 'Check and edit ' + picked.length + (type === 'TC' ? ' TC' : ' certificate') + (picked.length === 1 ? '' : 's') }}
         </button>
       </div>
     } @else if (error) { <div class="alert alert-danger">{{ error }}</div> }
     @else if (from !== 'one' && (from === 'ids' || classId) && !rows.length) { <div class="panel text-muted">No students here.</div> }
 
-    @if (confirming) {
-      <div class="modal-overlay" (click)="confirming = false">
-        <div class="modal-box" (click)="$event.stopPropagation()" role="dialog" aria-label="Issue TCs">
-          <div class="modal-header-row"><h5>Issue {{ picked.length }} {{ picked.length === 1 ? 'TC' : 'TCs' }}?</h5><button class="btn-close-modal" (click)="confirming = false" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
-          <div class="modal-form">
-            <p class="mb-2">Numbers start at <strong>{{ firstNo }}</strong>.
-              @if (markLeft) { {{ picked.length === 1 ? '1 student is' : picked.length + ' students are' }} marked as left the school. }</p>
-            @if (withFees) { <div class="alert alert-warning py-2 mb-0">{{ withFees }} of them {{ withFees === 1 ? 'has' : 'have' }} unpaid fees: their TC says "Fees paid: No".</div> }
-          </div>
-          <div class="modal-footer-row">
-            <button class="btn btn-secondary" (click)="confirming = false">Go back</button>
-            <button class="btn btn-primary" (click)="issueTcs()">Issue and print</button>
-          </div>
-        </div>
-      </div>
-    }
+    @if (job) { <app-certificate-review [job]="job" (closed)="job = null" (done)="given($event)" /> }
     @if (tcOpen && one) { <app-tc-dialog [studentId]="one.id" [studentName]="one.fullName" (closed)="tcClosed()" /> }`
 })
 export class CertificateIssueComponent implements OnInit, OnChanges, OnDestroy {
@@ -250,8 +235,8 @@ export class CertificateIssueComponent implements OnInit, OnChanges, OnDestroy {
   /** Fee paid certificate: this financial year to start with. */
   period = '';
   loading = false;
-  saving = false;
-  confirming = false;
+  /** Open in the check window. */
+  job: ReviewJob | null = null;
   error = '';
 
   purpose = '';
@@ -377,64 +362,54 @@ export class CertificateIssueComponent implements OnInit, OnChanges, OnDestroy {
   /** TCs: students with unpaid fees or library books are ticked by hand. */
   private startsOn(r: Row): boolean { return this.type !== 'TC' ? !this.why(r) : !r.tcNo && !r.feesDue && !r.books.length; }
 
-  issue(): void {
+  check(): void {
+    this.error = '';
     if (!this.issueDate) { this.error = 'Enter the date of issue.'; return; }
     const conduct = this.type === 'Conduct';
     if (conduct && !this.conduct.trim() && this.picked.some(r => !r.conduct.trim())) { this.error = 'Enter the conduct.'; return; }
     const empty = this.blanks.find(b => !this.fill[b]?.trim() && this.picked.some(r => !r.fill[b]?.trim()));
     if (empty) { this.error = `Fill in "${empty}"${this.from === 'one' ? '' : ' for all, or for every ticked student'}.`; return; }
-    this.run(this.type, this.api.issue(this.type, {
+    const body: CertificateSave = {
       issueDate: this.issueDate, purpose: this.purpose.trim() || null, conduct: conduct ? this.conduct.trim() || null : null, period: this.type === 'FeePaid' ? this.period : null, values: this.fill,
       rows: this.picked.map(r => ({ studentId: r.id, purpose: r.purpose.trim() || null, conduct: conduct ? r.conduct.trim() || null : null, values: r.fill }))
-    }));
+    };
+    this.open(this.type, body);
   }
 
-  askTcs(): void {
+  checkTcs(): void {
     this.error = !this.firstNo.trim() ? 'Enter the first TC number.'
       : !this.leavingDate || !this.issueDate ? 'Enter the leaving date and the issue date.'
       : !this.reason.trim() && this.picked.some(r => !r.reason.trim()) ? 'Enter the reason for leaving.' : '';
-    this.confirming = !this.error;
-  }
-
-  issueTcs(): void {
-    this.confirming = false;
-    this.run('TC', this.api.issueTcs({
+    if (this.error) return;
+    const body: BulkTcSave = {
       firstNo: this.firstNo.trim(), issueDate: this.issueDate, leavingDate: this.leavingDate, promotion: this.promotion, conduct: this.conduct.trim(),
       reason: this.reason.trim(), markLeft: this.markLeft,
       rows: this.picked.map(r => ({
         studentId: r.id, leavingDate: r.leaving || null, promotion: r.promotion || null, conduct: r.conduct.trim() || null,
         reason: r.reason.trim() || null, remarks: r.remarks.trim() || null
       }))
-    }));
+    };
+    const [n, unpaid] = [this.picked.length, this.withFees];
+    this.open('tc', body, (this.markLeft ? `${n === 1 ? '1 student is' : n + ' students are'} marked as left the school. ` : '')
+      + (unpaid ? `${unpaid} with unpaid fees: line 14 says "No".` : ''));
   }
 
-  private run(type: CertificateType, call: ReturnType<CertificatesService['issueTcs']>): void {
-    this.saving = true;
-    this.error = '';
-    for (const r of this.rows) r.problem = '';
-    call.subscribe({
-      next: (n: IssuedNumbers) => {
-        this.saving = false;
-        this.toast.success('Certificates', n.ids.length === 1 ? `${n.first} issued.` : `${n.ids.length} issued: ${n.first} to ${n.last}.`);
-        this.api.pdf(type, n.ids).subscribe({
-          next: b => saveBlob(b, `${this.types.find(t => t.type === type)?.label ?? type}-${n.first.replace(/[^\w]+/g, '-')}${n.ids.length > 1 ? '-to-' + n.last.replace(/[^\w]+/g, '-') : ''}.pdf`),
-          error: () => this.toast.error('Certificates', 'Issued, but the PDF could not be made. Print them from Issued certificates.')
-        });
-        if (this.from === 'one') { this.one = null; this.studentId = null; this.q = ''; this.rows = []; this.purpose = ''; }
-        else if (type === 'TC') this.loadRows();
-        else for (const r of this.rows) r.on = false;   // pressed again by mistake: nothing is issued twice
-        this.cdr.markForCheck();
-      },
-      error: err => {
-        this.saving = false;
-        this.error = err?.error?.message ?? 'Could not issue the certificates.';
-        for (const p of (err?.error?.problems ?? []) as { studentId: number; message: string }[]) {
-          const row = this.rows.find(r => r.id === p.studentId);
-          if (row) row.problem = p.message;
-        }
-        this.cdr.markForCheck();
-      }
+  private open(url: string, body: CertificateSave | BulkTcSave, note = ''): void {
+    this.job = { type: this.type, label: this.choice?.label ?? this.type, url, body: { ...body }, note };
+  }
+
+  /** Finalized in the check window: print, and start afresh. */
+  given(n: IssuedNumbers): void {
+    const { type, label } = this.job!;
+    this.job = null;
+    this.toast.success('Certificates', n.ids.length === 1 ? `${n.first} issued.` : `${n.ids.length} issued: ${n.first} to ${n.last}.`);
+    this.api.pdf(type, n.ids).subscribe({
+      next: b => saveBlob(b, `${label}-${n.first.replace(/[^\w]+/g, '-')}${n.ids.length > 1 ? '-to-' + n.last.replace(/[^\w]+/g, '-') : ''}.pdf`),
+      error: () => this.toast.error('Certificates', 'Issued, but the PDF could not be made. Print them from Issued certificates.')
     });
+    if (this.from === 'one') { this.one = null; this.studentId = null; this.q = ''; this.rows = []; this.purpose = ''; }
+    else if (type === 'TC') this.loadRows();
+    else for (const r of this.rows) r.on = false;   // pressed again by mistake: nothing is issued twice
   }
 
   tcClosed(): void { this.tcOpen = false; this.loadRows(); }

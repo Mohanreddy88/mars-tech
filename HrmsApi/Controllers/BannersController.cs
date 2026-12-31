@@ -242,7 +242,7 @@ public class BannersController : ControllerBase
         b.SortOrder = (await _db.SchoolBanners.MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1;
         _db.SchoolBanners.Add(b);
         await _db.SaveChangesAsync();
-        await LogAsync(me, "Created", b.Id, $"Added banner \"{b.Title}\"");
+        await LogAsync(me, "Created", b.Id, $"Added {Named(b)}");
         return Ok(new { b.Id });
     }
 
@@ -257,7 +257,7 @@ public class BannersController : ControllerBase
         var error = await ApplyAsync(b, form);
         if (error != null) return error;
         await _db.SaveChangesAsync();
-        await LogAsync(me, "Updated", b.Id, $"Changed banner \"{b.Title}\"");
+        await LogAsync(me, "Updated", b.Id, $"Changed {Named(b)}");
         return NoContent();
     }
 
@@ -287,11 +287,13 @@ public class BannersController : ControllerBase
         var b = await _db.SchoolBanners.FindAsync(id) ?? throw new KeyNotFoundException("Banner not found.");
         _db.SchoolBanners.Remove(b);
         await _db.SaveChangesAsync();
-        await LogAsync(me, "Deleted", id, $"Deleted banner \"{b.Title}\"");
+        await LogAsync(me, "Deleted", id, $"Deleted {Named(b)}");
         return NoContent();
     }
 
     // ── helpers ──
+
+    private static string Named(SchoolBanner b) => b.Title.Length > 0 ? $"banner \"{b.Title}\"" : "a picture banner";
 
     /// <summary>"Live", "Scheduled" (starts later), "Ended" or "Off".</summary>
     public static string Status(bool active, DateTime? starts, DateTime? ends, DateTime today) =>
@@ -316,7 +318,9 @@ public class BannersController : ControllerBase
         var link = string.IsNullOrWhiteSpace(f.Link) ? null : f.Link.Trim();
         var theme = string.IsNullOrWhiteSpace(f.Theme) ? "purple" : f.Theme.Trim().ToLowerInvariant();
 
-        if (title.Length == 0) return Bad("Enter a headline.", "title");
+        // A ready-made banner has its words in the picture
+        var picture = f.Image is { Length: > 0 } || (b.ImageData != null && !f.RemoveImage);
+        if (title.Length == 0 && !picture) return Bad("Enter a headline, or add a picture that has the text in it.", "title");
         if (title.Length > SchoolBanner.MaxTitle) return Bad($"Keep the headline under {SchoolBanner.MaxTitle} characters.", "title");
         if (text?.Length > SchoolBanner.MaxText) return Bad($"Keep the text under {SchoolBanner.MaxText} characters.", "text");
         if (button?.Length > SchoolBanner.MaxButton) return Bad($"Keep the button under {SchoolBanner.MaxButton} characters.", "buttonText");

@@ -96,10 +96,22 @@ public class BannersTests
         Message(await admin.Create(new BannerForm { Title = "X", Link = "javascript:alert(1)" })).Should().Contain("https://");
         Message(await admin.Create(new BannerForm { Title = "X", Link = "http://plain.example.com" })).Should().Contain("https://");
         Message(await admin.Create(new BannerForm { Title = "X", ButtonText = "Go" })).Should().Be("Choose what the button opens.");
-        Message(await admin.Create(new BannerForm { Title = "" })).Should().Be("Enter a headline.");
+        Message(await admin.Create(new BannerForm { Title = "" })).Should().Contain("Enter a headline");
 
         (await admin.Create(new BannerForm { Title = "Fees", Link = "fees" })).Should().BeOfType<OkObjectResult>();
         db.SchoolBanners.Single().ButtonText.Should().Be("Find out more", "a button gets a default label");
+    }
+
+    [Fact]
+    public async Task A_picture_with_its_own_text_needs_no_headline()
+    {
+        var db = Setup();
+        var admin = Ctl(db, AdminUser, "Admin");
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0 };
+        (await admin.Create(new BannerForm { Image = new Microsoft.AspNetCore.Http.FormFile(new MemoryStream(png), 0, png.Length, "image", "a.png") })).Should().BeOfType<OkObjectResult>();
+        var id = db.SchoolBanners.Single().Id;
+        (await admin.Update(id, new BannerForm { IsActive = false })).Should().BeOfType<NoContentResult>("the saved picture stays");
+        Message(await admin.Update(id, new BannerForm { RemoveImage = true })).Should().Contain("Enter a headline");
     }
 
     [Theory]

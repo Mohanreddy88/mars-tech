@@ -74,6 +74,9 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** A ready-made picture has no headline. */
+  name(b: Banner): string { return b.title || 'Picture banner'; }
+
   audience(b: Banner): string { return b.className ? `${b.className} parents` : 'All parents'; }
 
   linkLabel(b: Banner): string {
@@ -111,7 +114,7 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
   preview(f: BannerFormState): BannerView[] {
     const link = this.linkOf(f);
     return [{
-      id: 0, title: f.title.trim() || 'Your headline', text: f.text.trim() || null,
+      id: 0, title: f.title.trim() || (f.imageUrl ? '' : 'Your headline'), text: f.text.trim() || null,
       buttonText: link ? (f.buttonText.trim() || 'Find out more') : null, link, theme: f.theme, imageUrl: f.imageUrl
     }];
   }
@@ -141,7 +144,7 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
   save(): void {
     const f = this.form;
     if (!f) return;
-    if (!f.title.trim()) { this.toast.error('Banner', 'Enter a headline.'); return; }
+    if (!f.title.trim() && !f.imageUrl) { this.toast.error('Banner', 'Enter a headline, or add a picture that has the text in it.'); return; }
     if (f.buttonKind === 'web' && !f.web.trim().startsWith('https://')) {
       this.toast.error('Banner', 'The web address must start with https://'); return;
     }
@@ -182,7 +185,7 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
       classId: b.classId, startsOn: b.startsOn?.substring(0, 10) ?? '', endsOn: b.endsOn?.substring(0, 10) ?? '',
       isActive: !b.isActive, image: null, removeImage: false
     }).subscribe({
-      next: () => { this.toast.success(b.isActive ? 'Switched off' : 'Switched on', `"${b.title}"`); this.load(); },
+      next: () => { this.toast.success(b.isActive ? 'Switched off' : 'Switched on', `"${this.name(b)}"`); this.load(); },
       error: err => this.toast.error('Banner', err?.error?.message ?? 'Could not save.')
     });
   }
@@ -192,7 +195,7 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
     if (!b) return;
     this.busy = true;
     this.api.delete(b.id).subscribe({
-      next: () => { this.busy = false; this.deleting = null; this.toast.success('Deleted', `"${b.title}" was deleted.`); this.load(); },
+      next: () => { this.busy = false; this.deleting = null; this.toast.success('Deleted', `"${this.name(b)}" was deleted.`); this.load(); },
       error: err => { this.busy = false; this.toast.error('Delete', err?.error?.message ?? 'Could not delete.'); this.cdr.markForCheck(); }
     });
   }
