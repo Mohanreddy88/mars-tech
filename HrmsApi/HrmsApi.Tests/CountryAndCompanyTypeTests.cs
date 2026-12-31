@@ -111,6 +111,7 @@ public class CountryAndCompanyTypeTests
         admin.Single(i => i.Key == "registrations").Label.Should().Be("Admission");
         admin.Single(i => i.Key == "classes").Label.Should().Be("Classes");
         admin.Should().NotContain(i => i.Key == "pickup-people");
+        admin.Take(4).Select(i => i.Key).Should().Equal("academic-year", "enquiries", "registrations", "classes");
         SchoolMenu.ForTeacher("IN").Should().Contain(i => i.Key == "my-class");
     }
 

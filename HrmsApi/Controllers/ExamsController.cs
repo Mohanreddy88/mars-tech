@@ -190,7 +190,7 @@ public partial class ExamsController : ControllerBase
     public async Task<IActionResult> CreateExam([FromBody] ExamRequest req)
     {
         var year = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
-        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        if (year == null) return BadRequest(new { message = "Add the academic year first (Academic Year in the menu)." });
         var error = await ValidateExamAsync(req, null, year.Id);
         if (error != null) return BadRequest(error);
         var e = new Exam { AcademicYearId = year.Id, SortOrder = (await _db.Exams.Where(x => x.AcademicYearId == year.Id).MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1 };
@@ -247,7 +247,7 @@ public partial class ExamsController : ControllerBase
     public async Task<IActionResult> StandardExams()
     {
         var year = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
-        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        if (year == null) return BadRequest(new { message = "Add the academic year first (Academic Year in the menu)." });
         var classIds = await _db.ClassSubjects.Where(cs => cs.Class.IsActive).Select(cs => cs.ClassId).Distinct().ToListAsync();
         if (classIds.Count == 0) return BadRequest(new { message = "Add the subjects of the classes first." });
         var existing = (await _db.Exams.Where(e => e.AcademicYearId == year.Id).Select(e => e.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);

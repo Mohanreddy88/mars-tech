@@ -133,10 +133,15 @@ export class SidebarComponent implements OnInit {
     return this.isIndia ? this.schoolMenu('admin', true).find(i => i.key === 'fees') ?? null : null;
   }
 
-  /** India: Expenses & Day Book stands right below Fees. */
-  get expensesMenu(): { label: string; route: string } | null {
-    return this.isIndia ? this.schoolMenu('admin', true).find(i => i.key === 'expenses') ?? null : null;
+  /** An India school's admin menu has its own order (see the template). */
+  get indiaSchool(): boolean { return this.isIndia && !!this.school; }
+
+  /** India: Academic Year, Transport and Certificates are top-level menus (not under School Management). */
+  ownMenu(key: string): { label: string; route: string } | null {
+    return this.isIndia ? this.schoolMenu('admin', true).find(i => i.key === key) ?? null : null;
   }
+
+  private static readonly ownKeys = ['academic-year', 'transport', 'certificates'];
 
   /** India: Exams is its own top-level menu — one page with tabs Exams & Subjects and Marks & Results. */
   get examsMenu(): boolean {
@@ -150,8 +155,8 @@ export class SidebarComponent implements OnInit {
       const page = SidebarComponent.schoolPages[i.key];
       if (!page || i.key === 'banners') return [];   // Banners live under Master now
       if (i.key === 'fees' && role === 'admin' && this.isIndia && !withFees) return [];   // India: its own menu (feesMenu)
-      if (i.key === 'expenses' && !withFees) return [];   // India: its own menu, below Fees
       if ((i.key === 'exams' || i.key === 'marks') && role === 'admin' && this.isIndia && !withFees) return [];   // India: the Exams menu
+      if (SidebarComponent.ownKeys.includes(i.key) && role === 'admin' && this.isIndia && !withFees) return [];   // India: their own menus
       if (SidebarComponent.commsKeys.includes(i.key) && !withFees) return [];   // the Communication menu
       const icon = role === 'teacher' && i.key === 'timetable' ? 'bi-calendar3-week' : page.icon;
       return [{ key: i.key, label: i.label, route: page.route, icon }];
@@ -183,7 +188,7 @@ export class SidebarComponent implements OnInit {
     'banners':       { route: '/school/banners',       icon: 'bi-images' },
     'messages':      { route: '/school/messages',      icon: 'bi-chat-dots' },
     'fees':          { route: '/school/fees',          icon: 'bi-cash-coin' },
-    'expenses':      { route: '/school/expenses',      icon: 'bi-journal-bookmark' },
+    'expenses':      { route: '/school/expenses',      icon: 'bi-wallet2' },
     'fees-master':   { route: '/school/fees',          icon: 'bi-journal-text' },
     'fee-collection': { route: '/school/fees',          icon: 'bi-cash-stack' },
     'academic-year': { route: '/school/academic-year', icon: 'bi-calendar-range' },
@@ -251,7 +256,8 @@ export class SidebarComponent implements OnInit {
     const under = (p: string) => path === p || path.startsWith(p + '/');
     if (under('/school/banners') || under('/master')) return 'master';   // Master → Banners
     if (under('/school/exams')) return null;   // India: Exams is a top-level menu
-    if (under('/school/expenses')) return null;   // a top-level menu
+    if (under('/school/expenses') && !this.isAdmin) return null;   // chosen staff: a top-level item (admins: under School)
+    if (SidebarComponent.ownKeys.some(k => under('/school/' + k))) return null;   // India: top-level menus
     if (under('/school/fees') && this.feesMenu) return null;   // India: Fees is a top-level menu (elsewhere it's under School)
     if (under('/school/messages') || under('/school/announcements') || under('/school/stories')) return 'comms';
     if (under('/school/student-list') || under('/school/student')) return null;   // Students: a top-level item

@@ -25,7 +25,7 @@
     <div class="table-card empty-state">
       <i class="bi bi-calendar3"></i>
       <h5>No academic year yet</h5>
-      <p>Add the school year (e.g. 2026-27) under <strong>School → Academic Year</strong> first. The fee structure belongs to a year.</p>
+      <p>Add the school year (e.g. 2026-27) under <strong>Academic Year</strong> first. The fee structure belongs to a year.</p>
     </div>
   } @else if (data.structures.length === 0) {
     <div class="table-card empty-state">
@@ -307,7 +307,7 @@
           }
           <div class="hint">The term invoices are not sent to parents yet — send them from Fee Invoices when you're ready.</div>
         } @else {
-          <p>Every active child placed in a class for {{ year?.name }} (by the year-end promotion, School → Academic Year) who has no
+          <p>Every active child placed in a class for {{ year?.name }} (by the year-end promotion, Academic Year) who has no
             fees for it yet gets the new class's tuition, split into the terms. Unpaid fees from last year stay due and are collected first.</p>
           <label class="check"><input type="checkbox" [(ngModel)]="n.keepDiscount" /> Keep each child's discount from last year</label>
           <div class="hint mt-1">The same transport slab is kept when this year's structure has a slab with the same name.</div>

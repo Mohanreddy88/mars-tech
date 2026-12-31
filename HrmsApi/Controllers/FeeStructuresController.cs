@@ -273,7 +273,7 @@ public class FeeStructuresController : ControllerBase
     private async Task<string?> ValidateAsync(FeeStructureRequest req, int? id, int? branchId)
     {
         if (string.IsNullOrWhiteSpace(req.Name)) return "Give the fee structure a name.";
-        if (!await _db.AcademicYears.AnyAsync(y => y.Id == req.AcademicYearId)) return "Choose the academic year (add years under School → Academic Year).";
+        if (!await _db.AcademicYears.AnyAsync(y => y.Id == req.AcademicYearId)) return "Choose the academic year (add years under Academic Year).";
         if (await _db.FeeStructures.IgnoreQueryFilters().AnyAsync(s => s.Id != id && s.AcademicYearId == req.AcademicYearId && s.BranchId == branchId))
             return "This year already has a fee structure" + (branchId != null ? " for this branch" : "") + ". Change that one instead.";
 

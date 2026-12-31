@@ -201,7 +201,7 @@ public partial class ExamsController
     public async Task<IActionResult> CopyPrevious()
     {
         var year = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsCurrent);
-        if (year == null) return BadRequest(new { message = "Add the academic year first (School → Academic Year)." });
+        if (year == null) return BadRequest(new { message = "Add the academic year first (Academic Year in the menu)." });
         var from = await PreviousYearAsync(year);
         if (from == null) return BadRequest(new { message = "There is no earlier year with exams to copy." });
         var old = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == from.Id).OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();

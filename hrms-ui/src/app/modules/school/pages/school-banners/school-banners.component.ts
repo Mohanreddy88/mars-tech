@@ -114,7 +114,7 @@ export class SchoolBannersComponent implements OnInit, OnDestroy {
   preview(f: BannerFormState): BannerView[] {
     const link = this.linkOf(f);
     return [{
-      id: 0, title: f.title.trim() || (f.imageUrl ? '' : 'Your headline'), text: f.text.trim() || null,
+      id: 0, title: f.title.trim(), text: f.text.trim() || null,
       buttonText: link ? (f.buttonText.trim() || 'Find out more') : null, link, theme: f.theme, imageUrl: f.imageUrl
     }];
   }
