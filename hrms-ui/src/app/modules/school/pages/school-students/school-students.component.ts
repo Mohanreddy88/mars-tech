@@ -279,14 +279,6 @@ export class SchoolStudentsComponent implements OnInit {
     this.refreshAdmissionNo();
   }
 
-  /** A TC was issued from the open child: the child is now inactive, so close the form (saving it would undo that). */
-  tcIssued(): void {
-    this.showModal = false;
-    this.editing = null;
-    this.toast.success('Transfer Certificate', 'TC issued. Children marked as left are listed under "Show inactive".');
-    this.load();
-  }
-
   /** India: admission numbers are given automatically (School → Admission → Settings). */
   /** Date of birth problem shown under the box (India: at least 3 years old). */
   get dobError(): string { return dobProblem(this.form.dateOfBirth, this.isIndia); }

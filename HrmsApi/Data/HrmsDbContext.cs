@@ -44,6 +44,8 @@ public class HrmsDbContext : DbContext
     public DbSet<StudentAdmission>      StudentAdmissions     => Set<StudentAdmission>();
     public DbSet<StudentDocument>       StudentDocuments      => Set<StudentDocument>();
     public DbSet<TransferCertificate>   TransferCertificates  => Set<TransferCertificate>();
+    public DbSet<IssuedCertificate>     IssuedCertificates    => Set<IssuedCertificate>();
+    public DbSet<CertificateKind>       CertificateKinds      => Set<CertificateKind>();
     public DbSet<Subject>               Subjects              => Set<Subject>();
     public DbSet<ClassSubject>          ClassSubjects         => Set<ClassSubject>();
     public DbSet<Exam>                  Exams                 => Set<Exam>();
@@ -1576,6 +1578,37 @@ public class HrmsDbContext : DbContext
             // A child with a TC can't be deleted (SchoolController.DeleteStudent): the register keeps it
             e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        modelBuilder.Entity<CertificateKind>(e =>
+        {
+            e.ToTable("CertificateKinds");
+            e.Property(x => x.Type).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.Property(x => x.Title).HasMaxLength(80);
+            e.Property(x => x.Body).HasMaxLength(800);
+            e.Property(x => x.SignLeft).HasMaxLength(40);
+            e.Property(x => x.NumberPattern).IsRequired().HasMaxLength(30);
+            e.Property(x => x.StartYear).HasMaxLength(20);
+            e.Ignore(x => x.IsOwn);
+            e.HasIndex(x => x.Type).IsUnique();
+        });
+
+        modelBuilder.Entity<IssuedCertificate>(e =>
+        {
+            e.ToTable("IssuedCertificates");
+            e.Property(x => x.Type).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Number).IsRequired().HasMaxLength(40);
+            e.Property(x => x.YearName).IsRequired().HasMaxLength(20);
+            e.Property(x => x.IssueDate).HasColumnType("date");
+            e.Property(x => x.ClassName).HasMaxLength(100);
+            e.Property(x => x.Purpose).HasMaxLength(150);
+            e.Property(x => x.Details).IsRequired();
+            e.Property(x => x.CancelReason).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).IsRequired().HasMaxLength(150);
+            e.HasIndex(x => new { x.Type, x.YearName, x.Seq }).IsUnique();
+            e.HasIndex(x => x.StudentId);
+            e.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 
     private static void ConfigureSchoolFees(ModelBuilder modelBuilder)
@@ -2025,6 +2058,7 @@ public class HrmsDbContext : DbContext
         b.Entity<StudentDocument>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<StudentEnrolment>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<TransferCertificate>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
+        b.Entity<IssuedCertificate>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamMark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<HallTicketIssue>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);
         b.Entity<ExamRemark>().HasQueryFilter(x => BranchFilter == null || x.Student.BranchId == BranchFilter);

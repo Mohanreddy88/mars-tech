@@ -3,6 +3,7 @@ import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SchoolService, Student, AdmissionDetails, ageText } from '../../../../core/services/school.service';
 import { AdmissionService, StudentDocument, saveBlob } from '../../../../core/services/admission.service';
+import { CertificateRow, CertificatesService, certificateLabel } from '../../../../core/services/certificates.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { country } from '../../../../core/country';
 import { formatPhone } from '../../../../shared/phone';
@@ -47,6 +48,7 @@ interface Field { label: string; value: string | null | undefined; }
             </div>
           </div>
           <div class="head-actions">
+            @if (isIndia) { <button class="btn btn-outline-primary me-2" (click)="certificate()"><i class="bi bi-award"></i> Issue certificate</button> }
             <button class="btn btn-primary" (click)="edit()"><i class="bi bi-pencil-square"></i> Edit</button>
           </div>
         </div>
@@ -117,6 +119,19 @@ interface Field { label: string; value: string | null | undefined; }
             </section>
 
             <section class="card-box span-2">
+              <h5><i class="bi bi-award"></i> Certificates</h5>
+              @for (c of certificates; track c.type + c.id) {
+                <div class="doc">
+                  <i class="bi" [class.bi-file-earmark-text]="c.type === 'TC'" [class.bi-award]="c.type !== 'TC'"></i>
+                  <div class="doc-main"><strong>{{ certificateLabel(c) }} {{ c.number }}</strong>
+                    @if (c.isCancelled) { <span class="tag bad">Cancelled</span> }
+                    <div class="muted">{{ c.issueDate | date: 'dd-MM-yyyy' }}{{ c.reason ? ' · ' + c.reason : '' }}</div></div>
+                  <button class="btn btn-sm btn-outline-primary" (click)="printCertificate(c)"><i class="bi bi-printer"></i> Print</button>
+                </div>
+              } @empty { <p class="muted mb-0">No certificates issued yet.</p> }
+            </section>
+
+            <section class="card-box span-2">
               <h5><i class="bi bi-folder2-open"></i> Documents</h5>
               @for (d of documents; track d.id) {
                 <div class="doc">
@@ -171,6 +186,7 @@ interface Field { label: string; value: string | null | undefined; }
 export class StudentProfileComponent implements OnInit {
   private school = inject(SchoolService);
   private admissionApi = inject(AdmissionService);
+  private certificatesApi = inject(CertificatesService);
   private transport = inject(TransportService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -179,12 +195,14 @@ export class StudentProfileComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
 
   readonly isIndia = country().code === 'IN';
+  readonly certificateLabel = certificateLabel;
   readonly age = ageText;
   readonly phone = formatPhone;
 
   s: Student | null = null;
   admission: AdmissionDetails | null = null;
   documents: StudentDocument[] = [];
+  certificates: CertificateRow[] = [];
   bus: ChildBus | null = null;
   /** The bus window is open with these routes. */
   busRoutes: BusRoute[] | null = null;
@@ -205,6 +223,7 @@ export class StudentProfileComponent implements OnInit {
     this.s = null;
     this.admission = null;
     this.documents = [];
+    this.certificates = [];
     this.bus = this.busRoutes = null;
     this.school.getStudent(id).subscribe({
       next: s => { this.s = s; this.loading = false; this.cdr.markForCheck(); },
@@ -213,6 +232,7 @@ export class StudentProfileComponent implements OnInit {
     if (this.isIndia) {
       this.admissionApi.details(id).subscribe({ next: a => { this.admission = a; this.cdr.markForCheck(); }, error: () => {} });
       this.loadBus(id);
+      this.certificatesApi.of(id).subscribe({ next: c => { this.certificates = c; this.cdr.markForCheck(); }, error: () => {} });
       this.admissionApi.documents(id).subscribe({ next: d => { this.documents = d; this.cdr.markForCheck(); }, error: () => {} });
     }
   }
@@ -279,6 +299,15 @@ export class StudentProfileComponent implements OnInit {
   /** The usual child form (Admission → Students), which comes back here after saving or closing. */
   edit(): void {
     this.router.navigate(['/school/registrations/children'], { queryParams: { edit: this.s!.id, from: 'profile' } });
+  }
+
+  certificate(): void { this.router.navigate(['/school/certificates'], { queryParams: { tab: 'issue', student: this.s!.id } }); }
+
+  printCertificate(c: CertificateRow): void {
+    this.certificatesApi.pdf(c.type, [c.id]).subscribe({
+      next: b => saveBlob(b, `${certificateLabel(c)}-${c.number.replace(/[^\w]+/g, '-')}-${c.studentName}.pdf`),
+      error: () => this.toast.error('Certificate', 'Could not make the PDF.')
+    });
   }
 
   back(): void {

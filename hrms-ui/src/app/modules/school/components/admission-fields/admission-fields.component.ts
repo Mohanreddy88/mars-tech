@@ -1,11 +1,10 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdmissionDetails } from '../../../../core/services/school.service';
 import { AdmissionOptions, AdmissionService, StudentDocument, saveBlob } from '../../../../core/services/admission.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { aadhaarProblem, digitsOnly, formatAadhaar, lengthProblem, pinProblem } from '../../../../shared/india-ids';
-import { TcDialogComponent } from '../tc-dialog/tc-dialog.component';
 
 import { DigitsOnlyDirective } from '../../../../shared/directives/digits-only.directive';
 import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
@@ -18,7 +17,7 @@ import { DateInputComponent } from '../../../../shared/components/date-input/dat
 @Component({
   selector: 'app-admission-fields',
   standalone: true,
-  imports: [DigitsOnlyDirective, DateInputComponent, CommonModule, FormsModule, DatePipe, TcDialogComponent],
+  imports: [DigitsOnlyDirective, DateInputComponent, CommonModule, FormsModule, DatePipe],
   templateUrl: './admission-fields.component.html',
   styleUrls: ['../../school-shared.scss', './admission-fields.component.scss']
 })
@@ -28,26 +27,6 @@ export class AdmissionFieldsComponent implements OnChanges {
   /** The saved child (documents and "Show Aadhaar"); null while adding. */
   @Input() studentId: number | null = null;
   @Input() studentName = '';
-  /** A Transfer Certificate was issued (the child is now marked as left): the child form should close. */
-  @Output() tcIssued = new EventEmitter<void>();
-
-  showTc = false;
-  purpose = '';
-  printing = false;
-
-  tcClosed(issued: boolean): void {
-    this.showTc = false;
-    if (issued) this.tcIssued.emit();
-  }
-
-  bonafide(): void {
-    if (!this.studentId) return;
-    this.printing = true;
-    this.admission.bonafide(this.studentId, this.purpose.trim() || null).subscribe({
-      next: b => { this.printing = false; saveBlob(b, `Bonafide-${this.studentName || this.studentId}.pdf`); this.cdr.markForCheck(); },
-      error: () => { this.printing = false; this.toast.error('Certificate', 'Could not make the certificate.'); this.cdr.markForCheck(); }
-    });
-  }
 
   private admission = inject(AdmissionService);
   private toast = inject(ToastService);

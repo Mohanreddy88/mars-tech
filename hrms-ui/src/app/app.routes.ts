@@ -60,6 +60,7 @@ const schoolAttendance    = () => import('./modules/school/pages/school-attendan
 const schoolFees          = () => import('./modules/school/pages/school-fees/school-fees.component').then(m => m.SchoolFeesComponent);
 const studentList         = () => import('./modules/school/pages/student-list/student-list.component').then(m => m.StudentListComponent);
 const studentProfile      = () => import('./modules/school/pages/student-profile/student-profile.component').then(m => m.StudentProfileComponent);
+const certificatesPage    = () => import('./modules/school/pages/certificates/certificates.component').then(m => m.CertificatesComponent);
 const academicYear        = () => import('./modules/school/pages/academic-year/academic-year.component').then(m => m.AcademicYearComponent);
 const examsPage           = () => import('./modules/school/pages/exams/exams.component').then(m => m.ExamsComponent);
 const examMarks           = () => import('./modules/school/pages/exam-marks/exam-marks.component').then(m => m.ExamMarksComponent);
@@ -198,6 +199,7 @@ const companyRoutes: Routes = [
       { path: 'school/fees-master',   redirectTo: () => '/school/fees?tab=master' },
       { path: 'school/fee-collection', redirectTo: () => '/school/fees?tab=collection' },
       { path: 'school/academic-year', loadComponent: academicYear,       canActivate: [adminGuard], title: 'Academic Year & Promotion' },
+      { path: 'school/certificates',  loadComponent: certificatesPage,   canActivate: [adminGuard], title: 'Certificates' },
       { path: 'school/exams',         loadComponent: examsPage,          canActivate: [adminGuard], title: 'Exams' },   // tabs: Exams & Subjects, Marks & Results
       { path: 'school/marks',         loadComponent: examMarks,          title: 'Marks & Results' },
       { path: 'school/timetable',     loadComponent: schoolTimetable,     title: 'Timetable' },

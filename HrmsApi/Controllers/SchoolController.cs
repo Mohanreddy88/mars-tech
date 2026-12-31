@@ -676,6 +676,8 @@ public class SchoolController : ControllerBase
             return BadRequest(new { message = $"{s.FullName} has fee invoices. Mark the child inactive instead, so the fee records are kept." });
         if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id))
             return BadRequest(new { message = $"{s.FullName} has a Transfer Certificate. Children with a TC stay on the list (inactive), so the TC register is kept." });
+        if (await _db.IssuedCertificates.AnyAsync(c => c.StudentId == id))
+            return BadRequest(new { message = $"{s.FullName} has been given a certificate. Mark the child inactive instead, so the certificate register is kept." });
 
         if (await _db.LibraryLoans.AnyAsync(l => l.StudentId == id && l.ClosedOn == null))
             return BadRequest(new { message = $"{s.FullName} still has a library book. Take it back first." });

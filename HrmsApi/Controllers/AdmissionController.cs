@@ -603,120 +603,6 @@ public class AdmissionController : ControllerBase
         return (current, next, null);
     }
 
-    // ── Certificates: Transfer Certificate, Bonafide & Study ────────
-
-    /// <summary>GET /api/school/admission/students/{id}/tc — the child's TCs, the suggested next TC number and fees still due.</summary>
-    [HttpGet("students/{id:int}/tc")]
-    public async Task<IActionResult> GetTc(int id)
-    {
-        var s = await _db.Students.AsNoTracking().Include(x => x.Class).FirstOrDefaultAsync(x => x.Id == id)
-            ?? throw new KeyNotFoundException("Child not found.");
-        return Ok(new
-        {
-            suggestedTcNo = await NextTcNoAsync(),
-            classAtLeaving = IndiaSchool.StandardOf(s.Class),
-            feesDue = await FeesDueAsync(id),
-            // Library books not returned yet: a warning, the TC can still be given
-            books = await _db.LibraryLoans.AsNoTracking().Where(l => l.StudentId == id && l.ClosedOn == null).OrderBy(l => l.DueOn)
-                .Select(l => new { title = l.Copy.Book.Title, accessionNo = l.Copy.AccessionNo }).ToListAsync(),
-            s.IsActive,
-            certificates = await _db.TransferCertificates.AsNoTracking().Where(t => t.StudentId == id).OrderByDescending(t => t.Id)
-                .Select(t => new { t.Id, t.TcNo, t.IssueDate, t.LeavingDate, t.Reason, t.IsCancelled, t.CancelReason }).ToListAsync()
-        });
-    }
-
-    /// <summary>
-    /// POST /api/school/admission/students/{id}/tc — issues a Transfer Certificate and (by default)
-    /// marks the child as left on the leaving date. One valid TC per child: print a duplicate instead.
-    /// </summary>
-    [HttpPost("students/{id:int}/tc")]
-    public async Task<IActionResult> IssueTc(int id, [FromBody] TcRequest req)
-    {
-        var s = await _db.Students.FirstOrDefaultAsync(x => x.Id == id) ?? throw new KeyNotFoundException("Child not found.");
-        string? T(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
-        var tcNo = T(req.TcNo);
-        if (tcNo == null) return BadRequest(new { message = "Enter the TC number.", field = "tcNo" });
-        if (await _db.TransferCertificates.AnyAsync(t => t.TcNo == tcNo)) return BadRequest(new { message = $"TC number {tcNo} is already used.", field = "tcNo" });
-        if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id && !t.IsCancelled))
-            return BadRequest(new { message = $"{s.FullName} already has a TC. Print a duplicate of it, or cancel it first." });
-        if (req.IssueDate == null || req.LeavingDate == null) return BadRequest(new { message = "Enter the leaving date and the issue date.", field = "leavingDate" });
-        if (req.LeavingDate.Value.Date > req.IssueDate.Value.Date) return BadRequest(new { message = "The leaving date can't be after the issue date.", field = "leavingDate" });
-        if (req.IssueDate.Value.Date > SchoolClock.Today) return BadRequest(new { message = "The issue date can't be in the future.", field = "issueDate" });
-        if (s.JoinedOn != null && req.LeavingDate.Value.Date < s.JoinedOn) return BadRequest(new { message = "The leaving date is before the date of admission.", field = "leavingDate" });
-        if (T(req.ClassAtLeaving) == null) return BadRequest(new { message = "Enter the class the child was studying in.", field = "classAtLeaving" });
-        if (T(req.Promotion) == null) return BadRequest(new { message = "Say whether the child qualified for promotion.", field = "promotion" });
-        if (T(req.Reason) == null) return BadRequest(new { message = "Enter the reason for leaving.", field = "reason" });
-
-        var tc = new TransferCertificate
-        {
-            TcNo = tcNo, StudentId = id, IssueDate = req.IssueDate.Value.Date, LeavingDate = req.LeavingDate.Value.Date,
-            ClassAtLeaving = T(req.ClassAtLeaving)!, Promotion = T(req.Promotion)!, FeesPaid = req.FeesPaid,
-            Concession = T(req.Concession), Conduct = T(req.Conduct) ?? "Good", Reason = T(req.Reason)!, Remarks = T(req.Remarks),
-            CreatedBy = User.Identity?.Name ?? "unknown"
-        };
-        _db.TransferCertificates.Add(tc);
-
-        if (req.MarkLeft)
-        {
-            s.IsActive = false;
-            var a = await _db.StudentAdmissions.FindAsync(id);
-            if (a == null) _db.StudentAdmissions.Add(a = new StudentAdmission { StudentId = id });
-            a.LeftOn = tc.LeavingDate;
-            a.LeavingReason = tc.Reason;
-            a.UpdatedAt = DateTime.UtcNow;
-            var current = await _db.StudentEnrolments.FirstOrDefaultAsync(e => e.StudentId == id && e.AcademicYear.IsCurrent);
-            if (current != null) current.Status = StudentEnrolment.Left;
-        }
-        await _db.SaveChangesAsync();
-        await Audit("Created", "TransferCertificate", tc.Id.ToString(), $"Issued TC {tc.TcNo} to {s.FullName}{(req.MarkLeft ? " (marked as left)" : "")}");
-        return Ok(new { tc.Id, tc.TcNo });
-    }
-
-    /// <summary>GET /api/school/admission/tc/{tcId}/pdf?duplicate= — the TC as a PDF ("DUPLICATE" on reprints).</summary>
-    [HttpGet("tc/{tcId:int}/pdf")]
-    public async Task<IActionResult> TcPdf(int tcId, [FromQuery] bool duplicate = false)
-    {
-        var tc = await _db.TransferCertificates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tcId)
-            ?? throw new KeyNotFoundException("TC not found.");
-        var child = (await LoadChildrenAsync(_db.Students.Where(s => s.Id == tc.StudentId), photos: false)).Single();
-        var pdf = CertificatesPdf.TransferCertificate(await _settings.GetAsync(), tc, child, duplicate);
-        if (duplicate) await Audit("Printed", "TransferCertificate", tcId.ToString(), $"Printed a duplicate of TC {tc.TcNo}");
-        return File(pdf, "application/pdf", $"TC-{Safe(tc.TcNo)}-{Safe(child.Student.FullName)}.pdf");
-    }
-
-    /// <summary>POST /api/school/admission/tc/{tcId}/cancel — cancels a TC issued by mistake (the number stays used).</summary>
-    [HttpPost("tc/{tcId:int}/cancel")]
-    public async Task<IActionResult> CancelTc(int tcId, [FromBody] CancelTcRequest req)
-    {
-        var tc = await _db.TransferCertificates.Include(t => t.Student).FirstOrDefaultAsync(t => t.Id == tcId)
-            ?? throw new KeyNotFoundException("TC not found.");
-        if (tc.IsCancelled) return Ok(new { tc.Id });
-        if (string.IsNullOrWhiteSpace(req.Reason)) return BadRequest(new { message = "Enter why the TC is cancelled.", field = "reason" });
-        tc.IsCancelled = true;
-        tc.CancelReason = req.Reason.Trim()[..Math.Min(200, req.Reason.Trim().Length)];
-        await _db.SaveChangesAsync();
-        await Audit("Updated", "TransferCertificate", tcId.ToString(), $"Cancelled TC {tc.TcNo} of {tc.Student.FullName}: {tc.CancelReason}");
-        return Ok(new { tc.Id });
-    }
-
-    /// <summary>GET /api/school/admission/students/{id}/bonafide?purpose= — Bonafide &amp; Study Certificate PDF.</summary>
-    [HttpGet("students/{id:int}/bonafide")]
-    public async Task<IActionResult> Bonafide(int id, [FromQuery] string? purpose)
-    {
-        var child = (await LoadChildrenAsync(_db.Students.Where(s => s.Id == id), photos: false)).SingleOrDefault()
-            ?? throw new KeyNotFoundException("Child not found.");
-        var years = await _db.StudentEnrolments.AsNoTracking().Where(e => e.StudentId == id && e.ClassId != null)
-            .OrderBy(e => e.AcademicYear.StartDate)
-            .Select(e => new StudyYear(e.AcademicYear.Name, e.Class != null ? e.Class.Name : "—")).ToListAsync();
-        var current = await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => y.Name).FirstOrDefaultAsync();
-        var country = Countries.For((await _settings.GetAsync()).Country);
-        var yearName = current ?? IndiaSchool.YearName(IndiaSchool.StartYearOf(SchoolClock.Today, country.AcademicYearStartMonth));
-        var p = string.IsNullOrWhiteSpace(purpose) ? null : purpose.Trim()[..Math.Min(150, purpose.Trim().Length)];
-        var pdf = CertificatesPdf.Bonafide(await _settings.GetAsync(), child, years, yearName, p, SchoolClock.Today);
-        await Audit("Printed", "Student", id.ToString(), $"Printed a bonafide certificate for {child.Student.FullName}{(p != null ? $" ({p})" : "")}");
-        return File(pdf, "application/pdf", $"Bonafide-{Safe(child.Student.FullName)}.pdf");
-    }
-
     // ── ID cards ────────────────────────────────────────────────────
 
     /// <summary>GET /api/school/admission/id-cards?classId= — ID cards of a class's (or every) active child, 10 per A4 page.</summary>
@@ -725,7 +611,7 @@ public class AdmissionController : ControllerBase
     {
         var q = _db.Students.Where(s => s.IsActive);
         if (classId != null) q = q.Where(s => s.ClassId == classId);
-        var children = await LoadChildrenAsync(q, photos: true);
+        var children = await Certificates.LoadChildrenAsync(_db, q, photos: true);
         if (children.Count == 0) return BadRequest(new { message = "No active children to print." });
         var ordered = children.OrderBy(c => c.Class?.SortOrder ?? int.MaxValue).ThenBy(c => c.Class?.Name)
             .ThenBy(c => c.RollNo ?? int.MaxValue).ThenBy(c => c.Student.FullName).ToList();
@@ -748,7 +634,7 @@ public class AdmissionController : ControllerBase
     public async Task<IActionResult> Udise([FromQuery] bool fullAadhaar = false)
     {
         var company = await _settings.GetAsync();
-        var children = (await LoadChildrenAsync(_db.Students.Where(s => s.IsActive), photos: false))
+        var children = (await Certificates.LoadChildrenAsync(_db, _db.Students.Where(s => s.IsActive), photos: false))
             .OrderBy(c => c.Class?.SortOrder ?? int.MaxValue).ThenBy(c => c.Class?.Name).ThenBy(c => c.RollNo ?? int.MaxValue).ThenBy(c => c.Student.FullName).ToList();
         var year = await _db.AcademicYears.AsNoTracking().Where(y => y.IsCurrent).Select(y => y.Name).FirstOrDefaultAsync();
 
@@ -812,31 +698,6 @@ public class AdmissionController : ControllerBase
 
     // ── Shared loading for certificates, cards and exports ──────────
 
-    private async Task<List<CertificateChild>> LoadChildrenAsync(IQueryable<Student> query, bool photos)
-    {
-        var students = await query.AsNoTracking().Include(s => s.Class).ToListAsync();
-        var ids = students.Select(s => s.Id).ToList();
-        var admissions = await _db.StudentAdmissions.AsNoTracking().Where(a => ids.Contains(a.StudentId)).ToDictionaryAsync(a => a.StudentId);
-        var parents = (await _db.StudentParents.AsNoTracking().Where(sp => ids.Contains(sp.StudentId))
-            .Select(sp => new { sp.StudentId, sp.Parent.FullName, sp.Parent.Relationship, sp.Parent.Phone }).ToListAsync())
-            .ToLookup(p => p.StudentId);
-        var rolls = await _db.StudentEnrolments.AsNoTracking().Where(e => e.AcademicYear.IsCurrent && ids.Contains(e.StudentId) && e.RollNo != null)
-            .ToDictionaryAsync(e => e.StudentId, e => e.RollNo);
-        var pics = photos
-            ? await _db.ProfilePhotos.AsNoTracking().Where(p => p.StudentId != null && ids.Contains(p.StudentId.Value)).ToDictionaryAsync(p => p.StudentId!.Value, p => p.Data)
-            : new Dictionary<int, byte[]>();
-
-        return students.Select(s =>
-        {
-            var ps = parents[s.Id].ToList();
-            var father = ps.FirstOrDefault(p => p.Relationship == "Father");
-            var mother = ps.FirstOrDefault(p => p.Relationship == "Mother");
-            var phone = father?.Phone ?? mother?.Phone ?? ps.FirstOrDefault(p => p.Phone != null)?.Phone;
-            return new CertificateChild(s, admissions.GetValueOrDefault(s.Id), s.Class, father?.FullName, mother?.FullName,
-                phone, rolls.TryGetValue(s.Id, out var r) ? r : null, pics.GetValueOrDefault(s.Id));
-        }).ToList();
-    }
-
     // ── Section changes ─────────────────────────────────────────────
 
     /// <summary>
@@ -898,20 +759,6 @@ public class AdmissionController : ControllerBase
             return new { s.Id, missing };
         }).Where(s => s.missing.Count > 0));
     }
-
-    /// <summary>The next TC number: one more than the highest numeric one (TC numbers may also be typed by hand).</summary>
-    private async Task<string> NextTcNoAsync()
-    {
-        var nos = await _db.TransferCertificates.AsNoTracking().Select(t => t.TcNo).ToListAsync();
-        var max = nos.Select(n => int.TryParse(new string(n.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray()), out var v) ? v : 0)
-            .DefaultIfEmpty(0).Max();
-        return (max + 1).ToString();
-    }
-
-    private async Task<decimal> FeesDueAsync(int studentId) =>
-        await _db.FeeInvoices.AsNoTracking()
-            .Where(i => i.StudentId == studentId && (i.Status == FeeInvoice.Unpaid || i.Status == FeeInvoice.Partial))
-            .SumAsync(i => (decimal?)(i.Total - i.AmountPaid)) ?? 0;
 
     private static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
 
@@ -1154,25 +1001,4 @@ public class PromotionRow
     /// <summary>"Promote", "Detain" or "Leave".</summary>
     public string Action { get; set; } = "Promote";
     [StringLength(200)] public string? LeavingReason { get; set; }
-}
-
-public class TcRequest
-{
-    [StringLength(30)]  public string? TcNo { get; set; }
-    public DateTime? IssueDate { get; set; }
-    public DateTime? LeavingDate { get; set; }
-    [StringLength(50)]  public string? ClassAtLeaving { get; set; }
-    [StringLength(100)] public string? Promotion { get; set; }
-    public bool FeesPaid { get; set; } = true;
-    [StringLength(100)] public string? Concession { get; set; }
-    [StringLength(60)]  public string? Conduct { get; set; }
-    [StringLength(200)] public string? Reason { get; set; }
-    [StringLength(300)] public string? Remarks { get; set; }
-    /// <summary>Mark the child inactive (left on the leaving date).</summary>
-    public bool MarkLeft { get; set; } = true;
-}
-
-public class CancelTcRequest
-{
-    [StringLength(200)] public string? Reason { get; set; }
 }

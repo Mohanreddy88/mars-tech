@@ -2,7 +2,8 @@ import { schoolToday } from '../../../../core/services/school-day.service';
 import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdmissionService, TcInfo, TcSave, saveBlob } from '../../../../core/services/admission.service';
+import { CertificatesService, LEAVING_REASONS, PROMOTION_CHOICES, TcInfo, TcSave } from '../../../../core/services/certificates.service';
+import { saveBlob } from '../../../../core/file-preview';
 import { ToastService } from '../../../../core/services/toast.service';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 
@@ -24,7 +25,7 @@ export class TcDialogComponent implements OnInit {
   @Input() studentName = '';
   @Output() closed = new EventEmitter<boolean>();
 
-  private admission = inject(AdmissionService);
+  private api = inject(CertificatesService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
 
@@ -35,21 +36,21 @@ export class TcDialogComponent implements OnInit {
   issued = false;
   cancelling: { id: number; tcNo: string; reason: string } | null = null;
 
-  readonly promotionChoices = ['Yes', 'No', 'Appeared for the annual examination', 'Not applicable (left during the year)'];
-  readonly reasonChoices = ['Parents transferred / moved', 'Joining another school', 'Completed the course', 'Parents\' request', 'Long absence'];
+  readonly promotionChoices = PROMOTION_CHOICES;
+  readonly reasonChoices = LEAVING_REASONS;
 
   get hasValidTc(): boolean { return !!this.info?.certificates.some(c => !c.isCancelled); }
 
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.admission.tcInfo(this.studentId).subscribe({
+    this.api.tcInfo(this.studentId).subscribe({
       next: i => {
         this.info = i;
         const today = schoolToday();
         this.form = this.hasValidTc ? null : {
-          tcNo: i.suggestedTcNo, issueDate: today, leavingDate: today, classAtLeaving: i.classAtLeaving,
-          promotion: 'Yes', feesPaid: i.feesDue <= 0, concession: null, conduct: 'Good', reason: '', remarks: null, markLeft: true
+          tcNo: i.suggestedTcNo, issueDate: today, leavingDate: i.leftOn?.slice(0, 10) ?? today, classAtLeaving: i.classAtLeaving,
+          promotion: 'Yes', feesPaid: i.feesDue <= 0, concession: null, conduct: 'Good', reason: i.leavingReason ?? '', remarks: null, markLeft: true
         };
         this.cdr.markForCheck();
       },
@@ -63,7 +64,7 @@ export class TcDialogComponent implements OnInit {
     if (!f.reason.trim()) { this.error = 'Enter the reason for leaving.'; return; }
     this.saving = true;
     this.error = '';
-    this.admission.issueTc(this.studentId, { ...f, reason: f.reason.trim(), concession: f.concession?.trim() || null, remarks: f.remarks?.trim() || null }).subscribe({
+    this.api.issueTc(this.studentId, { ...f, reason: f.reason.trim(), concession: f.concession?.trim() || null, remarks: f.remarks?.trim() || null }).subscribe({
       next: r => {
         this.saving = false;
         this.issued = true;
@@ -77,7 +78,7 @@ export class TcDialogComponent implements OnInit {
 
   print(id: number, duplicate: boolean): void {
     const c = this.info?.certificates.find(x => x.id === id);
-    this.admission.tcPdf(id, duplicate).subscribe({
+    this.api.pdf('TC', [id], duplicate).subscribe({
       next: b => saveBlob(b, `TC-${c?.tcNo ?? id}${duplicate ? '-duplicate' : ''}.pdf`),
       error: () => this.toast.error('Transfer Certificate', 'Could not make the PDF.')
     });
@@ -86,7 +87,7 @@ export class TcDialogComponent implements OnInit {
   confirmCancel(): void {
     const c = this.cancelling;
     if (!c || !c.reason.trim()) return;
-    this.admission.cancelTc(c.id, c.reason.trim()).subscribe({
+    this.api.cancel('TC', c.id, c.reason.trim()).subscribe({
       next: () => { this.cancelling = null; this.toast.success('Transfer Certificate', `TC ${c.tcNo} cancelled.`); this.load(); },
       error: err => this.toast.error('Transfer Certificate', err?.error?.message ?? 'Could not cancel.')
     });
