@@ -175,13 +175,15 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
     super.dispose();
   }
 
+  bool get _hasPicture => f.image != null || (widget.banner?.imageVersion != null && !f.removeImage);
+
   String get _link => switch (_kind) { 'page' => _page, 'web' => _web.text.trim(), _ => '' };
 
   SchoolBanner get _preview {
     final link = _link;
     return SchoolBanner(
       id: widget.banner?.id ?? 0,
-      title: _title.text.trim().isEmpty ? 'Your headline' : _title.text.trim(),
+      title: _title.text.trim().isEmpty && !_hasPicture ? 'Your headline' : _title.text.trim(),
       text: _text.text.trim(),
       buttonText: link.isEmpty ? null : (_button.text.trim().isEmpty ? 'Find out more' : _button.text.trim()),
       link: link.isEmpty ? null : link,
@@ -204,8 +206,8 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
   }
 
   Future<void> _save() async {
-    if (_title.text.trim().isEmpty) {
-      setState(() => _error = 'Enter a headline.');
+    if (_title.text.trim().isEmpty && !_hasPicture) {
+      setState(() => _error = 'Enter a headline, or add a picture that has the text in it.');
       return;
     }
     if (_kind == 'web' && !_web.text.trim().startsWith('https://')) {
@@ -239,7 +241,7 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete "${b.title}"?'),
+        title: Text(b.title.isEmpty ? 'Delete this banner?' : 'Delete "${b.title}"?'),
         content: const Text('Parents stop seeing it straight away. To hide it for now, switch it off instead.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -278,7 +280,7 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
           TextField(
             controller: _title,
             maxLength: 80,
-            decoration: boxDecoration('Headline', hint: 'e.g. Holiday camp — register now'),
+            decoration: boxDecoration(_hasPicture ? 'Headline (optional)' : 'Headline', hint: 'e.g. Holiday camp — register now'),
             onChanged: (_) => setState(() {}),
           ),
           formGap,
@@ -306,7 +308,7 @@ class _BannerFormScreenState extends ConsumerState<BannerFormScreen> {
                 ),
               ),
           ]),
-          const SectionTitle('Picture (optional)', subtitle: 'JPG or PNG up to 3 MB. Wide photos look best.'),
+          const SectionTitle('Picture (optional)', subtitle: 'JPG or PNG up to 3 MB. Wide pictures look best. Text already in the picture? Leave the headline and text empty.'),
           const SizedBox(height: 8),
           Row(children: [
             OutlinedButton.icon(

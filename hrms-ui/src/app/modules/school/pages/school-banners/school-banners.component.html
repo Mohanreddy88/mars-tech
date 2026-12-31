@@ -37,7 +37,7 @@
                     @if (images[b.id]) { <img [src]="images[b.id]" alt=""> }
                   </div>
                   <div>
-                    <strong>{{ b.title }}</strong>
+                    <strong>{{ name(b) }}</strong>
                     @if (b.text) { <div class="cell-sub">{{ b.text }}</div> }
                     @if (b.link) { <div class="cell-sub"><i class="bi bi-hand-index"></i> {{ b.buttonText }} → {{ linkLabel(b) }}</div> }
                   </div>
@@ -79,7 +79,7 @@
 
         <div class="form-grid">
           <div class="form-group span-2">
-            <label for="bn-title">Headline</label>
+            <label for="bn-title">Headline {{ f.imageUrl ? '(optional)' : '' }}</label>
             <input id="bn-title" type="text" maxlength="80" [(ngModel)]="f.title" placeholder="e.g. Holiday camp — register now">
           </div>
           <div class="form-group span-2">
@@ -105,7 +105,7 @@
               </label>
               @if (f.imageUrl) { <button type="button" class="btn btn-outline-danger btn-sm" (click)="removeImage()">Remove</button> }
             </div>
-            <div class="hint">JPG or PNG, up to 3 MB. Wide photos look best; the picture fades into the colour behind the text.</div>
+            <div class="hint">JPG or PNG, up to 3 MB. Wide pictures look best. If your banner already has its text in the picture, leave the headline and text empty: the whole picture is shown.</div>
           </div>
 
           <div class="form-group">
@@ -172,7 +172,7 @@
   <div class="modal-overlay" (click)="deleting = null">
     <div class="modal-box" (click)="$event.stopPropagation()">
       <div class="modal-header-row">
-        <h5>Delete "{{ deleting.title }}"?</h5>
+        <h5>Delete "{{ name(deleting) }}"?</h5>
         <button class="btn-close-modal" (click)="deleting = null" aria-label="Close"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-form"><p class="mb-0">Parents stop seeing it straight away. To hide it for now, switch it off instead.</p></div>

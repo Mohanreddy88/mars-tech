@@ -239,6 +239,7 @@ public class SchoolBanner
     public static readonly string[] Pages = { "fees", "messages", "new-message", "announcements", "account" };
 
     public int       Id            { get; set; }
+    /// <summary>Empty = the words are in the picture, which is then shown whole.</summary>
     public string    Title         { get; set; } = string.Empty;
     public string?   Text          { get; set; }
     public string?   ButtonText    { get; set; }

@@ -2,15 +2,16 @@ import { ChangeDetectorRef, Component, EventEmitter, OnDestroy, OnInit, Output, 
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { certificateChoices, certificateLabel, CertificateFilter, CertificateList, CertificateRow, CertificatesService } from '../../../../core/services/certificates.service';
+import { certificateChoices, certificateLabel, CertificateFilter, CertificateList, CertificateRow, CertificatesService, IssuedNumbers, ReviewJob } from '../../../../core/services/certificates.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { CertificateReviewComponent } from './certificate-review.component';
 import { saveBlob } from '../../../../core/file-preview';
 
 /** Certificates → Issued certificates: by academic year, with print, duplicate, cancel and the register (PDF / Excel). */
 @Component({
   selector: 'app-certificate-list',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [CertificateReviewComponent, DatePipe, FormsModule, RouterLink],
   styleUrls: ['../../school-shared.scss'],
   styles: [`
     .downloads { margin-left: auto; display: flex; gap: 8px; }
@@ -72,6 +73,7 @@ import { saveBlob } from '../../../../core/file-preview';
                     <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="print(r, false)" title="View and print" [attr.aria-label]="'Print ' + r.number"><i class="bi bi-printer"></i></button>
                     @if (!r.isCancelled) {
                       <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="print(r, true)">Duplicate</button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="correct(r)" title="Give a corrected one and cancel this one">Correct</button>
                       <button type="button" class="btn btn-sm btn-outline-danger" (click)="cancelling = r; reason = ''; cancelError = ''">Cancel</button>
                     }
                   </td>
@@ -83,6 +85,7 @@ import { saveBlob } from '../../../../core/file-preview';
       </div>
     } @else if (!error) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
 
+    @if (job) { <app-certificate-review [job]="job" (closed)="job = null" (done)="corrected($event)" /> }
     @if (cancelling; as c) {
       <div class="modal-overlay" (click)="cancelling = null">
         <div class="modal-box" (click)="$event.stopPropagation()" role="dialog" aria-label="Cancel certificate">
@@ -114,6 +117,7 @@ export class CertificateListComponent implements OnInit, OnDestroy {
   d: CertificateList | null = null;
   error = '';
   busy = false;
+  job: ReviewJob | null = null;
   cancelling: CertificateRow | null = null;
   reason = '';
   cancelError = '';
@@ -143,6 +147,23 @@ export class CertificateListComponent implements OnInit, OnDestroy {
       next: b => saveBlob(b, `${this.label(r)}-${r.number.replace(/[^\w]+/g, '-')}-${r.studentName}${duplicate ? '-duplicate' : ''}.pdf`),
       error: () => this.toast.error('Certificate', 'Could not make the PDF.')
     });
+  }
+
+  /** The same text again, to change; the old one is cancelled when the new one is finalized. */
+  correct(r: CertificateRow): void {
+    const tc = r.type === 'TC';
+    this.job = {
+      type: r.type, label: this.label(r), correcting: `${this.label(r)} ${r.number}`, url: tc ? `students/${r.studentId}/tc` : r.type,
+      body: { correctsId: r.id, ...(tc ? {} : { rows: [{ studentId: r.studentId }] }) }, note: `${r.number} is cancelled when you finalize.`
+    };
+  }
+
+  corrected(n: IssuedNumbers): void {
+    const { type, label } = this.job!;
+    this.job = null;
+    this.toast.success('Certificate', `${n.first} issued, the old one is cancelled.`);
+    this.api.pdf(type, n.ids).subscribe({ next: b => saveBlob(b, `${label}-${n.first.replace(/[^\w]+/g, '-')}.pdf`), error: () => this.toast.error('Certificate', 'Issued, but the PDF could not be made. Print it from the list.') });
+    this.load();
   }
 
   register(format: 'pdf' | 'xlsx'): void {

@@ -169,6 +169,8 @@ class BannerSlide extends ConsumerWidget {
     final v = banner.imageVersion;
     final Uint8List? image = localImage ??
         (useSavedImage && v != null ? ref.watch(bannerImageProvider((banner.id, v))).valueOrNull : null);
+    // A ready-made banner: the words are in the picture, so all of it is shown with nothing over it
+    final whole = banner.title.isEmpty && (banner.text?.isEmpty ?? true);
     final hasButton = banner.link != null && (banner.buttonText?.isNotEmpty ?? false);
 
     return ClipRRect(
@@ -177,8 +179,8 @@ class BannerSlide extends ConsumerWidget {
         decoration: BoxDecoration(gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight)),
         child: Stack(fit: StackFit.expand, children: [
           if (image != null) ...[
-            Image.memory(image, fit: BoxFit.cover, gaplessPlayback: true),
-            DecoratedBox(
+            Image.memory(image, fit: whole ? BoxFit.contain : BoxFit.cover, gaplessPlayback: true),
+            if (!whole) DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [dark, dark.withValues(alpha: .75), dark.withValues(alpha: .15)],
@@ -194,7 +196,7 @@ class BannerSlide extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
-              Padding(
+              if (banner.title.isNotEmpty) Padding(
                 padding: const EdgeInsets.only(right: 44),
                 child: Text(banner.title,
                     maxLines: 2,

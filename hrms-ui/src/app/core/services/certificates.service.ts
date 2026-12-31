@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 // ── School → Certificates (India): TC, bonafide, conduct, fee paid and date of birth certificates ──
@@ -97,6 +97,30 @@ export interface CertificateSave {
   rows: { studentId: number; purpose: string | null; conduct: string | null; values: Record<string, string> }[];
 }
 
+/** What a certificate will say, to check and change before it is final. */
+export interface DraftRow {
+  studentId: number; name: string; className: string | null; number: string; active: boolean;
+  /** TC: its numbered lines. */
+  lines?: { label: string; value: string; date: boolean }[];
+  /** The others: *stars* = bold. */
+  text?: { title: string | null; text: string | null; after: string | null; showTable: boolean; showReceipts: boolean };
+  hasTable?: boolean;
+  /** Details asked for in the text with nothing on record. */
+  missing?: string[];
+  fees?: { key: string; name: string; amount: number }[] | null;
+  /** Fees left out, by key. */
+  removed?: string[];
+}
+export interface Drafts { first: string; template?: string; templateLeft?: string | null; fields?: string[]; rows: DraftRow[]; }
+
+/** What the "Check and edit" window works on: the request that would give the certificates, and where it goes. */
+export interface ReviewJob {
+  type: CertificateType; label: string; url: string; body: Record<string, unknown>;
+  /** The number of the certificate being corrected. */
+  correcting?: string;
+  note?: string;
+}
+
 export interface IssuedNumbers { ids: number[]; first: string; last: string; }
 
 export const PROMOTION_CHOICES = ['Yes', 'No', 'Appeared for the annual examination', 'Not applicable (left during the year)'];
@@ -127,11 +151,14 @@ export class CertificatesService {
   previewKind(k: CertificateKindSave): Observable<Blob> { return this.http.post(`${this.api}/kinds/preview`, k, { responseType: 'blob' }); }
 
   tcInfo(studentId: number): Observable<TcInfo> { return this.http.get<TcInfo>(`${this.api}/students/${studentId}/tc`); }
-  issueTc(studentId: number, tc: TcSave): Observable<{ id: number; tcNo: string }> {
-    return this.http.post<{ id: number; tcNo: string }>(`${this.api}/students/${studentId}/tc`, tc);
+  draft(url: string, body: object): Observable<Drafts> { return this.http.post<Drafts>(`${this.api}/${url}`, { ...body, mode: 'draft' }); }
+  /** The page as it will print, marked DRAFT. */
+  draftPage(url: string, body: object): Observable<Blob> { return this.http.post(`${this.api}/${url}`, { ...body, mode: 'preview' }, { responseType: 'blob' }); }
+  /** Gives the certificates. One student's TC answers with its id and number only. */
+  finalize(url: string, body: object): Observable<IssuedNumbers> {
+    return this.http.post<IssuedNumbers | { id: number; tcNo: string }>(`${this.api}/${url}`, body)
+      .pipe(map(r => 'ids' in r ? r : { ids: [r.id], first: r.tcNo, last: r.tcNo }));
   }
-  issueTcs(req: BulkTcSave): Observable<IssuedNumbers> { return this.http.post<IssuedNumbers>(`${this.api}/tc`, req); }
-  issue(type: CertificateType, req: CertificateSave): Observable<IssuedNumbers> { return this.http.post<IssuedNumbers>(`${this.api}/${type}`, req); }
 
   pdf(type: CertificateType, ids: number[], duplicate = false): Observable<Blob> {
     return this.http.get(`${this.api}/pdf`, { params: { type, ids: ids.join(','), duplicate }, responseType: 'blob' });

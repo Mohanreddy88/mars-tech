@@ -1,15 +1,16 @@
 .fs-toolbar {
-  display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
-  label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
-  select { padding: 8px 12px; border: 1.5px solid #d1d5db; border-radius: 8px; min-width: 200px; background: white; }
+  display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px;
+  .form-group { display: flex; align-items: center; gap: 10px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin: 0; white-space: nowrap; }
+  select { padding: 5px 10px; font-size: 13.5px; border: 1.5px solid #d1d5db; border-radius: 8px; min-width: 170px; background: white; }
 }
 .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.fs-card { padding: 16px; margin-bottom: 16px; }
+.fs-card { padding: 12px 16px; margin-bottom: 14px; }
 .fs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .fs-section {
   font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7280;
-  margin: 16px 0 6px;
+  margin: 12px 0 4px;
 }
 .fs-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .fs-chip {

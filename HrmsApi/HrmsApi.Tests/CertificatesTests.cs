@@ -324,6 +324,114 @@ public class CertificatesTests
         (await Certs(db).Kinds()).Should().BeOfType<OkObjectResult>();
     }
 
+    private static System.Text.Json.JsonElement Json(IActionResult r) =>
+        System.Text.Json.JsonSerializer.SerializeToElement(((ObjectResult)r).Value, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+    private static int Pages(IActionResult r) =>
+        System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(((FileContentResult)r).FileContents), @"/Type\s*/Page\b").Count;
+
+    [Fact]
+    public async Task Certificates_are_checked_and_edited_before_they_are_given()
+    {
+        var db = Setup(); AddClassmates(db);
+        var req = Bona("passport", 1, 2); req.Mode = "draft";
+        var draft = Json(await Certs(db).Issue("Bonafide", req));
+        draft.GetProperty("first").GetString().Should().Be("BON/2026-27/001");
+        var text = draft.GetProperty("rows")[0].GetProperty("text");
+        text.GetProperty("text").GetString().Should().StartWith("This is to certify that *LASYA REDDY*, *daughter of Ravi Reddy*, is a bonafide student of this school, studying in *6th-B* during the academic year *2026-27*. Her date of birth");
+        text.GetProperty("after").GetString().Should().Be("This certificate is issued on request for the purpose of *passport*.");
+        // Varun has no parents or date of birth on record: those parts aren't there
+        draft.GetProperty("rows")[1].GetProperty("text").GetProperty("text").GetString().Should().Be(
+            "This is to certify that *VARUN RAO* is a bonafide student of this school, studying in *6th-B* during the academic year *2026-27*. To the best of our knowledge, the student's conduct is good.");
+
+        // One text for all
+        req.Common = "[Student], [Son/daughter of], of [Class] is known to us. Mother: [Mother].";
+        var all = Json(await Certs(db).Issue("Bonafide", req)).GetProperty("rows");
+        all[1].GetProperty("text").GetProperty("text").GetString().Should().Be("*VARUN RAO*, of *6th-B* is known to us. Mother: *______*.");
+        all[1].GetProperty("missing").EnumerateArray().Select(x => x.GetString()).Should().Equal("Son/daughter of", "Mother");
+        req.Common = "[Studnt] is known";
+        Message(await Certs(db).Issue("Bonafide", req)).Should().Contain("[Studnt]");
+        req.Mode = "preview"; req.Common = null;
+        Pages(await Certs(db).Issue("Bonafide", req)).Should().Be(2);
+        db.IssuedCertificates.Should().BeEmpty();
+
+        // Finalized with the text as typed; an empty one is refused
+        req.Mode = null; req.Rows![0].Text = new CertificateText { Text = " " };
+        Message(await Certs(db).Issue("Bonafide", req)).Should().Contain("No certificate was issued");
+        req.Rows[0].Text = new CertificateText { Title = "Bonafide certificate", Text = "*Lasya* studies here.", ShowTable = false };
+        (await Certs(db).Issue("Bonafide", req)).Should().BeOfType<OkObjectResult>();
+        var first = db.IssuedCertificates.AsNoTracking().OrderBy(c => c.Id).First();
+        CertificateDetails.Read(first.Details)!.Print.Should().Be(new CertificateText { Title = "Bonafide certificate", Text = "*Lasya* studies here.", ShowTable = false });
+
+        // Correcting: the same text again, then the new one takes the place of the old one
+        var fix = new CertificateRequest { CorrectsId = first.Id, Mode = "draft", Rows = Bona(null, 1).Rows };
+        Json(await Certs(db).Issue("Bonafide", fix)).GetProperty("rows")[0].GetProperty("text").GetProperty("text").GetString().Should().Be("*Lasya* studies here.");
+        fix.Fresh = true;
+        Json(await Certs(db).Issue("Bonafide", fix)).GetProperty("rows")[0].GetProperty("text").GetProperty("text").GetString().Should().Contain("LASYA REDDY");
+        fix.Fresh = false; fix.Mode = null;
+        Get(await Certs(db).Issue("Bonafide", fix), "first").Should().Be("BON/2026-27/003");
+        db.IssuedCertificates.AsNoTracking().Single(c => c.Id == first.Id).CancelReason.Should().Be("Corrected: see BON/2026-27/003");
+        db.IssuedCertificates.AsNoTracking().OrderBy(c => c.Id).Last().Purpose.Should().Be("passport");
+        Message(await Certs(db).Issue("Bonafide", fix)).Should().Contain("already cancelled");
+    }
+
+    [Fact]
+    public async Task Fees_can_be_left_out_but_not_changed()
+    {
+        var db = Setup(); AddClassmates(db);
+        db.StudentFeePlans.Add(new StudentFeePlan { Id = 7, StudentId = 1, AcademicYearId = 2 });
+        void Pay(string category, int? term, decimal amount, string no) => db.FeePayments.Add(new FeePayment { Amount = amount, PaidOn = new DateTime(2026, 6, 20), ReceiptNo = no,
+            Invoice = new FeeInvoice { StudentId = 1, InvoiceNo = no, Category = category, TermNo = term, Title = $"{category} fee{(term == null ? "" : $" — Term {term}")} (2026-27)", Year = 2026, Month = 6, StudentFeePlanId = 7, Status = FeeInvoice.Paid, Total = amount, AmountPaid = amount } });
+        Pay(FeeCategory.Tuition, 1, 20000, "R1"); Pay(FeeCategory.Tuition, 2, 15000, "R2"); Pay(FeeCategory.Transport, 1, 5000, "R3");
+        db.SaveChanges();
+
+        var req = Bona(null, 1); req.Period = "FY2026"; req.Mode = "draft";
+        Json(await Certs(db).Issue("FeePaid", req)).GetProperty("rows")[0].GetProperty("fees").EnumerateArray().Select(f => (f.GetProperty("name").GetString(), f.GetProperty("amount").GetDecimal()))
+            .Should().Equal(("Tuition fee: Term 1 (2026-27)", 20000m), ("Tuition fee: Term 2 (2026-27)", 15000m), ("Transport fee: Term 1 (2026-27)", 5000m));
+        req.Mode = null; req.Rows![0].Removed = new() { "Transport fee|Term 1 (2026-27)", "Tuition fee|Term 2 (2026-27)" };
+        req.Rows[0].FeesTotal = 40000;
+        Message(await Certs(db).Issue("FeePaid", req)).Should().Contain("have changed");
+        req.Rows[0].FeesTotal = 20000;
+        (await Certs(db).Issue("FeePaid", req)).Should().BeOfType<OkObjectResult>();
+        var fees = CertificateDetails.Read(db.IssuedCertificates.AsNoTracking().Single().Details)!.Fees!;
+        fees.Lines.Should().Equal(new CertificateFeeLine("Tuition fee: Term 1 (2026-27)", 20000));
+        fees.Receipts.Should().Equal("R1");
+        // Correcting keeps what was left out
+        var fix = new CertificateRequest { CorrectsId = 1, Mode = "draft", Rows = Bona(null, 1).Rows };
+        Json(await Certs(db).Issue("FeePaid", fix)).GetProperty("rows")[0].GetProperty("removed").GetArrayLength().Should().Be(2);
+
+        req.Rows[0].FeesTotal = null; req.Rows[0].Removed!.Add("Tuition fee|Term 1 (2026-27)");
+        Message(await Certs(db).Issue("FeePaid", req)).Should().Contain("at least one fee");
+    }
+
+    [Fact]
+    public async Task Tc_lines_can_be_edited_and_it_is_one_page()
+    {
+        var db = Setup(); AddClassmates(db);
+        var req = Tc("7"); req.Mode = "draft"; req.Remarks = string.Concat(Enumerable.Repeat("long remark ", 24)).Trim();
+        var lines = Json(await Certs(db).IssueTc(1, req)).GetProperty("rows")[0].GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("value").GetString()).ToList();
+        lines.Should().HaveCount(21);
+        req.Mode = "preview";
+        Pages(await Certs(db).IssueTc(1, req)).Should().Be(1);
+        db.TransferCertificates.Should().BeEmpty();
+        db.Students.AsNoTracking().Single(s => s.Id == 1).IsActive.Should().BeTrue();
+
+        req.Mode = null; req.Lines = lines;
+        lines[2] = "Late Ravi Reddy"; lines[16] = "Father transferred"; lines[13] = "No"; lines[15] = "10-11-2026";
+        (await Certs(db).IssueTc(1, req)).Should().BeOfType<OkObjectResult>();
+        var tc = db.TransferCertificates.AsNoTracking().Single();
+        (tc.Reason, tc.FeesPaid, tc.LeavingDate).Should().Be(("Father transferred", false, new DateTime(2026, 11, 10)));
+        CertificateDetails.Read(tc.Details)!.TcLines![2].Value.Should().Be("Late Ravi Reddy");
+        db.StudentAdmissions.AsNoTracking().Single(a => a.StudentId == 1).LeftOn.Should().Be(new DateTime(2026, 11, 10));
+
+        // Correcting: next number, today, the old lines; the old TC is cancelled
+        var fix = new TcRequest { CorrectsId = tc.Id, Mode = "draft" };
+        var again = Json(await Certs(db).IssueTc(1, fix)).GetProperty("rows")[0];
+        (again.GetProperty("number").GetString(), again.GetProperty("lines")[2].GetProperty("value").GetString()).Should().Be(("8", "Late Ravi Reddy"));
+        (await Certs(db).IssueTc(1, new TcRequest { CorrectsId = tc.Id })).Should().BeOfType<OkObjectResult>();
+        db.TransferCertificates.AsNoTracking().Single(t => !t.IsCancelled).TcNo.Should().Be("8");
+        db.TransferCertificates.AsNoTracking().Single(t => t.IsCancelled).CancelReason.Should().Be("Corrected: see TC 8");
+    }
+
     [Fact]
     public void Tc_numbers_keep_their_style()
     {

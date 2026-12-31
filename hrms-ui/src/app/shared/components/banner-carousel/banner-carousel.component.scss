@@ -32,6 +32,9 @@
   &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, var(--c2) 0%, var(--fade) 45%, transparent 85%); }
 }
 
+/* A ready-made banner (no headline or text): the whole picture, nothing over it */
+.picture.whole { background-size: contain; background-repeat: no-repeat; &::after { display: none; } }
+
 .blob { position: absolute; width: 200px; height: 200px; border-radius: 50%; right: -60px; top: -70px; background: rgba(255, 255, 255, .14); }
 .art { position: absolute; right: 18px; top: 14px; font-size: 42px; opacity: .9; }
 

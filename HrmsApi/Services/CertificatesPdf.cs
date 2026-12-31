@@ -32,235 +32,218 @@ public static class CertificatesPdf
 
     // ── Transfer Certificate ────────────────────────────────────────
 
-    public static byte[] TransferCertificate(CompanySettings company, TransferCertificate tc, CertificateChild c, bool duplicate) =>
-        TransferCertificates(company, new[] { (tc, c) }, duplicate);
+    /// <summary>Lines of the TC that are also fields of <see cref="Models.TransferCertificate"/>, by their place.</summary>
+    internal const int LineClass = 10, LinePromotion = 12, LineFees = 13, LineConcession = 14, LineLeaving = 15, LineReason = 16, LineConduct = 17, LineIssued = 19, LineRemarks = 20, TcLineCount = 21;
 
-    /// <summary>Several TCs in one PDF, each on its own page.</summary>
-    public static byte[] TransferCertificates(CompanySettings company, IReadOnlyList<(TransferCertificate Tc, CertificateChild Child)> list, bool duplicate) =>
-        Document.Create(doc => { foreach (var (tc, child) in list) TcPage(doc, company, tc, child, duplicate); }).GeneratePdf();
-
-    private static void TcPage(IDocumentContainer doc, CompanySettings company, TransferCertificate tc, CertificateChild c, bool duplicate)
+    /// <summary>The numbered lines of a TC as they start; empty = nothing on record (prints "—").</summary>
+    internal static List<TcLine> TcLines(CompanySettings company, TransferCertificate tc, CertificateChild c)
     {
         var s = c.Student; var a = c.Admission;
         var dob = s.DateOfBirth;
-        var items = new (string label, string value)[]
+        static string Both(string separator, params string?[] parts) => string.Join(separator, parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
+        static string Day(DateTime? d) => d?.ToString("dd-MM-yyyy", Inv) ?? "";
+        return new()
         {
-            ("Name of the School", company.NameForDocuments),
-            ("Name of the Pupil (in capitals)", s.FullName.ToUpperInvariant()),
-            ("Name of the Father", V(c.Father)),
-            ("Name of the Mother", V(c.Mother)),
-            ("Nationality and Religion", $"{V(a?.Nationality ?? "Indian")}, {V(a?.Religion)}"),
-            ("Caste / Community (whether SC, ST or BC)", a?.Category == null ? "—" : a.Category + (string.IsNullOrWhiteSpace(a.SubCaste) ? "" : $" ({a.SubCaste})")),
-            ("Date of Birth (in figures and words)", dob == null ? "—" : $"{D(dob)}  ({IndiaSchool.DateInWords(dob.Value)})"),
-            ("Sex", IsBoy(s.Gender) switch { true => "Male", false => "Female", _ => "—" }),
-            ("Personal marks of identification", $"(a) {V(a?.IdentificationMark1)}\n(b) {V(a?.IdentificationMark2)}"),
-            ("Date of admission and class admitted to", $"{D(s.JoinedOn)}, {V(a?.AdmittedClass)}"),
-            ("Class in which the pupil was studying at the time of leaving (in words)",
-                $"{tc.ClassAtLeaving} ({IndiaSchool.StandardInWords(tc.ClassAtLeaving)})"),
-            ("Medium of instruction", V(c.Class?.Medium)),
-            ("Whether qualified for promotion to a higher class", tc.Promotion),
-            ("Whether the pupil has paid all the fees due to the school", tc.FeesPaid ? "Yes" : "No"),
-            ("Whether the pupil was in receipt of any scholarship or concession", V(tc.Concession ?? "No")),
-            ("Date on which the pupil actually left the school", D(tc.LeavingDate)),
-            ("Reason for leaving", tc.Reason),
-            ("Conduct", tc.Conduct),
-            ("PEN (UDISE+) / APAAR ID", $"{V(a?.Pen)} / {V(a?.ApaarId)}"),
-            ("Date of issue of the certificate", D(tc.IssueDate)),
-            ("Remarks", V(tc.Remarks)),
+            new("Name of the School", company.NameForDocuments),
+            new("Name of the Pupil (in capitals)", s.FullName.ToUpperInvariant()),
+            new("Name of the Father", c.Father?.Trim() ?? ""),
+            new("Name of the Mother", c.Mother?.Trim() ?? ""),
+            new("Nationality and Religion", Both(", ", a?.Nationality ?? "Indian", a?.Religion)),
+            new("Caste / Community (whether SC, ST or BC)", a?.Category == null ? "" : a.Category + (string.IsNullOrWhiteSpace(a.SubCaste) ? "" : $" ({a.SubCaste})")),
+            new("Date of Birth (in figures and words)", dob == null ? "" : $"{D(dob)} ({IndiaSchool.DateInWords(dob.Value)})"),
+            new("Sex", IsBoy(s.Gender) switch { true => "Male", false => "Female", _ => "" }),
+            new("Personal marks of identification", $"(a) {V(a?.IdentificationMark1)}\n(b) {V(a?.IdentificationMark2)}"),
+            new("Date of admission and class admitted to", Both(", ", Day(s.JoinedOn), a?.AdmittedClass)),
+            new("Class in which the pupil was studying at the time of leaving (in words)", $"{tc.ClassAtLeaving} ({IndiaSchool.StandardInWords(tc.ClassAtLeaving)})"),
+            new("Medium of instruction", c.Class?.Medium ?? ""),
+            new("Whether qualified for promotion to a higher class", tc.Promotion),
+            new("Whether the pupil has paid all the fees due to the school", tc.FeesPaid ? "Yes" : "No"),
+            new("Whether the pupil was in receipt of any scholarship or concession", tc.Concession ?? "No"),
+            new("Date on which the pupil actually left the school", Day(tc.LeavingDate)),
+            new("Reason for leaving", tc.Reason),
+            new("Conduct", tc.Conduct),
+            new("PEN (UDISE+) / APAAR ID", string.IsNullOrWhiteSpace(a?.Pen) && string.IsNullOrWhiteSpace(a?.ApaarId) ? "" : $"{V(a?.Pen)} / {V(a?.ApaarId)}"),
+            new("Date of issue of the certificate", Day(tc.IssueDate)),
+            new("Remarks", tc.Remarks ?? ""),
         };
+    }
 
+    /// <summary>TCs in one PDF, each on one page. Lines = as finalized, null = from the child. Stamp: "DUPLICATE" or "DRAFT".</summary>
+    public static byte[] TransferCertificates(CompanySettings company, IReadOnlyList<(TransferCertificate Tc, CertificateChild Child, List<TcLine>? Lines)> list, string? stamp) =>
+        Document.Create(doc => { foreach (var (tc, child, lines) in list) TcPage(doc, company, tc, child, lines ?? TcLines(company, tc, child), stamp); }).GeneratePdf();
+
+    private static void Stamp(ColumnDescriptor col, bool cancelled, string? stamp)
+    {
+        if ((cancelled ? "CANCELLED" : stamp) is { } text)
+            col.Item().PaddingTop(2).AlignCenter().Text(text == "DRAFT" ? "DRAFT – not issued yet" : text).FontSize(11).Bold().FontColor(Colors.Red.Darken2);
+    }
+
+    private static void TcPage(IDocumentContainer doc, CompanySettings company, TransferCertificate tc, CertificateChild c, List<TcLine> lines, string? stamp) =>
         doc.Page(page =>
         {
             page.Size(PageSizes.A4);
-            page.Margin(32);
+            page.Margin(26);
             page.DefaultTextStyle(x => x.FontSize(10).FontFamily("Arial"));
-            page.Content().Border(1.2f).BorderColor(Accent).Padding(18).Column(col =>
+            page.Content().Border(1.2f).BorderColor(Accent).PaddingVertical(14).PaddingHorizontal(18).Decoration(body =>
             {
-                col.Item().Element(x => Letterhead(x, company));
-                col.Item().PaddingTop(10).AlignCenter().Text("TRANSFER CERTIFICATE").FontSize(16).Bold().FontColor(Accent).LetterSpacing(0.05f);
-                if (duplicate || tc.IsCancelled)
-                    col.Item().AlignCenter().Text(tc.IsCancelled ? "CANCELLED" : "DUPLICATE").FontSize(11).Bold().FontColor(Colors.Red.Darken2);
-
-                col.Item().PaddingTop(10).Row(r =>
+                body.Before().Column(col =>
                 {
-                    r.RelativeItem().Text(t => { t.Span("T.C. No.: ").SemiBold(); t.Span(tc.TcNo); });
-                    r.RelativeItem().AlignCenter().Text(t => { t.Span("Admission No.: ").SemiBold(); t.Span(V(s.AdmissionNo)); });
-                    r.RelativeItem().AlignRight().Text(t => { t.Span("Child Info ID: ").SemiBold(); t.Span(V(a?.ChildInfoId)); });
+                    col.Item().Element(x => Letterhead(x, company));
+                    col.Item().PaddingTop(8).AlignCenter().Text("TRANSFER CERTIFICATE").FontSize(16).Bold().FontColor(Accent).LetterSpacing(0.05f);
+                    Stamp(col, tc.IsCancelled, stamp);
+                    col.Item().PaddingTop(8).Row(r =>
+                    {
+                        r.RelativeItem().Text(t => { t.Span("T.C. No.: ").SemiBold(); t.Span(tc.TcNo); });
+                        r.RelativeItem().AlignCenter().Text(t => { t.Span("Admission No.: ").SemiBold(); t.Span(V(c.Student.AdmissionNo)); });
+                        r.RelativeItem().AlignRight().Text(t => { t.Span("Child Info ID: ").SemiBold(); t.Span(V(c.Admission?.ChildInfoId)); });
+                    });
                 });
-
-                col.Item().PaddingTop(10).Table(t =>
+                // Always one page: long lines make the table a little smaller
+                body.Content().ExtendVertical().PaddingTop(6).ScaleToFit().Table(t =>
                 {
                     t.ColumnsDefinition(cd => { cd.ConstantColumn(24); cd.RelativeColumn(5); cd.ConstantColumn(10); cd.RelativeColumn(6); });
-                    for (var i = 0; i < items.Length; i++)
+                    for (var i = 0; i < lines.Count; i++)
                     {
-                        var (label, value) = items[i];
-                        IContainer Cell(IContainer x) => x.BorderBottom(0.4f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(5);
+                        static IContainer Cell(IContainer x) => x.BorderBottom(0.4f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(4.5f);
                         t.Cell().Element(Cell).Text($"{i + 1}.");
-                        t.Cell().Element(Cell).Text(label);
+                        t.Cell().Element(Cell).Text(lines[i].Label);
                         t.Cell().Element(Cell).Text(":");
-                        t.Cell().Element(Cell).Text(value).SemiBold();
+                        t.Cell().Element(Cell).Text(V(lines[i].Value)).SemiBold();
                     }
                 });
-
-                col.Item().PaddingTop(16).Text("Certified that the above information is in accordance with the school admission register.").Italic().FontSize(9);
-                col.Item().PaddingTop(46).Row(r =>
+                body.After().Column(col =>
                 {
-                    r.RelativeItem().Column(x => { x.Item().Text($"Place: {Place(company)}"); x.Item().Text($"Date: {D(tc.IssueDate)}"); });
-                    r.RelativeItem().AlignCenter().AlignBottom().Text("Signature of the Class Teacher");
-                    r.RelativeItem().AlignRight().AlignBottom().Text("Signature of the Headmaster\nwith seal").AlignRight();
+                    col.Item().PaddingTop(6).Text("Certified that the above information is in accordance with the school admission register.").Italic().FontSize(9);
+                    col.Item().PaddingTop(40).Row(r =>
+                    {
+                        r.RelativeItem().AlignBottom().Column(x => { x.Item().Text($"Place: {Place(company)}"); x.Item().Text($"Date: {D(tc.IssueDate)}"); });
+                        r.RelativeItem().AlignCenter().AlignBottom().Text("Signature of the Class Teacher");
+                        r.RelativeItem().AlignRight().AlignBottom().Text("Signature of the Headmaster\nwith seal").AlignRight();
+                    });
                 });
             });
         });
-    }
 
     // ── Bonafide, conduct, fee paid and date of birth certificates ──
 
-    /// <summary>Numbered certificates in one PDF, each on its own page.</summary>
-    public static byte[] Others(CompanySettings company, IReadOnlyList<(IssuedCertificate Certificate, CertificateDetails Details)> list, bool duplicate) =>
+    /// <summary>Numbered certificates in one PDF, each on one page: the finalized text, then what belongs to the kind (years, date of birth, fees).</summary>
+    public static byte[] Others(CompanySettings company, IReadOnlyList<(IssuedCertificate Certificate, CertificateDetails Details)> list, string? stamp = null) =>
         Document.Create(doc =>
         {
             foreach (var (cert, d) in list)
-                switch (cert.Type)
+            {
+                var text = d.Print ?? CertificateTexts.Default(cert, d, company.NameForDocuments);
+                if (d.Own is { Landscape: true }) WidePage(doc, company, cert, d.Own, text, stamp);
+                else CertificatePage(doc, company, cert, d, text, stamp, col =>
                 {
-                    case IssuedCertificate.Conduct:   ConductPage(doc, company, cert, d, duplicate); break;
-                    case IssuedCertificate.FeePaid:   FeePage(doc, company, cert, d, duplicate); break;
-                    case IssuedCertificate.BirthDate: BirthDatePage(doc, company, cert, d, duplicate); break;
-                    case var t when d.Own != null:    OwnPage(doc, company, cert, d.Own, d, duplicate); break;
-                    default:                          BonafidePage(doc, company, cert, d, duplicate); break;
-                }
+                    if (cert.Type == IssuedCertificate.Bonafide && d.Years.Count > 0 && text.ShowTable) Years(col, d.Years);
+                    else if (cert.Type == IssuedCertificate.BirthDate) BirthDate(col, d.DateOfBirth);
+                    else if (d.Fees != null) Fees(col, d.Fees, text.ShowReceipts);
+                });
+            }
         }).GeneratePdf();
+
+    private static void Rich(TextDescriptor t, string text)
+    {
+        foreach (var (piece, bold) in CertificateTexts.Pieces(text)) { var span = t.Span(piece); if (bold) span.Bold(); }
+    }
 
     /// <summary>Older records have "Male" / "Female" instead of "Boy" / "Girl".</summary>
     internal static bool? IsBoy(string? gender) => gender switch { "Boy" or "Male" => true, "Girl" or "Female" => false, _ => null };
-    private static (string ChildOf, string His) Words(string? gender) =>
-        IsBoy(gender) switch { true => ("son", "His"), false => ("daughter", "Her"), _ => ("child", "The student's") };
 
-    /// <summary>The frame all of them share: letterhead, title, numbers and dates, the text, purpose and signature.</summary>
-    private static void CertificatePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, bool duplicate, string title, Action<ColumnDescriptor> body, Action<IContainer>? signatures = null) =>
+    /// <summary>The upright page: letterhead, heading, numbers and dates, the text, the table of the kind, and the signatures.</summary>
+    private static void CertificatePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, CertificateText text, string? stamp, Action<ColumnDescriptor> table) =>
         doc.Page(page =>
         {
             page.Size(PageSizes.A4);
             page.Margin(32);
             page.DefaultTextStyle(x => x.FontSize(11).FontFamily("Arial").LineHeight(1.5f));
-            page.Content().Border(1.2f).BorderColor(Accent).Padding(22).Column(col =>
+            // Long text or a long table makes it a little smaller: always one page
+            page.Content().Border(1.2f).BorderColor(Accent).Padding(22).ScaleToFit().Column(col =>
             {
                 col.Item().Element(x => Letterhead(x, company));
-                col.Item().PaddingTop(14).AlignCenter().Text(title).FontSize(16).Bold().FontColor(Accent);
-                if (duplicate || cert.IsCancelled)
-                    col.Item().AlignCenter().Text(cert.IsCancelled ? "CANCELLED" : "DUPLICATE").FontSize(11).Bold().FontColor(Colors.Red.Darken2);
+                col.Item().PaddingTop(14).AlignCenter().Text((text.Title ?? "").ToUpperInvariant()).FontSize(16).Bold().FontColor(Accent);
+                Stamp(col, cert.IsCancelled, stamp);
                 col.Item().PaddingTop(4).Row(r =>
                 {
                     r.RelativeItem().Text($"No.: {cert.Number}").FontSize(10);
                     r.RelativeItem().AlignCenter().Text($"Admission No.: {V(d.AdmissionNo)}").FontSize(10);
                     r.RelativeItem().AlignRight().Text($"Date: {D(cert.IssueDate)}").FontSize(10);
                 });
-
-                body(col);
-
-                if (!string.IsNullOrWhiteSpace(cert.Purpose))
-                    col.Item().PaddingTop(14).Text(t => { t.Span("This certificate is issued on request for the purpose of "); t.Span(cert.Purpose.Trim()).Bold(); t.Span("."); });
-
-                if (signatures != null) { col.Item().PaddingTop(60).Element(signatures); return; }
+                col.Item().PaddingTop(10);
+                Paragraphs(col, text.Text);
+                table(col);
+                Paragraphs(col, text.After);
                 col.Item().PaddingTop(60).Row(r =>
                 {
-                    r.RelativeItem().Text($"Place: {Place(company)}").FontSize(10);
-                    r.RelativeItem().AlignRight().Text("Signature of the Headmaster\nwith seal").FontSize(10).AlignRight();
+                    r.RelativeItem().AlignBottom().Text(d.Own?.SignLeft ?? $"Place: {Place(company)}").FontSize(10);
+                    r.RelativeItem().AlignRight().AlignBottom().Text("Signature of the Headmaster\nwith seal").FontSize(10).AlignRight();
                 });
             });
         });
 
-    /// <summary>"This is to certify that NAME, son of FATHER, is a … of this school, studying in 6th-B during the academic year 2026-27."</summary>
-    private static void Opening(TextDescriptor t, IssuedCertificate cert, CertificateDetails d, string studentWord)
+    private static void Paragraphs(ColumnDescriptor col, string? text)
     {
-        t.Span("This is to certify that ");
-        t.Span(d.FullName.ToUpperInvariant()).Bold();
-        if ((d.Father ?? d.Mother) is { } parent) { t.Span($", {Words(d.Gender).ChildOf} of "); t.Span(parent).Bold(); }
-        if (d.IsActive)
-        {
-            t.Span($", is a {studentWord} of this school, studying in ");
-            t.Span(d.ClassName ?? "—").Bold();
-            t.Span($" during the academic year {cert.YearName}.");
-        }
-        else t.Span($", was a {studentWord} of this school from {D(d.JoinedOn)} to {D(d.LeftOn)}.");
+        foreach (var line in (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            col.Item().PaddingTop(10).Text(t => Rich(t, line));
     }
 
-    private static void BonafidePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, bool duplicate) =>
-        CertificatePage(doc, company, cert, d, duplicate, "BONAFIDE & STUDY CERTIFICATE", col =>
+    private static void Years(ColumnDescriptor col, List<StudyYear> years)
+    {
+        col.Item().PaddingTop(14).Text("Years of study in this school").SemiBold();
+        col.Item().PaddingTop(4).Table(tb =>
         {
-            col.Item().PaddingTop(18).Text(t =>
+            tb.ColumnsDefinition(cd => { cd.ConstantColumn(40); cd.RelativeColumn(); cd.RelativeColumn(); });
+            tb.Cell().Element(HeadCell).Text("S.No").SemiBold();
+            tb.Cell().Element(HeadCell).Text("Academic year").SemiBold();
+            tb.Cell().Element(HeadCell).Text("Class").SemiBold();
+            for (var i = 0; i < years.Count; i++)
             {
-                Opening(t, cert, d, "bonafide student");
-                if (d.DateOfBirth != null)
-                {
-                    t.Span($" {Words(d.Gender).His} date of birth as per the school admission register is ");
-                    t.Span($"{D(d.DateOfBirth)} ({IndiaSchool.DateInWords(d.DateOfBirth.Value)})").Bold();
-                    t.Span(".");
-                }
-                t.Span(" To the best of our knowledge, the student's conduct is good.");
-            });
-            if (d.Years.Count == 0) return;
-            col.Item().PaddingTop(14).Text("Years of study in this school").SemiBold();
-            col.Item().PaddingTop(4).Table(tb =>
-            {
-                tb.ColumnsDefinition(cd => { cd.ConstantColumn(40); cd.RelativeColumn(); cd.RelativeColumn(); });
-                tb.Cell().Element(HeadCell).Text("S.No").SemiBold();
-                tb.Cell().Element(HeadCell).Text("Academic year").SemiBold();
-                tb.Cell().Element(HeadCell).Text("Class").SemiBold();
-                for (var i = 0; i < d.Years.Count; i++)
-                {
-                    tb.Cell().Element(BodyCell).Text($"{i + 1}");
-                    tb.Cell().Element(BodyCell).Text(d.Years[i].Year);
-                    tb.Cell().Element(BodyCell).Text(d.Years[i].ClassName);
-                }
-            });
+                tb.Cell().Element(BodyCell).Text($"{i + 1}");
+                tb.Cell().Element(BodyCell).Text(years[i].Year);
+                tb.Cell().Element(BodyCell).Text(years[i].ClassName);
+            }
         });
+    }
+
+    private static void BirthDate(ColumnDescriptor col, DateTime? date) =>
+        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Accent).Background("#F5F8FF").Padding(12).Column(c =>
+        {
+            c.Item().AlignCenter().Text(D(date)).FontSize(18).Bold().FontColor(Accent);
+            if (date != null) c.Item().AlignCenter().Text(IndiaSchool.DateInWords(date.Value)).SemiBold();
+        });
+
+    private static void Fees(ColumnDescriptor col, CertificateFees fees, bool receipts)
+    {
+        var india = Countries.For(Countries.IndiaCode);
+        col.Item().PaddingTop(12).Table(tb =>
+        {
+            tb.ColumnsDefinition(cd => { cd.ConstantColumn(40); cd.RelativeColumn(); cd.ConstantColumn(140); });
+            tb.Cell().Element(HeadCell).Text("S.No").SemiBold();
+            tb.Cell().Element(HeadCell).Text("Fee").SemiBold();
+            tb.Cell().Element(HeadCell).AlignRight().Text("Amount paid").SemiBold();
+            for (var i = 0; i < fees.Lines.Count; i++)
+            {
+                tb.Cell().Element(BodyCell).Text($"{i + 1}");
+                tb.Cell().Element(BodyCell).Text(fees.Lines[i].Name);
+                tb.Cell().Element(BodyCell).AlignRight().Text(india.Money(fees.Lines[i].Amount, true));
+            }
+            tb.Cell().ColumnSpan(2).Element(HeadCell).AlignRight().Text("Total").Bold();
+            tb.Cell().Element(HeadCell).AlignRight().Text(india.Money(fees.Total, true)).Bold();
+        });
+        col.Item().PaddingTop(8).Text(t => { t.Span("In words: "); t.Span(AmountInWords.For(india, fees.Total)).SemiBold(); });
+        if (receipts && fees.Receipts.Count > 0) col.Item().PaddingTop(6).Text($"Receipt nos.: {string.Join(", ", fees.Receipts)}").FontSize(9).FontColor(Colors.Grey.Darken2);
+    }
 
     private static IContainer HeadCell(IContainer x) => x.Background(Colors.Grey.Lighten3).Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(4);
     private static IContainer BodyCell(IContainer x) => x.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(4);
 
-    private static void ConductPage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, bool duplicate) =>
-        CertificatePage(doc, company, cert, d, duplicate, "CONDUCT CERTIFICATE", col =>
-        {
-            col.Item().PaddingTop(24).Text(t =>
-            {
-                Opening(t, cert, d, "student");
-                if (d.IsActive && d.JoinedOn != null) t.Span($" The student joined the school on {D(d.JoinedOn)}.");
-            });
-            col.Item().PaddingTop(10).Text(t =>
-            {
-                t.Span($"{Words(d.Gender).His} conduct and character during this period {(d.IsActive ? "have been" : "were")} ");
-                t.Span((d.Conduct ?? "Good").ToUpperInvariant()).Bold();
-                t.Span(", to the best of our knowledge.");
-            });
-        });
-
-    private static void BirthDatePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, bool duplicate) =>
-        CertificatePage(doc, company, cert, d, duplicate, "DATE OF BIRTH CERTIFICATE", col =>
-        {
-            col.Item().PaddingTop(24).Text(t => Opening(t, cert, d, "student"));
-            col.Item().PaddingTop(10).Text($"{Words(d.Gender).His} date of birth, as recorded in the school admission register, is:");
-            col.Item().PaddingTop(10).Border(0.8f).BorderColor(Accent).Background("#F5F8FF").Padding(12).Column(c =>
-            {
-                c.Item().AlignCenter().Text(D(d.DateOfBirth)).FontSize(18).Bold().FontColor(Accent);
-                if (d.DateOfBirth != null) c.Item().AlignCenter().Text(IndiaSchool.DateInWords(d.DateOfBirth.Value)).SemiBold();
-            });
-        });
-
-    /// <summary>The school's own wording: as the other certificates, or a wide one with a frame (sports, merit…).</summary>
-    private static void OwnPage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, OwnCertificate own, CertificateDetails d, bool duplicate)
+    /// <summary>The wide page with a frame, for the school's own certificates (sports, merit…).</summary>
+    private static void WidePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, OwnCertificate own, CertificateText text, string? stamp)
     {
-        void Wording(TextDescriptor t) { foreach (var (text, bold) in own.Pieces()) { var span = t.Span(text); if (bold) span.Bold(); } }
-        void Signatures(IContainer x) => x.Row(r =>
-        {
-            r.RelativeItem().AlignBottom().Text(own.SignLeft ?? $"Place: {Place(company)}").FontSize(10);
-            r.RelativeItem().AlignRight().AlignBottom().Text("Signature of the Headmaster\nwith seal").FontSize(10).AlignRight();
-        });
-        if (!own.Landscape)
-        {
-            CertificatePage(doc, company, cert, d, duplicate, own.Title.ToUpperInvariant(), col => col.Item().PaddingTop(24).Text(Wording), Signatures);
-            return;
-        }
-        var length = own.Pieces().Sum(p => p.Text.Length);
+        var wording = string.IsNullOrWhiteSpace(text.After) ? text.Text ?? "" : $"{text.Text}\n{text.After}";
+        var title = text.Title ?? "";
+        var length = wording.Length;
         doc.Page(page =>
         {
             page.Size(PageSizes.A4.Landscape());
@@ -271,21 +254,24 @@ public static class CertificatesPdf
                 body.Before().Column(col =>
                 {
                     col.Item().Element(x => Letterhead(x, company));
-                    col.Item().PaddingTop(16).AlignCenter().Text(own.Title.ToUpperInvariant()).FontSize(own.Title.Length > 40 ? 20 : 27).Bold().FontColor(Accent).LetterSpacing(0.06f);
+                    col.Item().PaddingTop(16).AlignCenter().Text(title.ToUpperInvariant()).FontSize(title.Length > 40 ? 20 : 27).Bold().FontColor(Accent).LetterSpacing(0.06f);
                     col.Item().PaddingTop(5).AlignCenter().Width(130).LineHorizontal(1.5f).LineColor("#C9A227");
-                    if (duplicate || cert.IsCancelled)
-                        col.Item().PaddingTop(4).AlignCenter().Text(cert.IsCancelled ? "CANCELLED" : "DUPLICATE").FontSize(11).Bold().FontColor(Colors.Red.Darken2);
+                    Stamp(col, cert.IsCancelled, stamp);
                 });
                 // The wording in the middle of what is left (smaller when it is long), the signatures at the bottom
                 body.Content().ExtendVertical().AlignMiddle().PaddingVertical(10).ScaleToFit().Text(t =>
                 {
                     t.AlignCenter();
                     t.DefaultTextStyle(x => x.FontSize(length > 900 ? 11 : length > 500 ? 14 : 18).LineHeight(length > 500 ? 1.45f : 1.8f));
-                    Wording(t);
+                    Rich(t, wording);
                 });
                 body.After().Column(col =>
                 {
-                    col.Item().PaddingTop(length > 500 ? 24 : 40).Element(Signatures);
+                    col.Item().PaddingTop(length > 500 ? 24 : 40).Row(r =>
+                    {
+                        r.RelativeItem().AlignBottom().Text(own.SignLeft ?? $"Place: {Place(company)}").FontSize(10);
+                        r.RelativeItem().AlignRight().AlignBottom().Text("Signature of the Headmaster\nwith seal").FontSize(10).AlignRight();
+                    });
                     col.Item().PaddingTop(12).Row(r =>
                     {
                         r.RelativeItem().Text($"No.: {cert.Number}").FontSize(9).FontColor(Colors.Grey.Darken2);
@@ -295,36 +281,6 @@ public static class CertificatesPdf
             });
         });
     }
-
-    private static void FeePage(IDocumentContainer doc, CompanySettings company, IssuedCertificate cert, CertificateDetails d, bool duplicate) =>
-        CertificatePage(doc, company, cert, d, duplicate, "FEE PAID CERTIFICATE", col =>
-        {
-            var india = Countries.For(Countries.IndiaCode);
-            var fees = d.Fees!;
-            col.Item().PaddingTop(18).Text(t =>
-            {
-                Opening(t, cert, d, "student");
-                t.Span($" The following fees were received by the school {(fees.Period.StartsWith("financial") ? "in" : "for")} the {fees.Period}");
-                t.Span($", as per our receipts up to {D(cert.IssueDate)}.");
-            });
-            col.Item().PaddingTop(12).Table(tb =>
-            {
-                tb.ColumnsDefinition(cd => { cd.ConstantColumn(40); cd.RelativeColumn(); cd.ConstantColumn(140); });
-                tb.Cell().Element(HeadCell).Text("S.No").SemiBold();
-                tb.Cell().Element(HeadCell).Text("Fee").SemiBold();
-                tb.Cell().Element(HeadCell).AlignRight().Text("Amount paid").SemiBold();
-                for (var i = 0; i < fees.Lines.Count; i++)
-                {
-                    tb.Cell().Element(BodyCell).Text($"{i + 1}");
-                    tb.Cell().Element(BodyCell).Text(fees.Lines[i].Name);
-                    tb.Cell().Element(BodyCell).AlignRight().Text(india.Money(fees.Lines[i].Amount, true));
-                }
-                tb.Cell().ColumnSpan(2).Element(HeadCell).AlignRight().Text("Total").Bold();
-                tb.Cell().Element(HeadCell).AlignRight().Text(india.Money(fees.Total, true)).Bold();
-            });
-            col.Item().PaddingTop(8).Text(t => { t.Span("In words: "); t.Span(AmountInWords.For(india, fees.Total)).SemiBold(); });
-            if (fees.Receipts.Count > 0) col.Item().PaddingTop(6).Text($"Receipt nos.: {string.Join(", ", fees.Receipts)}").FontSize(9).FontColor(Colors.Grey.Darken2);
-        });
 
     // ── ID cards ────────────────────────────────────────────────────
 

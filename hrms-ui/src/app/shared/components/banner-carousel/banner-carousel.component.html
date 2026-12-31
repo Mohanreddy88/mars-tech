@@ -5,13 +5,13 @@
       @for (b of banners; track b.id) {
         <article class="slide" [ngClass]="'theme-' + b.theme" [class.clickable]="!preview && !!b.link" (click)="open(b)">
           @if (b.imageUrl) {
-            <div class="picture" [style.background-image]="'url(' + b.imageUrl + ')'"></div>
+            <div class="picture" [class.whole]="!b.title && !b.text" [style.background-image]="'url(' + b.imageUrl + ')'"></div>
           } @else {
             <span class="blob"></span>
             <i class="bi art" [ngClass]="iconFor(b)" aria-hidden="true"></i>
           }
           <div class="content">
-            <h3>{{ b.title }}</h3>
+            @if (b.title) { <h3>{{ b.title }}</h3> }
             @if (b.text) { <p>{{ b.text }}</p> }
             @if (b.link && b.buttonText) {
               <button type="button" class="cta" (click)="open(b); $event.stopPropagation()">

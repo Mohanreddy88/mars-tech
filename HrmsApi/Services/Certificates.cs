@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HrmsApi.Data;
 using HrmsApi.Models;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,12 @@ public sealed record CertificateDetails
     public CertificateFees? Fees   { get; init; }
     /// <summary>The school's own certificate: the wording and what was filled in, as printed.</summary>
     public OwnCertificate? Own     { get; init; }
+    /// <summary>What it says, as the office finalized it (null on the first ones: the usual text).</summary>
+    public CertificateText? Print  { get; init; }
+    /// <summary>Fee paid certificate: the fees the office left out (<see cref="FeePart.Key"/>).</summary>
+    public List<string>? RemovedFees { get; init; }
+    /// <summary>TC: its numbered lines, as the office finalized them.</summary>
+    public List<TcLine>? TcLines   { get; init; }
 
     public static CertificateDetails Of(CertificateChild c, IEnumerable<StudyYear>? years = null)
     {
@@ -84,8 +91,23 @@ public sealed record OwnCertificate(string Title, string Body, bool Landscape, s
 public sealed record CertificateFees(string Period, List<CertificateFeeLine> Lines, List<string> Receipts)
 {
     public decimal Total => Lines.Sum(l => l.Amount);
+
+    /// <summary>Per term or month, to choose what goes on the certificate; not kept with it.</summary>
+    [JsonIgnore] public List<FeePart> Parts { get; init; } = new();
+
+    /// <summary>Without the fees left out: a kind of fee that is only partly there names its terms, and only its receipts stay.</summary>
+    public CertificateFees Without(IReadOnlyCollection<string> removed)
+    {
+        if (!Parts.Any(p => removed.Contains(p.Key))) return this;
+        var kept = Parts.Where(p => !removed.Contains(p.Key)).ToList();
+        var lines = kept.GroupBy(p => p.Name).Select(g => new CertificateFeeLine(
+            g.Count() == Parts.Count(p => p.Name == g.Key) || g.Any(p => p.Part.Length == 0) ? g.Key : $"{g.Key}: {string.Join(", ", g.Select(p => p.Part))}", g.Sum(p => p.Amount))).ToList();
+        return new(Period, lines, Receipts.Where(r => kept.Any(p => p.Receipts.Contains(r))).ToList()) { Parts = Parts };
+    }
 }
 public sealed record CertificateFeeLine(string Name, decimal Amount);
+/// <summary>"Tuition fee", "Term 1 (2026-27)" (empty for a one-time fee) and the receipts it is on.</summary>
+public sealed record FeePart(string Name, string Part, decimal Amount, List<string> Receipts) { public string Key => $"{Name}|{Part}"; }
 
 /// <summary>
 /// The period of a fee paid certificate. "FY2026" = financial year (April to March, income tax): money by the day it was
@@ -175,7 +197,7 @@ public static class Certificates
     {
         var rows = await db.FeePayments.AsNoTracking().Where(p => studentIds.Contains(p.Invoice.StudentId) && p.Invoice.Status != FeeInvoice.Void
                 && p.Invoice.Category != FeeCategory.Deposit && p.Invoice.Category != FeeCategory.Library && p.Invoice.Category != FeeCategory.Store)
-            .Select(p => new { p.Invoice.StudentId, p.Invoice.Category, p.Invoice.Title, p.Invoice.Year, p.Invoice.Month, p.Invoice.StudentFeePlanId, p.Amount, p.PaidOn, p.ReceiptNo, p.FeeReceiptId }).ToListAsync();
+            .Select(p => new { p.Invoice.StudentId, p.Invoice.Category, p.Invoice.Title, p.Invoice.Year, p.Invoice.Month, p.Invoice.StudentFeePlanId, p.Invoice.TermNo, p.Amount, p.PaidOn, p.ReceiptNo, p.FeeReceiptId }).ToListAsync();
         if (period.AcademicYearId is { } yearId)
         {
             // Term fees belong to the plan's year, monthly invoices to the year their month is in
@@ -193,10 +215,23 @@ public static class Certificates
             .Select(o => new { o.FeeReceiptId, o.FamilyReceiptNo }).ToListAsync();
         bool IsTest(int? id) => id is { } i && receipts.TryGetValue(i, out var r) && test.Any(t => t.FeeReceiptId == i || (t.FamilyReceiptNo != null && t.FamilyReceiptNo == r.FamilyReceiptNo));
 
+        string ReceiptOf(int? id, string no) => id is { } i && receipts.TryGetValue(i, out var rc) ? rc.ReceiptNo : no;
+        // "Tuition fee — Term 1 (2026-27)" → "Term 1 (2026-27)"; monthly fees go by their month
+        static string PartOf(int? term, string? title, bool monthly, int year, int month) =>
+            term is { } t ? title?.Split(" — ", 2) is [_, var name] ? name : $"Term {t}"
+            : monthly ? new DateTime(year, month, 1).ToString("MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : "";
+        static int Order(string name) => name == "Tuition fee" ? 0 : name == "Transport fee" ? 1 : 2;
+
         return rows.Where(r => !IsTest(r.FeeReceiptId)).GroupBy(r => r.StudentId).Select(g => (Id: g.Key, Fees: new CertificateFees(period.Name,
             g.GroupBy(r => FeeCategory.Label(new FeeInvoice { Category = r.Category, Title = r.Title })).Select(k => new CertificateFeeLine(k.Key, k.Sum(r => r.Amount)))
-                .OrderBy(l => l.Name == "Tuition fee" ? 0 : l.Name == "Transport fee" ? 1 : 2).ThenBy(l => l.Name).ToList(),
-            g.OrderBy(r => r.PaidOn).Select(r => r.FeeReceiptId is { } id && receipts.TryGetValue(id, out var rc) ? rc.ReceiptNo : r.ReceiptNo).Distinct().ToList())))
+                .OrderBy(l => Order(l.Name)).ThenBy(l => l.Name).ToList(),
+            g.OrderBy(r => r.PaidOn).Select(r => ReceiptOf(r.FeeReceiptId, r.ReceiptNo)).Distinct().ToList())
+            {
+                Parts = g.OrderBy(r => r.Year * 12 + r.Month).ThenBy(r => r.TermNo)
+                    .GroupBy(r => (Name: FeeCategory.Label(new FeeInvoice { Category = r.Category, Title = r.Title }), Part: PartOf(r.TermNo, r.Title, r.Category == null, r.Year, r.Month)))
+                    .Select(k => new FeePart(k.Key.Name, k.Key.Part, k.Sum(r => r.Amount), k.Select(r => ReceiptOf(r.FeeReceiptId, r.ReceiptNo)).Distinct().ToList()))
+                    .Where(p => p.Amount > 0).OrderBy(p => Order(p.Name)).ThenBy(p => p.Name).ToList()
+            }))
             .Where(x => x.Fees.Total > 0).ToDictionary(x => x.Id, x => x.Fees);
     }
 

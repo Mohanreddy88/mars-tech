@@ -205,16 +205,34 @@ public partial class CertificatesController : ControllerBase
     {
         var child = (await Certificates.LoadChildrenAsync(_db, _db.Students.Where(x => x.Id == id), photos: false)).SingleOrDefault()
             ?? throw new KeyNotFoundException("Child not found.");
+        TransferCertificate? old = null;
+        if (req.CorrectsId is { } oldId)
+        {
+            old = await _db.TransferCertificates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == oldId && t.StudentId == id) ?? throw new KeyNotFoundException("TC not found.");
+            if (old.IsCancelled) return BadRequest(new { message = $"TC {old.TcNo} is already cancelled." });
+            // The new TC starts as the old one, dated today; the child stays as they are (left, or still active)
+            (req.TcNo, req.IssueDate, req.LeavingDate, req.ClassAtLeaving, req.Promotion) = (T(req.TcNo) ?? await Certificates.NextTcNoAsync(_db), SchoolClock.Today, old.LeavingDate, old.ClassAtLeaving, old.Promotion);
+            (req.FeesPaid, req.Concession, req.Conduct, req.Reason, req.Remarks, req.MarkLeft) = (old.FeesPaid, old.Concession, old.Conduct, old.Reason, old.Remarks, !child.Student.IsActive);
+            if (req.Lines == null && !req.Fresh)
+            {
+                var was = CertificateDetails.Read(old.Details);
+                req.Lines = (was?.TcLines ?? CertificatesPdf.TcLines(await _settings.GetAsync(), old, was?.ToChild() ?? child)).Select(l => (string?)l.Value).ToList();
+                req.Lines[CertificatesPdf.LineIssued] = SchoolClock.Today.ToString("dd-MM-yyyy");
+            }
+        }
+        if (req.Lines != null && ApplyLines(req, req.Lines) is { } wrong) return BadRequest(new { message = wrong });
         var tcNo = T(req.TcNo);
         if (tcNo == null) return BadRequest(new { message = "Enter the TC number.", field = "tcNo" });
         if (await TcNoUsedAsync(tcNo)) return BadRequest(new { message = $"TC number {tcNo} is already used.", field = "tcNo" });
-        if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id && !t.IsCancelled))
+        if (await _db.TransferCertificates.AnyAsync(t => t.StudentId == id && !t.IsCancelled && t.Id != (req.CorrectsId ?? 0)))
             return BadRequest(new { message = $"{child.Student.FullName} already has a TC. Print a duplicate of it, or cancel it first." });
         if (Problem(req, child) is { } p) return BadRequest(new { message = p.Message, field = p.Field });
 
-        var tc = NewTc(tcNo, child, req);
-        if (await SaveTcsAsync(new() { tc }, req.MarkLeft) is { } error) return BadRequest(new { message = error, field = "tcNo" });
-        await Audit("Created", "TransferCertificate", tc.Id.ToString(), $"Issued TC {tc.TcNo} to {child.Student.FullName}{(req.MarkLeft ? " (marked as left)" : "")}");
+        var tc = NewTc(tcNo, child, req, await _settings.GetAsync(), req.Lines);
+        if (req.Mode == Draft) return DraftOf(new List<TransferCertificate> { tc }, new List<CertificateChild> { child });
+        if (req.Mode == Preview) return await PreviewOf(new() { tc });
+        if (await SaveTcsAsync(new() { tc }, req.MarkLeft, old?.Id) is { } error) return BadRequest(new { message = error, field = "tcNo" });
+        await Audit("Created", "TransferCertificate", tc.Id.ToString(), $"Issued TC {tc.TcNo} to {child.Student.FullName}{(old != null ? $" instead of TC {old.TcNo} (cancelled)" : req.MarkLeft ? " (marked as left)" : "")}");
         return Ok(new { tc.Id, tc.TcNo });
     }
 
@@ -239,6 +257,7 @@ public partial class CertificatesController : ControllerBase
 
         var problems = new List<object>();
         var tcs = new List<TransferCertificate>();
+        var company = await _settings.GetAsync();
         for (var i = 0; i < children.Count; i++)
         {
             var c = children[i];
@@ -249,12 +268,15 @@ public partial class CertificatesController : ControllerBase
                 Promotion = T(row.Promotion) ?? req.Promotion, Conduct = T(row.Conduct) ?? req.Conduct, Reason = T(row.Reason) ?? req.Reason,
                 Remarks = row.Remarks, FeesPaid = !due.ContainsKey(c.Student.Id)
             };
-            var problem = have.Contains(c.Student.Id) ? "already has a TC" : c.Class == null ? "has no class: choose it on Edit first" : Problem(one, c)?.Message;
+            var wrong = row.Lines == null ? null : ApplyLines(one, row.Lines);
+            var problem = have.Contains(c.Student.Id) ? "already has a TC" : c.Class == null ? "has no class: choose it on Edit first" : wrong ?? Problem(one, c)?.Message;
             if (problem != null) problems.Add(new { studentId = c.Student.Id, name = c.Student.FullName, message = problem });
-            else tcs.Add(NewTc(numbers[i], c, one));
+            else tcs.Add(NewTc(numbers[i], c, one, company, row.Lines));
         }
         if (problems.Count > 0) return BadRequest(new { message = "No TC was issued. Correct these students, or untick them.", problems });
 
+        if (req.Mode == Draft) return DraftOf(tcs, children);
+        if (req.Mode == Preview) return await PreviewOf(tcs);
         if (await SaveTcsAsync(tcs, req.MarkLeft) is { } failed) return BadRequest(new { message = failed, field = "firstNo" });
         await Audit("Created", "TransferCertificate", tcs[0].Id.ToString(),
             $"Issued {tcs.Count} TCs ({tcs[0].TcNo} to {tcs[^1].TcNo}){(req.MarkLeft ? ", students marked as left" : "")}");
@@ -270,7 +292,17 @@ public partial class CertificatesController : ControllerBase
     {
         var kind = (await CertificateWording.KindsAsync(_db)).FirstOrDefault(k => k.Type.Equals(type, StringComparison.OrdinalIgnoreCase)) ?? throw new KeyNotFoundException("Certificate type not found.");
         type = kind.Type;
-        if (!kind.IsActive) return BadRequest(new { message = $"\"{kind.Name}\" is switched off (Certificates → Types and numbers)." });
+        IssuedCertificate? old = null; CertificateDetails? was = null;
+        if (req.CorrectsId is { } oldId)
+        {
+            old = await _db.IssuedCertificates.AsNoTracking().FirstOrDefaultAsync(c => c.Id == oldId && c.Type == type) ?? throw new KeyNotFoundException("Certificate not found.");
+            if (old.IsCancelled) return BadRequest(new { message = $"{old.Number} is already cancelled." });
+            if (req.Rows is not [var only] || only.StudentId != old.StudentId) return BadRequest(new { message = "Correct one certificate at a time." });
+            was = CertificateDetails.Read(old.Details)!;
+            (req.Purpose, req.Conduct, req.Values) = (old.Purpose, was.Conduct, was.Own?.Values);
+            req.Period = (await Certificates.FeePeriodsAsync(_db, SchoolClock.Today)).FirstOrDefault(p => p.Name == was.Fees?.Period)?.Key;
+        }
+        if (!kind.IsActive && old == null) return BadRequest(new { message = $"\"{kind.Name}\" is switched off (Certificates → Types and numbers)." });
         var (children, error) = await ChosenAsync(req.Rows?.Select(r => r.StudentId));
         if (error != null) return BadRequest(new { message = error });
         var year = await YearAsync();
@@ -291,7 +323,7 @@ public partial class CertificatesController : ControllerBase
             fees = await Certificates.FeesPaidAsync(_db, ids, period);
         }
         // Own certificates: the child's own fields, then the boxes filled in for this child or for all
-        var school = kind.IsOwn ? (await _settings.GetAsync()).NameForDocuments : "";
+        var school = (await _settings.GetAsync()).NameForDocuments;
         var values = new Dictionary<int, Dictionary<string, string?>>();
         if (kind.IsOwn)
             foreach (var c in children)
@@ -301,11 +333,20 @@ public partial class CertificatesController : ControllerBase
             }
         if (values.Values.SelectMany(v => v.Values).Any(v => v?.Length > 200)) return BadRequest(new { message = "What you fill in can be at most 200 letters." });
 
+        // The fees left out, and the text: as changed by the office, as on the certificate being corrected, or the usual one
+        var left = children.ToDictionary(c => c.Student.Id, c => Row(c).Removed ?? (req.Fresh ? null : was?.RemovedFees) ?? new());
+        CertificateFees? FeesOf(CertificateChild c) => fees?.GetValueOrDefault(c.Student.Id)?.Without(left[c.Student.Id]);
+        if (new[] { req.Common, req.CommonLeft }.OfType<string>().SelectMany(t => CertificateTexts.Unknown(t, CertificateTexts.Fields(kind))).FirstOrDefault() is { } unknown)
+            return BadRequest(new { message = $"[{unknown}] isn't a detail the app can fill in. Use the buttons, or take the brackets away." });
+
         var problems = children.Select(c => (Child: c.Student, Text:
                 c.Student.IsActive && c.Class == null ? "has no class: choose it on Edit first"
                 : type == IssuedCertificate.BirthDate && c.Student.DateOfBirth == null ? "has no date of birth: enter it on Edit first"
                 : type == IssuedCertificate.Conduct && ConductOf(c) == null ? "enter the conduct"
                 : fees != null && !fees.ContainsKey(c.Student.Id) ? "paid no fees in this year"
+                : FeesOf(c) is { Total: <= 0 } ? "keep at least one fee"
+                : Row(c).FeesTotal is { } seen && seen != FeesOf(c)?.Total ? "the fees paid have changed since you checked. Close this and check again"
+                : Row(c).Text is { } typed && T(typed.Text) == null ? "the text is empty"
                 : kind.IsOwn && CertificateWording.Missing(kind.Body!, values[c.Student.Id]) is { } gap
                     ? CertificateWording.Known.Contains(gap, StringComparer.OrdinalIgnoreCase) ? $"has nothing on record for \"{gap}\": enter it on Edit first" : $"fill in \"{gap}\"" : null))
             .Where(p => p.Text != null).ToList();
@@ -320,22 +361,55 @@ public partial class CertificatesController : ControllerBase
             .Select(e => new { e.StudentId, Year = e.AcademicYear.Name, Class = e.Class != null ? e.Class.Name : "—" }).ToListAsync())
             .ToLookup(e => e.StudentId, e => new StudyYear(e.Year, e.Class));
 
+        var missing = new Dictionary<int, List<string>>();
+        var details = new List<CertificateDetails>();
+        var list = new List<IssuedCertificate>();
+        foreach (var c in children)
+        {
+            var (id, row) = (c.Student.Id, Row(c));
+            var cert = new IssuedCertificate { Type = type, YearName = year.Name, StudentId = id, IssueDate = date, ClassName = c.Class?.Name, Purpose = T(row.Purpose) ?? T(req.Purpose), CreatedBy = Me };
+            var d = CertificateDetails.Of(c, studied?[id]) with
+            {
+                Conduct = ConductOf(c), Fees = FeesOf(c), RemovedFees = left[id].Count > 0 ? left[id] : null, Own = kind.IsOwn ? OwnCertificate.Of(kind, values[id]) : null
+            };
+            var text = CertificateTexts.Default(cert, d, school);
+            if (row.Text is { } typed) text = typed with { Title = T(typed.Title) ?? text.Title, Text = typed.Text!.Trim(), After = T(typed.After) };
+            else if (old != null && !req.Fresh)
+            {
+                text = was!.Print ?? CertificateTexts.Default(old, was, school);
+                if (fees != null) text = text with { Text = text.Text!.Replace($"up to {old.IssueDate:dd-MM-yyyy}", $"up to {date:dd-MM-yyyy}") };
+            }
+            else if (T(c.Student.IsActive || kind.IsOwn ? req.Common : req.CommonLeft) is { } common)
+            {
+                // Own certificates: d.Own keeps only the fields of the usual wording, the text for all may use others
+                var known = kind.IsOwn ? values[id] : CertificateTexts.Values(d, year.Name, school, date);
+                (var filled, missing[id]) = CertificateTexts.Fill(common, known);
+                text = text with { Text = filled };
+            }
+            details.Add(d = d with { Print = text });
+            cert.Details = d.ToJson();
+            list.Add(cert);
+        }
+
         for (var attempt = 1; ; attempt++)
         {
             var seq = await CertificateWording.NextSeqAsync(_db, kind, year.Name) - 1;
-            var list = children.Select(c => new IssuedCertificate
+            foreach (var c in list) (c.Seq, c.Number) = (++seq, CertificateWording.Number(kind, year.Name, seq));
+            if (req.Mode == Draft) return DraftOf(kind, req, list, details, children.Select(c => fees?[c.Student.Id]).ToList(), missing);
+            if (req.Mode == Preview) return File(CertificatesPdf.Others(await _settings.GetAsync(), list.Select((c, i) => (c, details[i])).ToList(), "DRAFT"), "application/pdf");
+            if (old != null)
             {
-                Type = type, YearName = year.Name, Seq = ++seq, Number = CertificateWording.Number(kind, year.Name, seq), StudentId = c.Student.Id,
-                IssueDate = date, ClassName = c.Class?.Name, Purpose = T(Row(c).Purpose) ?? T(req.Purpose), CreatedBy = Me,
-                Details = (CertificateDetails.Of(c, studied?[c.Student.Id]) with { Conduct = ConductOf(c), Fees = fees?[c.Student.Id], Own = kind.IsOwn ? OwnCertificate.Of(kind, values[c.Student.Id]) : null }).ToJson()
-            }).ToList();
+                var gone = await _db.IssuedCertificates.FirstAsync(c => c.Id == old.Id);
+                if (gone.IsCancelled) return BadRequest(new { message = $"{old.Number} is already cancelled." });
+                (gone.IsCancelled, gone.CancelReason) = (true, $"Corrected: see {list[0].Number}");
+            }
             _db.IssuedCertificates.AddRange(list);
             try { await _db.SaveChangesAsync(); }
             catch (DbUpdateException) when (attempt < 4) { _db.ChangeTracker.Clear(); continue; }   // someone took the number just now: the next one
 
             var what = kind.Name.ToLowerInvariant();
             await Audit("Created", "Certificate", list[0].Id.ToString(), list.Count == 1
-                ? $"Issued {what} certificate {list[0].Number} to {children[0].Student.FullName}{(list[0].Purpose != null ? $" ({list[0].Purpose})" : "")}"
+                ? $"Issued {what} certificate {list[0].Number} to {children[0].Student.FullName}{(list[0].Purpose != null ? $" ({list[0].Purpose})" : "")}{(old != null ? $" instead of {old.Number} (cancelled)" : "")}"
                 : $"Issued {list.Count} {what} certificates ({list[0].Number} to {list[^1].Number})");
             return Ok(new { ids = list.Select(c => c.Id), first = list[0].Number, last = list[^1].Number });
         }
@@ -358,9 +432,9 @@ public partial class CertificatesController : ControllerBase
             // TCs from before the details were kept are printed from the child
             var old = tcs.Where(t => t.Details == null).Select(t => t.StudentId).ToList();
             var live = (await Certificates.LoadChildrenAsync(_db, _db.Students.Where(s => old.Contains(s.Id)), photos: false)).ToDictionary(c => c.Student.Id);
-            var list = tcs.Select(t => (t, CertificateDetails.Read(t.Details)?.ToChild() ?? live[t.StudentId])).ToList();
+            var list = tcs.Select(t => (t, d: CertificateDetails.Read(t.Details))).Select(x => (x.t, x.d?.ToChild() ?? live[x.t.StudentId], x.d?.TcLines)).ToList();
             if (list.Count == 0) throw new KeyNotFoundException("TC not found.");
-            pdf = CertificatesPdf.TransferCertificates(company, list, duplicate);
+            pdf = CertificatesPdf.TransferCertificates(company, list, duplicate ? "DUPLICATE" : null);
             names = list.Select(x => (x.t.TcNo, x.Item2.Student.FullName)).ToList();
         }
         else
@@ -368,7 +442,7 @@ public partial class CertificatesController : ControllerBase
             var list = (await _db.IssuedCertificates.AsNoTracking().Where(c => c.Type == type && wanted.Contains(c.Id)).OrderBy(c => c.Id).ToListAsync())
                 .Select(c => (c, CertificateDetails.Read(c.Details)!)).ToList();
             if (list.Count == 0) throw new KeyNotFoundException("Certificate not found.");
-            pdf = CertificatesPdf.Others(company, list, duplicate);
+            pdf = CertificatesPdf.Others(company, list, duplicate ? "DUPLICATE" : null);
             names = list.Select(x => (x.c.Number, x.Item2.FullName)).ToList();
         }
         if (duplicate) await Audit("Printed", type == Tc ? "TransferCertificate" : "Certificate", wanted[0].ToString(), $"Printed a duplicate of {kindName} {string.Join(", ", names.Take(5).Select(n => n.No))}{(names.Count > 5 ? "…" : "")}");
@@ -437,17 +511,28 @@ public partial class CertificatesController : ControllerBase
         return null;
     }
 
-    private TransferCertificate NewTc(string no, CertificateChild c, TcRequest req) => new()
+    private TransferCertificate NewTc(string no, CertificateChild c, TcRequest req, CompanySettings company, List<string?>? lines)
     {
-        TcNo = no, StudentId = c.Student.Id, IssueDate = req.IssueDate!.Value.Date, LeavingDate = req.LeavingDate!.Value.Date,
-        ClassAtLeaving = T(req.ClassAtLeaving)!, Promotion = T(req.Promotion)!, FeesPaid = req.FeesPaid,
-        Concession = T(req.Concession), Conduct = T(req.Conduct) ?? "Good", Reason = T(req.Reason)!, Remarks = T(req.Remarks),
-        Details = CertificateDetails.Of(c).ToJson(), CreatedBy = Me
-    };
+        var tc = new TransferCertificate
+        {
+            TcNo = no, StudentId = c.Student.Id, IssueDate = req.IssueDate!.Value.Date, LeavingDate = req.LeavingDate!.Value.Date,
+            ClassAtLeaving = T(req.ClassAtLeaving)!, Promotion = T(req.Promotion)!, FeesPaid = req.FeesPaid,
+            Concession = T(req.Concession), Conduct = T(req.Conduct) ?? "Good", Reason = T(req.Reason)!, Remarks = T(req.Remarks), CreatedBy = Me
+        };
+        var usual = CertificatesPdf.TcLines(company, tc, c);
+        tc.Details = (CertificateDetails.Of(c) with { TcLines = lines == null ? usual : usual.Select((l, i) => l with { Value = lines[i]?.Trim() ?? "" }).ToList() }).ToJson();
+        return tc;
+    }
 
     /// <summary>Saves the TCs and marks the students as left in one go; the message when a number was taken in the meantime.</summary>
-    private async Task<string?> SaveTcsAsync(List<TransferCertificate> tcs, bool markLeft)
+    private async Task<string?> SaveTcsAsync(List<TransferCertificate> tcs, bool markLeft, int? corrects = null)
     {
+        if (corrects != null)
+        {
+            var gone = await _db.TransferCertificates.FirstAsync(t => t.Id == corrects);
+            if (gone.IsCancelled) return $"TC {gone.TcNo} is already cancelled.";
+            (gone.IsCancelled, gone.CancelReason) = (true, $"Corrected: see TC {tcs[0].TcNo}");
+        }
         _db.TransferCertificates.AddRange(tcs);
         if (markLeft)
         {
@@ -513,6 +598,14 @@ public class TcRequest
     [StringLength(300)] public string? Remarks { get; set; }
     /// <summary>Mark the child inactive (left on the leaving date).</summary>
     public bool MarkLeft { get; set; } = true;
+    /// <summary>"draft" = what it will say, "preview" = the page; empty = give it.</summary>
+    public string? Mode { get; set; }
+    /// <summary>The lines as changed by the office (all of them, in order).</summary>
+    public List<string?>? Lines { get; set; }
+    /// <summary>Gives a corrected TC and cancels this one.</summary>
+    public int? CorrectsId { get; set; }
+    /// <summary>Correcting: start from the student's details instead of the old lines.</summary>
+    public bool Fresh { get; set; }
 }
 
 /// <summary>TCs for many students: what is the same for all, and per student only what differs.</summary>
@@ -525,6 +618,8 @@ public class BulkTcRequest
     [StringLength(60)]  public string? Conduct { get; set; }
     [StringLength(200)] public string? Reason { get; set; }
     public bool MarkLeft { get; set; } = true;
+    /// <inheritdoc cref="TcRequest.Mode"/>
+    public string? Mode { get; set; }
     public List<BulkTcRow>? Rows { get; set; }
 }
 
@@ -536,10 +631,20 @@ public class BulkTcRow
     [StringLength(60)]  public string? Conduct { get; set; }
     [StringLength(200)] public string? Reason { get; set; }
     [StringLength(300)] public string? Remarks { get; set; }
+    public List<string?>? Lines { get; set; }
 }
 
 public class CertificateRequest
 {
+    /// <inheritdoc cref="TcRequest.Mode"/>
+    public string? Mode { get; set; }
+    /// <summary>The text for all, with fields like [Student]; students who left have their own.</summary>
+    [StringLength(3000)] public string? Common { get; set; }
+    [StringLength(3000)] public string? CommonLeft { get; set; }
+    /// <summary>Gives a corrected certificate and cancels this one.</summary>
+    public int? CorrectsId { get; set; }
+    /// <summary>Correcting: start from the student's details instead of the old text.</summary>
+    public bool Fresh { get; set; }
     public DateTime? IssueDate { get; set; }
     /// <summary>Fee paid certificate: "FY2026" or "AY3" (see FeePeriod).</summary>
     [StringLength(20)] public string? Period { get; set; }
@@ -553,6 +658,11 @@ public class CertificateRequest
 
 public class CertificateRequestRow
 {
+    /// <summary>The text as finalized; null = the usual one.</summary>
+    public CertificateText? Text { get; set; }
+    /// <summary>Fee paid certificate: fees left out (FeePart.Key), and the total the office saw.</summary>
+    public List<string>? Removed { get; set; }
+    public decimal? FeesTotal { get; set; }
     public int StudentId { get; set; }
     public Dictionary<string, string?>? Values { get; set; }
     [StringLength(150)] public string? Purpose { get; set; }
