@@ -171,6 +171,14 @@ chatbot's AI switch + key, logged in `BotAiUsage`; the file is then saved as the
 Import (Admission → Import from Excel) takes any school's list (.xlsx/.xls/.csv, `Services/ImportColumns.cs` + `ImportWorkbook.cs`): finds the heading
 row, matches columns by heading then by data, the office corrects them (`choices` JSON, sent again with the import). Only a missing name/class or a
 duplicate stops a row; other unusable values are left empty with a warning (Students → "Details to fill in" = `GET admission/incomplete`).
+Certificates (India; School → Certificates; `CertificatesController` `api/school/certificates`, `Services/Certificates.cs`, `CertificatesPdf.cs`; admins, branch admins their own students): the only place to give a TC, bonafide, conduct, fee paid or date of birth certificate
+(not on the Edit form any more), to one student or up to 200 at once (`tc`: all or none, numbers follow on from `FirstNo`, "Fees paid" from the invoices; shortcuts from the Students list `?tab=issue&ids=` and a student's page `&student=`).
+`TransferCertificate` (one valid per child, numbers go on) + `IssuedCertificate` (`Type` Bonafide / Conduct / FeePaid / BirthDate; `BON/` `CON/` `FEE/` `DOB/2026-27/001`, again from 1 every academic year); both series count all branches. What was printed is kept in `Details`
+(`CertificateDetails` JSON, no Aadhaar; null on old TCs = printed from the child), so corrections on the child never change a given certificate. Never deleted: cancel with a reason, the number stays used. The list goes by academic year
+(TC = by issue date); register PDF / Excel. Fee paid (`Certificates.FeesPaidAsync`): `FY2026` = by day paid (income tax), `AY3` = fees of that academic year; no deposit, library, store, unused advance or
+Razorpay test money; always dated today. Own certificates and number styles
+(Types and numbers, head office only; `CertificateKind`, `Services/CertificateWording.cs`): wording with `[Student]`, `[Class]`… filled in by themselves, any other `[Event]` = a box asked when issuing (at most 5, for all or per student); type `Own1`…; the wording
+and values are kept in `Details.Own`. `NumberPattern` with [YEAR] / [YY] + [NO], unique per kind; `StartNo` = numbers given on paper before; built-in kinds get a row only once changed. Used kinds are switched off, not deleted. Web only.
 Same mobile + a different parent name = separate parent without the mobile (kept in the child's notes).
 Section changes (India): several students at once from the Students list (`POST admission/change-section`), only within the same standard and branch;
 the next class comes only with Promotion. `UpdateStudent` refuses another standard unless `ClassChangeReason` is sent ("Correct class" on Edit, logged).

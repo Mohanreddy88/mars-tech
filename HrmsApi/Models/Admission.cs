@@ -138,8 +138,69 @@ public class TransferCertificate
     public string?   Remarks        { get; set; }
     public bool      IsCancelled    { get; set; }
     public string?   CancelReason   { get; set; }
+    /// <summary>The child's details as printed on the day of issue (<c>CertificateDetails</c> JSON); null on TCs from before 2027 (printed from the child).</summary>
+    public string?   Details        { get; set; }
     public string    CreatedBy      { get; set; } = string.Empty;
     public DateTime  CreatedAt      { get; set; } = DateTime.UtcNow;
+
+    public Student Student { get; set; } = null!;
+}
+
+/// <summary>
+/// A kind of certificate: one of the school's own (heading and wording with fields in square brackets, see
+/// <c>CertificateWording</c>), or the number style of one that comes with the app (a row only once it is changed).
+/// </summary>
+public class CertificateKind
+{
+    public const string OwnPrefix = "Own";
+
+    public int      Id            { get; set; }
+    /// <summary><see cref="IssuedCertificate.Type"/>: "Bonafide"… or "Own1", "Own2"….</summary>
+    public string   Type          { get; set; } = string.Empty;
+    public string   Name          { get; set; } = string.Empty;
+    public string?  Title         { get; set; }
+    public string?  Body          { get; set; }
+    public bool     Landscape     { get; set; }
+    /// <summary>A second signature on the left, e.g. "Sports teacher".</summary>
+    public string?  SignLeft      { get; set; }
+    /// <summary>"BON/[YEAR]/[NO]".</summary>
+    public string   NumberPattern { get; set; } = string.Empty;
+    public int      Digits        { get; set; } = 3;
+    /// <summary>In <see cref="StartYear"/> the numbers start here (earlier ones were given on paper).</summary>
+    public int?     StartNo       { get; set; }
+    public string?  StartYear     { get; set; }
+    public bool     IsActive      { get; set; } = true;
+    public DateTime CreatedAt     { get; set; } = DateTime.UtcNow;
+
+    public bool IsOwn => Type.StartsWith(OwnPrefix);
+}
+
+/// <summary>
+/// A numbered certificate given to a child, other than the TC. Never deleted: one given by mistake is
+/// cancelled and its number stays used. Numbers start again every academic year ("BON/2026-27/001").
+/// </summary>
+public class IssuedCertificate
+{
+    public const string Bonafide = "Bonafide", Conduct = "Conduct", FeePaid = "FeePaid", BirthDate = "BirthDate";
+    public static readonly string[] Types = { Bonafide, Conduct, FeePaid, BirthDate };
+
+    public int       Id           { get; set; }
+    public string    Type         { get; set; } = Bonafide;
+    public string    Number       { get; set; } = string.Empty;
+    /// <summary>The academic year it was given in, e.g. "2026-27", and its place in that year's numbers.</summary>
+    public string    YearName     { get; set; } = string.Empty;
+    public int       Seq          { get; set; }
+    public int       StudentId    { get; set; }
+    public DateTime  IssueDate    { get; set; }
+    /// <summary>The child's class on the day of issue.</summary>
+    public string?   ClassName    { get; set; }
+    public string?   Purpose      { get; set; }
+    /// <summary>The child's details as printed (<c>CertificateDetails</c> JSON), so a duplicate says the same.</summary>
+    public string    Details      { get; set; } = string.Empty;
+    public bool      IsCancelled  { get; set; }
+    public string?   CancelReason { get; set; }
+    public string    CreatedBy    { get; set; } = string.Empty;
+    public DateTime  CreatedAt    { get; set; } = DateTime.UtcNow;
 
     public Student Student { get; set; } = null!;
 }

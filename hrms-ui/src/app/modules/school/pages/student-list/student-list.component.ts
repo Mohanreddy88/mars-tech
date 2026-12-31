@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SchoolService, SchoolClass, Student, ageText, sameStandard } from '../../../../core/services/school.service';
 import { AdmissionService } from '../../../../core/services/admission.service';
+import { CertificatesService } from '../../../../core/services/certificates.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { country } from '../../../../core/country';
 import { formatPhone } from '../../../../shared/phone';
@@ -12,7 +13,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
 /**
  * Sidebar → Students (admin): every student in one list with search, class filter and "show left".
  * Click a student for their own page (details, parents, documents) and Edit from there.
- * India: pick a class, tick students and "Change section" moves them together; "Details to fill in"
+ * India: tick students to give them certificates together, or (a class picked) "Change section" moves them; "Details to fill in"
  * lists the students with something missing (e.g. after an import).
  */
 @Component({
@@ -51,15 +52,15 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
         <span class="count">{{ rows.length }} {{ rows.length === 1 ? 'student' : 'students' }}</span>
       </div>
 
-      @if (canMove) {
+      @if (canPick) {
         <div class="move-bar">
-          @if (!sections.length) {
-            <span class="cell-sub">To change sections, this class needs another section (School → Classes).</span>
-          } @else if (!picked.size) {
-            <span class="cell-sub">Tick students to move them to another section of this class.</span>
+          @if (!picked.size) {
+            <span class="cell-sub">Tick students to give them certificates{{ sections.length ? ' or move them to another section' : '' }}.
+              @if (classId && !sections.length) { To change sections, this class needs another section (School → Classes). }</span>
           } @else {
             <strong>{{ picked.size }} selected</strong>
-            <button type="button" class="btn btn-sm btn-primary" (click)="openMove()"><i class="bi bi-arrow-left-right"></i> Change section</button>
+            <button type="button" class="btn btn-sm btn-primary" (click)="certificates()"><i class="bi bi-award"></i> Issue certificate</button>
+            @if (sections.length) { <button type="button" class="btn btn-sm btn-outline-primary" (click)="openMove()"><i class="bi bi-arrow-left-right"></i> Change section</button> }
             <button type="button" class="btn btn-sm btn-outline-secondary" (click)="picked.clear()">Clear</button>
           }
         </div>
@@ -74,7 +75,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
           <div class="table-responsive">
             <table class="table align-middle mb-0">
               <thead><tr>
-                @if (canMove && sections.length) {
+                @if (canPick) {
                   <th class="pick"><input type="checkbox" class="form-check-input" [checked]="allPicked" (change)="pickAll()" aria-label="Select all students shown" /></th>
                 }
                 <th>Student</th><th>Class</th><th>Gender / age</th><th>Parents</th><th>Status</th><th class="text-end"></th>
@@ -82,7 +83,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
               <tbody>
                 @for (s of rows; track s.id) {
                   <tr class="click-row" (click)="open(s)" (keydown.enter)="open(s)" tabindex="0" [attr.aria-label]="'Open ' + s.fullName">
-                    @if (canMove && sections.length) {
+                    @if (canPick) {
                       <td class="pick" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
                         @if (s.isActive) { <input type="checkbox" class="form-check-input" [checked]="picked.has(s.id)" (change)="pick(s)" [attr.aria-label]="'Select ' + s.fullName" /> }
                       </td>
@@ -105,7 +106,8 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
                     </td>
                     <td>
                       @if (s.isActive) { <span class="badge bg-success-subtle text-success">Studying</span> }
-                      @else { <span class="badge bg-secondary-subtle text-secondary">Left</span> }
+                      @else { <span class="badge bg-secondary-subtle text-secondary">Left</span>
+                        @if (tcs.get(s.id); as no) { <div class="cell-sub">TC {{ no }} issued</div> } }
                       @if (incompleteOnly && missing.get(s.id); as m) { <div class="cell-sub">Missing: {{ m.join(', ') }}</div> }
                     </td>
                     <td class="text-end"><i class="bi bi-chevron-right text-muted"></i></td>
@@ -169,6 +171,7 @@ import { SchoolAvatarComponent } from '../../../../shared/components/school-avat
 export class StudentListComponent implements OnInit {
   private school = inject(SchoolService);
   private admission = inject(AdmissionService);
+  private certificatesApi = inject(CertificatesService);
   private toast = inject(ToastService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -189,7 +192,10 @@ export class StudentListComponent implements OnInit {
   incompleteOnly = false;
   missing = new Map<number, string[]>();
 
-  // ── India: several students to another section of their class ──
+  /** India: the TC number of students who have one. */
+  tcs = new Map<number, string>();
+
+  // ── India: several students together: certificates, or another section of their class ──
   readonly picked = new Set<number>();
   moving = false;
   saving = false;
@@ -197,7 +203,7 @@ export class StudentListComponent implements OnInit {
   moveError = '';
 
   get current(): SchoolClass | undefined { return this.classes.find(c => c.id === this.classId); }
-  get canMove(): boolean { return this.isIndia && !!this.current && this.students.length > 0; }
+  get canPick(): boolean { return this.isIndia && this.students.length > 0; }
   get sections(): SchoolClass[] {
     const now = this.current;
     return now ? this.classes.filter(c => c.id !== now.id && sameStandard(c, now)) : [];
@@ -209,6 +215,12 @@ export class StudentListComponent implements OnInit {
   pickAll(): void {
     const all = this.allPicked;
     for (const s of this.pickable) { if (all) this.picked.delete(s.id); else this.picked.add(s.id); }
+  }
+
+  /** School → Certificates with the ticked students. */
+  certificates(): void {
+    if (this.picked.size > 200) { this.toast.error('Certificates', 'Choose at most 200 students at once.'); return; }
+    this.router.navigate(['/school/certificates'], { queryParams: { tab: 'issue', ids: [...this.picked].join(',') } });
   }
 
   openMove(): void {
@@ -256,12 +268,13 @@ export class StudentListComponent implements OnInit {
     this.incompleteOnly = this.isIndia && q.get('missing') === '1';
     this.loadClasses();
     this.loadMissing();
+    if (this.isIndia) this.certificatesApi.tcGiven().subscribe({ next: l => { this.tcs = new Map(l.map(t => [t.studentId, t.tcNo])); this.cdr.markForCheck(); }, error: () => {} });
     this.load();
   }
 
   load(): void {
     this.loading = true;
-    this.picked.clear();   // only students of the class shown can be moved
+    this.picked.clear();   // only students shown can be ticked
     this.school.getStudents(this.classId, this.includeInactive).subscribe({
       next: s => { this.students = s; this.loading = false; this.cdr.markForCheck(); },
       error: err => {

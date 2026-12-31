@@ -10,6 +10,7 @@ const AREAS: [prefix: string, area: string][] = [
   ['/school/exams', 'exams'],
   ['/school/marks', 'exams'],
   ['/school/academic-year', 'exams'],
+  ['/school/certificates', 'exams'],
   ['/school/attendance', 'attendance'],
   ['/school/timetable', 'timetable'],
   ['/school/my-timetable', 'timetable'],

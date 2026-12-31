@@ -187,6 +187,7 @@ export class SidebarComponent implements OnInit {
     'fees-master':   { route: '/school/fees',          icon: 'bi-journal-text' },
     'fee-collection': { route: '/school/fees',          icon: 'bi-cash-stack' },
     'academic-year': { route: '/school/academic-year', icon: 'bi-calendar-range' },
+    'certificates':  { route: '/school/certificates',  icon: 'bi-award' },
     'exams':         { route: '/school/exams',         icon: 'bi-journal-bookmark' },
     'marks':         { route: '/school/marks',         icon: 'bi-clipboard-data' }
   };
