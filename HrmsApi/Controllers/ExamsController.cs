@@ -1311,15 +1311,20 @@ public partial class ExamsController : ControllerBase
         var year = await _db.AcademicYears.AsNoTracking().FirstAsync(y => y.Id == exams[0].AcademicYearId);
         var attendance = await ExamResults.CardAttendanceAsync(_db, ids, year, exams);
         var parents = await ExamResults.CardParentsAsync(_db, ids);
-        // The progress chart: every exam of the year up to this one (annual card: the card's exams), and
+        // The progress chart: every exam of the year up to this one, then the next one by name only (annual card: the card's exams), and
         // per exam results for the annual card's columns
         var chartExams = exams.ToList();
+        string? nextExam = null;
         if (exams.Count == 1)
         {
             var ofYear = await _db.Exams.AsNoTracking().Where(e => e.AcademicYearId == year.Id && e.Classes.Any(c => c.ClassId == classId))
                 .OrderBy(e => e.SortOrder).ThenBy(e => e.Id).ToListAsync();
             var at = ofYear.FindIndex(e => e.Id == exams[0].Id);
-            if (at >= 0) chartExams = ofYear.Take(at + 1).ToList();
+            if (at >= 0)
+            {
+                chartExams = ofYear.Take(at + 1).ToList();
+                nextExam = ofYear.ElementAtOrDefault(at + 1)?.Name;
+            }
             // A parent's card: only the exams that parent may see
             if (chartOnly != null) chartExams = chartExams.Where(e => chartOnly.Contains(e.Id)).ToList();
         }
@@ -1340,7 +1345,8 @@ public partial class ExamsController : ControllerBase
             exams.Count > 1 ? exams.Select(e => (e.Name, perExam[e.Id].First(x => x.StudentId == r.StudentId))).ToList() : null,
             kids.TryGetValue(r.StudentId, out var k) ? new CardChild(k.DateOfBirth, k.Gender, Address(r.StudentId)) : null,
             chartExams.Select(e => perExam[e.Id].FirstOrDefault(x => x.StudentId == r.StudentId) is { } x
-                ? new ChartBar(e.Name, x.Gpa, x.Passed) : new ChartBar(e.Name, null, null)).ToList())).ToList();
+                ? new ChartBar(e.Name, x.Gpa, x.Passed) : new ChartBar(e.Name, null, null))
+                .Concat(nextExam == null ? Array.Empty<ChartBar>() : new[] { new ChartBar(nextExam, null, null) }).ToList())).ToList();
         var settings = await _settings.GetAsync();
         var pdf = ExamsPdf.ProgressCards(settings, title, year.Name, cards, await ExamResults.ScaleAsync(_db),
             exams.Count == 1 ? exams[0] : null, string.IsNullOrWhiteSpace(cls.Standard) ? null : cls.Section, settings.ExamPassPercent,

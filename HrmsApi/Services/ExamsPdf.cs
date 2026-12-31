@@ -66,6 +66,12 @@ public static class ExamsPdf
 
     static ExamsPdf() => QuestPDF.Settings.License = LicenseType.Community;
 
+    /// <summary>The dark slate of the progress card's headings.</summary>
+    private const string Slate = "#374151";
+
+    /// <summary>Marks and G.P.A on the progress card: always one decimal ("56.0"), two only when needed ("56.25").</summary>
+    private static string M(decimal? v) => v == null ? "—" : v.Value.ToString("0.0#", Inv);
+
     private static string N(decimal? v) => v == null ? "—" : v.Value.ToString("0.##", Inv);
 
     /// <summary>A time of day as printed, e.g. "9:30 AM".</summary>
@@ -239,7 +245,7 @@ public static class ExamsPdf
     private static void Panel(IContainer container, string heading, float height, Action<ColumnDescriptor> body) =>
         container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Column(c =>
         {
-            c.Item().Background(Colors.Grey.Darken3).PaddingVertical(2.5f).AlignCenter().Text(heading.ToUpperInvariant()).FontColor(Colors.White).Bold().FontSize(8);
+            c.Item().Background(Slate).PaddingVertical(2.5f).AlignCenter().Text(heading.ToUpperInvariant()).FontColor(Colors.White).Bold().FontSize(8);
             c.Item().Height(height).Padding(5).Column(body);
         });
 
@@ -268,7 +274,7 @@ public static class ExamsPdf
         var split = r.Subjects.Any(s => s.InternalMax != null);
         var ip = exam?.InternalPercent ?? 0;
         var (inLabel, wrLabel) = exam?.Kind == Exam.Summative ? ($"FA {ip}%", $"SA {100 - ip}%") : ($"Int. {ip}%", $"Wri. {100 - ip}%");
-        IContainer H(IContainer c) => c.Background(Colors.Grey.Darken3).Border(0.4f).BorderColor(Colors.White).PaddingHorizontal(2).AlignCenter().AlignMiddle();
+        IContainer H(IContainer c) => c.Background(Slate).Border(0.4f).BorderColor(Colors.White).PaddingHorizontal(2).AlignCenter().AlignMiddle();
         IContainer C(IContainer c) => c.Height(rows.Row).BorderVertical(0.5f).BorderColor(Colors.Grey.Darken1).PaddingHorizontal(3).AlignMiddle();
         IContainer T(IContainer c) => c.Height(rows.Total).Border(0.6f).BorderColor(Colors.Grey.Darken1).Background(Colors.Grey.Lighten4).PaddingHorizontal(3).AlignMiddle();
         container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Table(t =>
@@ -292,35 +298,35 @@ public static class ExamsPdf
             });
             foreach (var s in r.Subjects)
             {
-                t.Cell().Element(C).Text(s.Subject.ToUpperInvariant() + (s.CountsInTotal ? "" : " #")).SemiBold().ClampLines(1);
-                t.Cell().Element(C).AlignCenter().Text(N(s.MaxMarks));
+                t.Cell().Element(C).Text(s.Subject.ToUpperInvariant() + (s.CountsInTotal ? "" : " #")).Bold().Italic().ClampLines(1);
+                t.Cell().Element(C).AlignCenter().Text(N(s.MaxMarks)).Bold().Italic();
                 if (split)
                 {
-                    t.Cell().Element(C).AlignCenter().Text(s.Absent ? "AB" : N(s.Internal));
-                    t.Cell().Element(C).AlignCenter().Text(s.Absent ? "AB" : N(s.Written));
+                    t.Cell().Element(C).AlignCenter().Text(s.Absent ? "AB" : M(s.Internal)).Bold().Italic();
+                    t.Cell().Element(C).AlignCenter().Text(s.Absent ? "AB" : M(s.Written)).Bold().Italic();
                 }
-                t.Cell().Element(C).AlignCenter().Text((s.Absent ? "AB" : N(s.Marks)) + (s.Failed ? "*" : "")).SemiBold()
+                t.Cell().Element(C).AlignCenter().Text((s.Absent ? "AB" : M(s.Marks)) + (s.Failed ? "*" : "")).Bold().Italic()
                     .FontColor(s.Failed ? Colors.Red.Darken3 : Colors.Black);
-                t.Cell().Element(C).AlignCenter().Text(s.Grade ?? "—").Bold();
-                t.Cell().Element(C).AlignCenter().Text(N(s.GradePoint));
+                t.Cell().Element(C).AlignCenter().Text(s.Grade ?? "—").Bold().Italic();
+                t.Cell().Element(C).AlignCenter().Text(N(s.GradePoint)).Bold().Italic();
             }
             var counted = r.Subjects.Where(s => s.CountsInTotal).ToList();
             t.Cell().Element(T).AlignCenter().Text("TOTAL").Bold();
             t.Cell().Element(T).AlignCenter().Text(N(r.MaxTotal)).Bold();
             if (split)
             {
-                t.Cell().Element(T).AlignCenter().Text(N(counted.Sum(s => s.Internal ?? 0))).Bold();
-                t.Cell().Element(T).AlignCenter().Text(N(counted.Sum(s => s.Written ?? 0))).Bold();
+                t.Cell().Element(T).AlignCenter().Text(M(counted.Sum(s => s.Internal ?? 0))).Bold();
+                t.Cell().Element(T).AlignCenter().Text(M(counted.Sum(s => s.Written ?? 0))).Bold();
             }
-            t.Cell().Element(T).AlignCenter().Text(N(r.Total)).Bold();
+            t.Cell().Element(T).AlignCenter().Text(M(r.Total)).Bold();
             t.Cell().Element(T).AlignCenter().Text("G.P.A").Bold();
-            t.Cell().Element(T).AlignCenter().Text(N(r.Gpa)).Bold();
+            t.Cell().Element(T).AlignCenter().Text(M(r.Gpa)).Bold();
         });
     }
 
     /// <summary>
-    /// "Progress chart": a bar per exam with the child's GPA (blue = passed, orange = failed a subject, grey = marks not
-    /// all in), the pass line (the pass percentage of the top grade point, e.g. 35% → 3.5 of 10) and, in a band at the
+    /// "Progress chart": a bar per exam with the child's GPA (blue = passed, orange = failed a subject; no
+    /// bar and "—" = not held yet or marks not all in), the pass line (the pass percentage of the top grade point, e.g. 35% → 3.5 of 10) and, in a band at the
     /// bottom, each exam's name with its result (P or F) under its own bar. No grid lines. Beside one exam's marks the
     /// heading, plot and band have the table's heading, subject rows and TOTAL row heights.
     /// </summary>
@@ -328,83 +334,121 @@ public static class ExamsPdf
         float headHeight, float plotHeight, float bandHeight) =>
         container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Column(c =>
         {
-            c.Item().Height(headHeight).Background(Colors.Grey.Darken3).AlignCenter().AlignMiddle()
-                .Text("PROGRESS CHART (G.P.A)").FontColor(Colors.White).Bold().FontSize(7.5f);
-            c.Item().Height(plotHeight + bandHeight)
-                .Svg(size => ChartSvg(size.Width, size.Height, bars, maxGp, maxGp * passPercent / 100, bandHeight));
+            c.Item().Height(headHeight).Background(Slate).AlignCenter().AlignMiddle()
+                .Text("PROGRESS CHART (G.P.A)").FontColor(Colors.White).Bold().FontSize(8);
+            c.Item().Height(plotHeight + bandHeight).Element(x => ChartPlot(x, bars, maxGp, maxGp * passPercent / 100, plotHeight, bandHeight));
         });
 
-    internal static string ChartSvg(float w, float h, IReadOnlyList<ChartBar> bars, decimal maxGp, decimal passGp, float band = 26)
+    // The chart's measures, shared by the shapes (SVG) and the words written over them
+    private const float ChartLeft = 16, ChartTop = 14;
+    private static float ChartRight(IReadOnlyList<ChartBar> bars) =>
+        // "pass 3.5" is written at the right end of the pass line: keep that corner free when the last exam has a bar
+        bars.Count > 0 && Finished(bars[^1]) ? 28 : 4;
+    private static bool Finished(ChartBar b) => b.Gpa != null && b.Passed != null;
+    private static float ChartY(decimal v, decimal maxGp, float plot) =>
+        plot - 4 - (float)(Math.Clamp(v, 0, maxGp) / maxGp) * (plot - 4 - ChartTop);
+    private static float ChipHeight(float band) => Math.Min(10f, band * 0.4f);
+
+    /// <summary>
+    /// The shapes are an SVG, the words ordinary PDF text on top. Never put text inside the SVG: it is drawn with the
+    /// computer's own fonts only, and the server has none, so it would silently disappear there.
+    /// </summary>
+    private static void ChartPlot(IContainer container, IReadOnlyList<ChartBar> bars, decimal maxGp, decimal passGp, float plot, float band) =>
+        container.Layers(l =>
+        {
+            const string Ink = "#111827", Soft = "#4B5563", Muted = "#9CA3AF";
+            l.PrimaryLayer().Svg(size => ChartSvg(size.Width, size.Height, bars, maxGp, passGp, band));
+
+            // One line of text whose middle is at height y
+            static IContainer At(IContainer c, float y, float height = 10) => c.PaddingTop(Math.Max(0, y - height / 2)).Height(height).AlignMiddle();
+            var step = maxGp <= 10 ? 2m : Math.Ceiling(maxGp / 5);
+            for (var v = 0m; v <= maxGp; v += step)
+                At(l.Layer(), ChartY(v, maxGp, plot)).Width(ChartLeft - 3).AlignRight().Text(v.ToString("0", Inv)).FontSize(6).FontColor(Soft);
+            At(l.Layer(), ChartY(passGp, maxGp, plot) - 5, 8).PaddingRight(5).AlignRight().Text($"pass {passGp.ToString("0.0#", Inv)}").FontSize(5.5f).FontColor(Soft);
+
+            if (bars.Count == 0)
+            {
+                At(l.Layer(), plot / 2).PaddingLeft(ChartLeft).AlignCenter().Text("No results yet").FontSize(7).FontColor(Soft);
+                return;
+            }
+            void PerExam(float height, Action<IContainer, ChartBar> draw) =>
+                l.Layer().PaddingLeft(ChartLeft).PaddingRight(ChartRight(bars)).Height(height).Row(row =>
+                {
+                    foreach (var b in bars) draw(row.RelativeItem(), b);
+                });
+            // The figure above each bar ("—" on the base line when there is none)
+            PerExam(plot, (c, b) =>
+            {
+                if (Finished(b)) At(c, ChartY(b.Gpa!.Value, maxGp, plot) - 5).AlignCenter().Text(b.Gpa.Value.ToString("0.0", Inv)).FontSize(7).Bold().FontColor(Ink);
+                else At(c, plot - 9).AlignCenter().Text("—").FontSize(7).FontColor(Muted);
+            });
+            // The band: exam names, then P / F on the chips. Many exams or long names get smaller letters.
+            var longest = bars.Max(b => ChartLabel(b.Label).Length);
+            var nameSize = Math.Clamp(170f / bars.Count / longest / 0.65f, 3.5f, 6.5f);
+            PerExam(plot + band, (c, b) => At(c, plot + band * 0.26f).AlignCenter().Text(ChartLabel(b.Label)).ClampLines(1)
+                .FontSize(nameSize).Bold().FontColor(Finished(b) ? Ink : Soft));
+            var chip = ChipHeight(band);
+            PerExam(plot + band, (c, b) =>
+            {
+                var x = At(c, plot + band * 0.5f + chip / 2, chip + 2).AlignCenter();
+                if (Finished(b)) x.Text(b.Passed!.Value ? "P" : "F").FontSize(chip * 0.75f).Bold().FontColor(Colors.White);
+                else x.Text("—").FontSize(7).FontColor(Muted);
+            });
+        });
+
+    /// <summary>The usual exam names shortened for the chart: "FA-1" / "Formative 1" → "F1", "Summative-1" → "S1"; others as they are.</summary>
+    public static string ChartLabel(string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(name.Trim(), @"^(F|S)(?:A|ormative|ummative)(?:\s+assessment)?[\s\-]*(\d+)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (m.Success) return m.Groups[1].Value.ToUpperInvariant() + m.Groups[2].Value;
+        return name.Length > 10 ? name[..10] : name;
+    }
+
+    /// <summary>The chart's shapes: plot, axes, pass line, bars and P / F chips; the words are added by <see cref="ChartPlot"/>.</summary>
+    public static string ChartSvg(float w, float h, IReadOnlyList<ChartBar> bars, decimal maxGp, decimal passGp, float band = 26)
     {
         static string F(double v) => v.ToString("0.##", Inv);
-        const string Pass = "#1E3A8A", Fail = "#EA580C", Open = "#9CA3AF";
-        const float left = 18, right = 6, top = 10;
-        var baseY = h - band - 3;
-        var ch = baseY - top;
-        var cw = w - left - right;
-        double Y(decimal v) => baseY - (double)(Math.Clamp(v, 0, maxGp) / maxGp) * ch;
+        const string Pass = "#1E3A8A", Fail = "#EA580C", FailChip = "#C2410C", Muted = "#9CA3AF", Plot = "#FAFAFA";
+        var plot = h - band;
+        var baseY = plot - 4;
         var sb = new System.Text.StringBuilder(
-            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{F(w)}\" height=\"{F(h)}\" viewBox=\"0 0 {F(w)} {F(h)}\" font-family=\"Arial\">");
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{F(w)}\" height=\"{F(h)}\" viewBox=\"0 0 {F(w)} {F(h)}\">");
+        void Rect(double x, double y, double rw, double rh, string fill, double rx = 0) =>
+            sb.Append($"<rect x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(rw)}\" height=\"{F(rh)}\" rx=\"{F(rx)}\" fill=\"{fill}\"/>");
+        void Line(double x1, double y1, double x2, double y2, string stroke, string extra = "") =>
+            sb.Append($"<line x1=\"{F(x1)}\" y1=\"{F(y1)}\" x2=\"{F(x2)}\" y2=\"{F(y2)}\" stroke=\"{stroke}\" stroke-width=\"0.6\"{extra}/>");
 
-        // Scale numbers only (every 2 points out of 10), the two axes
-        var step = maxGp <= 10 ? 2m : Math.Ceiling(maxGp / 5);
-        for (var v = 0m; v <= maxGp; v += step)
-            sb.Append($"<text x=\"{F(left - 3)}\" y=\"{F(Y(v) + 2)}\" font-size=\"6\" text-anchor=\"end\" fill=\"#374151\">{v.ToString("0", Inv)}</text>");
-        sb.Append($"<line x1=\"{F(left)}\" y1=\"{F(top - 4)}\" x2=\"{F(left)}\" y2=\"{F(baseY)}\" stroke=\"#6B7280\" stroke-width=\"0.7\"/>");
-        sb.Append($"<line x1=\"{F(left)}\" y1=\"{F(baseY)}\" x2=\"{F(w - right)}\" y2=\"{F(baseY)}\" stroke=\"#6B7280\" stroke-width=\"0.7\"/>");
-
-        // The pass line: below it F, above it P
-        var py = Y(passGp);
-        sb.Append($"<line x1=\"{F(left)}\" y1=\"{F(py)}\" x2=\"{F(w - right)}\" y2=\"{F(py)}\" stroke=\"#374151\" stroke-width=\"0.6\" stroke-dasharray=\"3,2\"/>");
-        sb.Append($"<text x=\"{F(w - right - 1)}\" y=\"{F(py - 2)}\" font-size=\"5.5\" text-anchor=\"end\" fill=\"#374151\">PASS {F((double)passGp)}</text>");
-
+        Rect(0, 0, w, plot, Plot);
+        Line(ChartLeft, 0, ChartLeft, baseY, "#D1D5DB");
+        Line(ChartLeft, baseY, w - 4, baseY, Muted);
+        var passY = ChartY(passGp, maxGp, plot);
+        Line(ChartLeft, passY, w - 4, passY, Muted, " stroke-dasharray=\"1.2,1.2\"");
         // The result band (lines up with the TOTAL row)
-        var by = h - band;
-        sb.Append($"<rect x=\"0\" y=\"{F(by)}\" width=\"{F(w)}\" height=\"{F(band)}\" fill=\"#F3F4F6\"/>");
-        sb.Append($"<line x1=\"0\" y1=\"{F(by)}\" x2=\"{F(w)}\" y2=\"{F(by)}\" stroke=\"#6B7280\" stroke-width=\"0.6\"/>");
-        var labelY = by + band * 0.38;
-        var chipH = Math.Min(10f, band * 0.4f);
-        var chipY = by + band * 0.5;
-        sb.Append($"<text x=\"2\" y=\"{F(labelY)}\" font-size=\"4.5\" fill=\"#374151\">EXAM</text>");
-        sb.Append($"<text x=\"2\" y=\"{F(chipY + chipH * 0.72)}\" font-size=\"4.5\" fill=\"#374151\">RESULT</text>");
+        Rect(0, plot, w, band, "#F3F4F6");
+        Line(0, plot, w, plot, Muted);
 
-        var n = Math.Max(1, bars.Count);
-        var slot = cw / n;
-        var barW = Math.Min(slot * 0.45f, 24);
-        var labelSize = slot < 30 ? 5.5f : 6.5f;
+        var slot = (w - ChartLeft - ChartRight(bars)) / Math.Max(1, bars.Count);
+        var barW = Math.Min(slot * 0.5f, 24);
+        const float chipW = 15;
         for (var i = 0; i < bars.Count; i++)
         {
             var b = bars[i];
-            var cx = left + slot * i + slot / 2;
-            var colour = b.Passed == false ? Fail : b.Passed == true ? Pass : Open;
-            if (b.Gpa != null)
-            {
-                var y = Y(b.Gpa.Value);
-                sb.Append($"<rect x=\"{F(cx - barW / 2)}\" y=\"{F(y)}\" width=\"{F(barW)}\" height=\"{F(baseY - y)}\" fill=\"{colour}\"/>");
-                sb.Append($"<text x=\"{F(cx)}\" y=\"{F(y - 2)}\" font-size=\"6.5\" font-weight=\"bold\" text-anchor=\"middle\" fill=\"#111827\">{b.Gpa.Value.ToString("0.0", Inv)}</text>");
-            }
-            var label = System.Security.SecurityElement.Escape(b.Label.Length > 10 ? b.Label[..10] : b.Label);
-            sb.Append($"<text x=\"{F(cx)}\" y=\"{F(labelY)}\" font-size=\"{F(labelSize)}\" font-weight=\"bold\" text-anchor=\"middle\" fill=\"#111827\">{label}</text>");
-            if (b.Passed == null)
-                sb.Append($"<text x=\"{F(cx)}\" y=\"{F(chipY + chipH * 0.75)}\" font-size=\"7\" text-anchor=\"middle\" fill=\"#6B7280\">—</text>");
-            else
-            {
-                const float chipW = 14;
-                sb.Append($"<rect x=\"{F(cx - chipW / 2)}\" y=\"{F(chipY)}\" width=\"{F(chipW)}\" height=\"{F(chipH)}\" rx=\"1.5\" fill=\"{colour}\"/>");
-                sb.Append($"<text x=\"{F(cx)}\" y=\"{F(chipY + chipH * 0.75)}\" font-size=\"{F(chipH * 0.8)}\" font-weight=\"bold\" text-anchor=\"middle\" fill=\"#FFFFFF\">{(b.Passed.Value ? "P" : "F")}</text>");
-            }
+            if (!Finished(b)) continue;
+            var cx = ChartLeft + slot * i + slot / 2;
+            var y = ChartY(b.Gpa!.Value, maxGp, plot);
+            Rect(cx - 6, y - 9, 12, 8, Plot); // the pass line never runs through the figure
+            Rect(cx - barW / 2, y, barW, baseY - y, b.Passed!.Value ? Pass : Fail);
+            Rect(cx - chipW / 2, plot + band * 0.5, chipW, ChipHeight(band), b.Passed.Value ? Pass : FailChip, 1.5);
         }
-        if (bars.Count == 0)
-            sb.Append($"<text x=\"{F(left + cw / 2)}\" y=\"{F(top + ch / 2)}\" font-size=\"7\" text-anchor=\"middle\" fill=\"#6B7280\">No results yet</text>");
-        sb.Append("</svg>");
-        return sb.ToString();
+        return sb.Append("</svg>").ToString();
     }
 
     /// <summary>Co-curricular grades (Art, Sports, Behaviour …), four to a row.</summary>
     private static void AreaTable(IContainer container, IReadOnlyList<AreaGrade> areas) =>
         container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Column(c =>
         {
-            c.Item().Background(Colors.Grey.Darken3).PaddingVertical(2).AlignCenter().Text("CO-CURRICULAR GRADES").FontColor(Colors.White).Bold().FontSize(7.5f);
+            c.Item().Background(Slate).PaddingVertical(2).AlignCenter().Text("CO-CURRICULAR GRADES").FontColor(Colors.White).Bold().FontSize(7.5f);
             c.Item().Table(t =>
             {
                 t.ColumnsDefinition(d => { for (var i = 0; i < 4; i++) { d.RelativeColumn(3); d.RelativeColumn(); } });
@@ -426,7 +470,7 @@ public static class ExamsPdf
         IContainer C(IContainer c) => c.Border(0.5f).BorderColor(Colors.Grey.Lighten1).PaddingVertical(1.5f).AlignCenter();
         container.Border(0.8f).BorderColor(Colors.Grey.Darken1).Column(col =>
         {
-            col.Item().Background(Colors.Grey.Darken3).PaddingVertical(2.5f).AlignCenter().Text("GRADE POINT EXPLANATION").FontColor(Colors.White).Bold().FontSize(8);
+            col.Item().Background(Slate).PaddingVertical(2.5f).AlignCenter().Text("GRADE POINT EXPLANATION").FontColor(Colors.White).Bold().FontSize(8);
             col.Item().Padding(4).Row(row =>
             {
                 foreach (var (part, i) in new[] { rows.Take(half).ToList(), rows.Skip(half).ToList() }.Select((p, i) => (p, i)))
